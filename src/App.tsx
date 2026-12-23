@@ -109,7 +109,9 @@ export function App() {
     if (files.canUndo) void files.undo();
   };
   const selectAll = () => {
-    setSelection({ paths: new Set(designs.map((item) => item.path)) });
+    setSelection({
+      paths: new Set([...folders, ...designs].map((item) => item.path)),
+    });
   };
   const deselect = () => {
     files.putDown();

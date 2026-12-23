@@ -139,7 +139,7 @@ test('cuts and pastes with the usual keys', async () => {
   render(<App />);
   await screen.findByRole('option', { name: /1\.pes/ });
   await user.keyboard('{Control>}axv{/Control}');
-  expect(status()).toHaveTextContent('2 designs ready to move');
+  expect(status()).toHaveTextContent('3 items ready to move');
   // Pasting where they came from does nothing.
   expect(api.transfer).not.toHaveBeenCalled();
 
@@ -147,7 +147,7 @@ test('cuts and pastes with the usual keys', async () => {
   await screen.findByText('There are no designs in this folder.');
   await user.keyboard('{Control>}v{/Control}');
   await vi.waitFor(() =>
-    expect(files).toEqual(new Set(['/B/1.pes', '/B/2.pes'])),
+    expect(files).toEqual(new Set(['/B/C', '/B/1.pes', '/B/2.pes'])),
   );
   // Selected in their new place, so they're easy to find.
   await vi.waitFor(() =>
