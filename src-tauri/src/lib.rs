@@ -57,6 +57,8 @@ pub fn run() {
             commands::places,
             commands::prioritise,
             commands::rename,
+            commands::search,
+            commands::stop_search,
             commands::subfolders,
             commands::without_subfolders,
             commands::transfer,

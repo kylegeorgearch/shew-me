@@ -56,6 +56,15 @@ pub enum Outcome {
     Failed { message: String },
 }
 
+impl Outcome {
+    /// This may be temporary, so it isn't remembered.
+    pub(crate) fn unopened() -> Self {
+        Self::Failed {
+            message: "this file could not be opened".to_owned(),
+        }
+    }
+}
+
 pub struct Examined {
     pub outcome: Outcome,
     /// A PNG, unless there was nothing to draw.
@@ -68,11 +77,22 @@ pub struct Examined {
 /// An `Err` means the file could not be opened, which may be temporary. A file
 /// that opens but makes no sense is an `Outcome::Failed`.
 pub fn examine(path: &Path) -> io::Result<Examined> {
+    examine_and(path, |design| {
+        render(design, THUMBNAIL_SIDE).and_then(|image| image.to_png())
+    })
+}
+
+/// Like `examine`, but without the thumbnail, so it's several times faster.
+pub(crate) fn look(path: &Path) -> io::Result<Examined> {
+    examine_and(path, |_| None)
+}
+
+fn examine_and(path: &Path, draw: impl FnOnce(&Design) -> Option<Vec<u8>>) -> io::Result<Examined> {
     let data = read_file(path, MAX_FILE_SIZE)?;
     let examined = protect(|| {
         let (design, colours_from) = parse(path, &data)?;
         Ok(Examined {
-            thumbnail: render(&design, THUMBNAIL_SIDE).and_then(|image| image.to_png()),
+            thumbnail: draw(&design),
             fingerprint: Fingerprint::of(&design),
             outcome: Outcome::Ready {
                 summary: summarise(&design, colours_from),

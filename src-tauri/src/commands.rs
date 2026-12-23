@@ -5,7 +5,10 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
-use shew_library::{Failure, Folder, Library, Move, MoveReport, OnClash, Outcome, Progress};
+use shew_library::{
+    Failure, FileStamp, Folder, Library, Move, MoveReport, OnClash, Outcome, Progress, Query,
+    ScanProgress,
+};
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State, WebviewWindow};
 
@@ -18,7 +21,7 @@ pub struct OpenFolder {
     designs: Vec<DesignFile>,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 pub struct DesignFile {
     name: String,
     path: PathBuf,
@@ -28,6 +31,19 @@ pub struct DesignFile {
     colours: String,
     /// Missing until the design has been read.
     outcome: Option<Outcome>,
+}
+
+impl DesignFile {
+    fn new(file: FileStamp, outcome: Option<Outcome>) -> Self {
+        Self {
+            name: name_of(&file.path),
+            path: file.path,
+            size: file.size,
+            modified: file.modified,
+            colours: file.colours,
+            outcome,
+        }
+    }
 }
 
 #[derive(Clone, Serialize)]
@@ -55,14 +71,7 @@ pub fn open_folder(
         .designs
         .into_iter()
         .zip(outcomes)
-        .map(|(file, outcome)| DesignFile {
-            name: name_of(&file.path),
-            path: file.path,
-            size: file.size,
-            modified: file.modified,
-            colours: file.colours,
-            outcome,
-        })
+        .map(|(file, outcome)| DesignFile::new(file, outcome))
         .collect();
     Ok(OpenFolder {
         trail: shew_library::trail(&path),
@@ -70,6 +79,62 @@ pub fn open_folder(
         designs,
         path,
     })
+}
+
+/// Nobody looks through more than this, and too many would slow the window down.
+const MAX_FOUND: usize = 5000;
+
+#[derive(Clone, Serialize)]
+pub struct SearchFound {
+    designs: Vec<DesignFile>,
+    progress: ScanProgress,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchReport {
+    /// There were too many, so it stopped looking.
+    has_more: bool,
+}
+
+/// Finds designs in a folder and every folder inside it. Opening or searching
+/// anything else with a later `visit` stops it.
+#[tauri::command(async)]
+pub fn search(
+    path: PathBuf,
+    query: Query,
+    visit: u64,
+    on_found: Channel<SearchFound>,
+    library: State<Library>,
+) -> Result<SearchReport, String> {
+    let mut count = 0;
+    let mut has_more = false;
+    library
+        .scan(
+            &path,
+            visit,
+            |file| query.matches_name(file),
+            |found, progress| {
+                let mut designs: Vec<_> = found
+                    .into_iter()
+                    .filter(|found| query.matches_design(&found.outcome))
+                    .map(|found| DesignFile::new(found.file, Some(found.outcome)))
+                    .collect();
+                has_more = count + designs.len() > MAX_FOUND;
+                designs.truncate(MAX_FOUND - count);
+                count += designs.len();
+                // This only fails when the window has closed.
+                on_found.send(SearchFound { designs, progress }).is_ok() && !has_more
+            },
+        )
+        .map_err(|error| explain(&path, &error))?;
+    Ok(SearchReport { has_more })
+}
+
+/// Stops a search, keeping what it has found.
+#[tauri::command(async)]
+pub fn stop_search(visit: u64, library: State<Library>) {
+    library.stop_scan(visit);
 }
 
 #[derive(Serialize)]

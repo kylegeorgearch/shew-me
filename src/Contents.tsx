@@ -8,6 +8,8 @@ import { NOTHING_SELECTED, select, type Selection } from './selection';
 
 interface ContentsProps {
   folder: OpenFolder;
+  /** The designs were found by searching, so they come from many folders. */
+  isSearch?: boolean;
   outcomes: ReadonlyMap<string, Outcome>;
   selection: Selection;
   cutPaths: ReadonlySet<string>;
@@ -19,7 +21,8 @@ interface ContentsProps {
 
 /** The middle pane: everything in the open folder. */
 export function Contents(props: ContentsProps) {
-  const { folder, outcomes, selection, onSelectionChange } = props;
+  const { folder, isSearch, outcomes, selection } = props;
+  const { onSelectionChange } = props;
   const [sortBy, setSortBy] = useState<SortKey>('name');
   const [isReversed, setReversed] = useState(false);
   const items = useMemo(
@@ -46,7 +49,7 @@ export function Contents(props: ContentsProps) {
             value={sortBy}
             onChange={(event) => setSortBy(event.target.value as SortKey)}
           >
-            <option value="name">Name</option>
+            <option value="name">{isSearch ? 'Folder' : 'Name'}</option>
             <option value="size">Design size</option>
             <option value="stitches">Stitches</option>
             <option value="colours">Colours</option>
@@ -57,7 +60,11 @@ export function Contents(props: ContentsProps) {
         </button>
       </div>
       {items.length === 0 ? (
-        <p className="hint">There are no designs in this folder.</p>
+        <p className="hint">
+          {isSearch
+            ? 'No designs found.'
+            : 'There are no designs in this folder.'}
+        </p>
       ) : (
         <DesignGrid
           // Start at the top of each folder.

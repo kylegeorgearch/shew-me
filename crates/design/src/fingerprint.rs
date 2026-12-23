@@ -32,6 +32,11 @@ impl Fingerprint {
         Some(Self(counts.map(|count| (count * 255 / most) as u8)))
     }
 
+    /// `None` if these didn't come from `as_bytes`.
+    pub fn from_bytes(bytes: &[u8]) -> Option<Self> {
+        bytes.try_into().ok().map(Self)
+    }
+
     pub fn as_bytes(&self) -> &[u8] {
         &self.0
     }

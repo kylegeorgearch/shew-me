@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActionBar } from './ActionBar';
-import { api, type TransferKind } from './api';
+import { api, type Outcome, type SearchQuery, type TransferKind } from './api';
 import { ClashDialog } from './ClashDialog';
 import { CloseDialog } from './CloseDialog';
 import { Contents } from './Contents';
@@ -10,15 +10,18 @@ import type { DropItems } from './dragging';
 import { FolderPicker } from './FolderPicker';
 import { FolderTree } from './FolderTree';
 import { choose, type Chosen } from './items';
+import { parentPath } from './format';
 import { NameDialog } from './NameDialog';
 import { NOTHING_SELECTED, type Selection } from './selection';
 import { Problem } from './Problem';
+import { SearchBar } from './SearchBar';
 import { Toolbar } from './Toolbar';
 import { ProgressBar } from './ProgressBar';
 import { useFileActions } from './useFileActions';
 import { useFolder } from './useFolder';
 import { useHistory } from './useHistory';
 import { usePlaces } from './usePlaces';
+import { isBlank, useSearch } from './useSearch';
 
 /** What the user is choosing a name for. */
 interface Naming {
@@ -40,6 +43,8 @@ interface Deleting {
   hasFolders: boolean;
 }
 
+const NO_OUTCOMES: ReadonlyMap<string, Outcome> = new Map();
+
 const titles = {
   new: 'New folder',
   folder: 'Rename folder',
@@ -51,8 +56,34 @@ export function App() {
   const { current, back, forward } = history;
   const [refreshes, setRefreshes] = useState(0);
   const refresh = useCallback(() => setRefreshes((count) => count + 1), []);
-  const { folder, outcomes, problem } = useFolder(current, refreshes);
+  /** Missing when not searching. */
+  const [query, setQuery] = useState<SearchQuery>();
+  const asked = query && !isBlank(query) ? query : undefined;
+  const isSearching = asked !== undefined;
+  const opened = useFolder(current, refreshes, isSearching);
+  const search = useSearch(current, asked, refreshes);
+  const problem = isSearching ? search.problem : opened.problem;
+  const outcomes = isSearching ? NO_OUTCOMES : opened.outcomes;
+  const folder = useMemo(() => {
+    if (!asked || !opened.folder) return opened.folder;
+    return {
+      ...opened.folder,
+      // Not a real one, so nothing is mistaken for being in it.
+      path: `search ${JSON.stringify(asked)}`,
+      folders: [],
+      designs: search.designs,
+    };
+  }, [asked, opened.folder, search.designs]);
   const [selection, setSelection] = useState<Selection>(NOTHING_SELECTED);
+  const visitFolder = history.visit;
+  // Stays the same function, so the whole folder tree isn't drawn every time.
+  const visit = useCallback(
+    (path: string) => {
+      setQuery(undefined);
+      visitFolder(path);
+    },
+    [visitFolder],
+  );
   const files = useFileActions((moved) => {
     setSelection({ paths: new Set(moved), focus: moved[0], anchor: moved[0] });
     refresh();
@@ -94,16 +125,16 @@ export function App() {
     setDeleting({ chosen, hasFolders: chosenFolders.length > 0 });
   };
   const pickUp = (kind: TransferKind) => {
-    if (canTransfer) files.pickUp(kind, chosen, here!.path);
+    if (canTransfer) files.pickUp(kind, chosen, folder!.path);
   };
   const paste = () => {
     const { clipboard } = files;
-    if (!clipboard || !here || problem || files.isBusy) return;
+    if (!clipboard || !here || problem || files.isBusy || isSearching) return;
     // Pasting something back where it was cut from changes nothing.
     if (clipboard.kind === 'move' && clipboard.from === here.path) return;
     void files.transfer(clipboard.kind, clipboard.chosen, here);
   };
-  // Stays the same function, so the whole folder tree isn't drawn every time.
+  // Stays the same too.
   const { transfer } = files;
   const latestTransfer = useRef(transfer);
   useEffect(() => {
@@ -130,10 +161,20 @@ export function App() {
   // It may have finished by itself.
   if (isClosing && !files.isBusy) setClosing(false);
 
+  const openSearch = () => {
+    if (here) setQuery((old) => old ?? { words: '' });
+  };
+  // Going back from a search is a return to the folder it started from.
+  const goBack = () => (query ? setQuery(undefined) : back());
+  const goForward = () => {
+    setQuery(undefined);
+    forward();
+  };
+
   useEffect(() => {
     const shortcuts: Record<string, () => void> = {
-      'Alt+ArrowLeft': back,
-      'Alt+ArrowRight': forward,
+      'Alt+ArrowLeft': goBack,
+      'Alt+ArrowRight': goForward,
       F2: rename,
       F5: refresh,
       Escape: deselect,
@@ -141,6 +182,7 @@ export function App() {
       Backspace: askToDelete,
       'Ctrl+Backspace': askToDelete,
       'Ctrl+a': selectAll,
+      'Ctrl+f': openSearch,
       'Ctrl+c': () => pickUp('copy'),
       'Ctrl+x': () => pickUp('move'),
       'Ctrl+v': paste,
@@ -179,25 +221,28 @@ export function App() {
     <div className="app">
       <Toolbar
         trail={trail}
-        canGoBack={history.canGoBack}
+        canGoBack={history.canGoBack || query !== undefined}
         canGoForward={history.canGoForward}
-        onBack={back}
-        onForward={forward}
+        onBack={goBack}
+        onForward={goForward}
         onRefresh={refresh}
-        onOpen={history.visit}
+        onSearch={openSearch}
+        onOpen={visit}
       />
       <FolderTree
         places={places}
         trail={trail}
         refreshes={refreshes}
-        onOpen={history.visit}
+        onOpen={visit}
         onDropItems={dropItems}
       />
       <main className="contents">
         <ActionBar
           canTransfer={canTransfer}
           canUndo={files.canUndo}
-          canCreate={here !== undefined && !problem && !files.isBusy}
+          canCreate={
+            here !== undefined && !problem && !files.isBusy && !isSearching
+          }
           canRename={canRename}
           onCopyTo={() => setPicking({ kind: 'copy', chosen })}
           onMoveTo={() => setPicking({ kind: 'move', chosen })}
@@ -208,13 +253,18 @@ export function App() {
           }
           onRename={rename}
         />
+        {query && here && (
+          <SearchBar
+            folderName={here.name}
+            query={query}
+            search={asked && search}
+            onChange={setQuery}
+            onStop={() => void api.stopSearch()}
+            onClose={() => setQuery(undefined)}
+          />
+        )}
         {problem && current && (
-          <Problem
-            key={current}
-            path={current}
-            places={places}
-            onOpen={history.visit}
-          >
+          <Problem key={current} path={current} places={places} onOpen={visit}>
             {problem}
           </Problem>
         )}
@@ -226,11 +276,12 @@ export function App() {
         {!problem && folder && (
           <Contents
             folder={folder}
+            isSearch={isSearching}
             outcomes={outcomes}
             selection={selection}
             cutPaths={cutPaths}
             onSelectionChange={setSelection}
-            onOpenFolder={history.visit}
+            onOpenFolder={visit}
             onOpenDesign={(path) => void files.openDesign(path)}
             onDropItems={dropItems}
           />
@@ -251,6 +302,9 @@ export function App() {
           design={design}
           outcome={outcomes.get(design.path) ?? design.outcome}
           onOpen={() => void files.openDesign(design.path)}
+          onShowInFolder={
+            isSearching ? () => visit(parentPath(design.path)) : undefined
+          }
           onClose={() => setSelection(NOTHING_SELECTED)}
         />
       )}

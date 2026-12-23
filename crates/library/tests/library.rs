@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::time::Duration;
 
-use shew_library::{Cache, Library, OnClash, Outcome, plan, plan_copy};
+use shew_library::{Cache, Library, OnClash, Outcome, Query, plan, plan_copy};
 use support::PesBuilder;
 
 fn write_designs(folder: &Path, count: usize) {
@@ -229,4 +229,93 @@ fn clears_up_unfinished_copies_when_a_folder_is_opened() {
     assert!(!part.exists());
     assert!(folder.path().join("0.pes").exists());
     assert!(!library.is_busy());
+}
+
+/// Names of everything found, from the folder being searched.
+fn find(library: &Library, root: &Path, visit: u64, query: &Query) -> Vec<String> {
+    let mut names = Vec::new();
+    let is_complete = library
+        .scan(
+            root,
+            visit,
+            |path| query.matches_name(path),
+            |found, _| {
+                for found in found {
+                    if query.matches_design(&found.outcome) {
+                        let path = found.file.path.strip_prefix(root).unwrap();
+                        names.push(path.to_string_lossy().replace('\\', "/"));
+                    }
+                }
+                true
+            },
+        )
+        .unwrap();
+    assert!(is_complete);
+    names
+}
+
+#[test]
+fn searches_every_folder_inside() {
+    let root = tempfile::tempdir().unwrap();
+    for folder in ["Roses/Small", "Tulips"] {
+        let folder = root.path().join(folder);
+        std::fs::create_dir_all(&folder).unwrap();
+        write_designs(&folder, 3);
+    }
+    write_designs(root.path(), 1);
+    std::fs::write(root.path().join("Tulips/bad.pes"), "nonsense").unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(root.path(), root.path().join("Roses/round")).unwrap();
+
+    let library = Library::new(Cache::in_memory());
+    // The second time, everything is already known.
+    for visit in [1_u64, 5] {
+        let find = |step, query: Query| find(&library, root.path(), visit + step, &query);
+        let words = |words: &str| Query {
+            words: words.into(),
+            ..Query::default()
+        };
+        assert_eq!(find(0, words("rose 2")), ["Roses/Small/2.pes"]);
+        assert_eq!(find(1, words("tulip")).len(), 4);
+        let hoop = |side| Query {
+            hoop: Some((side, side)),
+            ..Query::default()
+        };
+        assert_eq!(find(2, hoop(100)).len(), 7);
+        assert!(find(3, hoop(1)).is_empty());
+    }
+    // Pictures are drawn when they are needed.
+    let path = root.path().join("Tulips/1.pes");
+    assert!(library.thumbnail(&path).unwrap().is_some());
+}
+
+#[test]
+fn searching_stops_when_something_else_is_opened() {
+    let root = tempfile::tempdir().unwrap();
+    for number in 0..20 {
+        let folder = root.path().join(number.to_string());
+        std::fs::create_dir(&folder).unwrap();
+        write_designs(&folder, 100);
+    }
+    let library = Library::new(Cache::in_memory());
+    let mut most = 0;
+    let is_complete = library.scan(
+        root.path(),
+        1,
+        |_| true,
+        |_, progress| {
+            most = progress.designs;
+            library.open(root.path(), 2, |_, _| {}).unwrap();
+            true
+        },
+    );
+    // It can finish before there is anything to report.
+    assert!(!is_complete.unwrap() || most == 2000);
+    // An old request that arrives late does nothing.
+    assert!(!library.scan(root.path(), 1, |_| true, |_, _| true).unwrap());
+    assert!(
+        library
+            .scan(&root.path().join("no"), 3, |_| true, |_, _| true)
+            .is_err()
+    );
 }
