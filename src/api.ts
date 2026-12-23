@@ -234,6 +234,9 @@ export const api = {
   },
   /** Stops the current copy or move, then closes the window. */
   stopAndClose: () => invoke<void>('stop_and_close'),
+  /** Saves copies as PES files. Without `onClash`, nothing happens if any names are taken. */
+  convert: (designs: string[], folder: string, onClash?: OnClash) =>
+    invoke<TransferResult>('convert', { designs, folder, onClash }),
   /** Unpacks a zip file. Without `onClash`, nothing happens if any names are taken. */
   extract: (request: ExtractRequest, onClash?: OnClash) =>
     invoke<TransferResult>('extract', { request, onClash }),

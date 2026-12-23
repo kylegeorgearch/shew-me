@@ -25,6 +25,7 @@ use std::fmt;
 
 pub use colour_list::{COLOUR_LISTS, read_colour_list};
 pub use fingerprint::Fingerprint;
+pub use pes::{CannotConvert, write_pes};
 pub use render::{Image, render};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -75,6 +76,9 @@ pub struct Block {
     /// next. The first point of a run is where the needle starts, and each
     /// point after it is one stitch.
     pub runs: Vec<Vec<Point>>,
+    /// Which runs the thread is cut before, by their place in the list. In
+    /// order.
+    pub cuts: Vec<usize>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

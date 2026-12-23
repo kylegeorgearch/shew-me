@@ -10,6 +10,9 @@
 //! The layout follows pyembroidery's reader (see THIRD_PARTY.md).
 
 mod orientation;
+mod writer;
+
+pub use writer::{CannotConvert, write_pes};
 
 use crate::reader::{Reader, clean_text};
 use crate::{Block, Design, Error, Point, Rgb, Thread, brother};
@@ -158,17 +161,18 @@ fn read_pec(data: &[u8], start: usize, format: String, header: Header) -> Result
     })
 }
 
-fn colour_blocks(blocks: Vec<Vec<Vec<Point>>>, threads: &[Thread]) -> Vec<Block> {
+fn colour_blocks(blocks: Vec<Sewn>, threads: &[Thread]) -> Vec<Block> {
     blocks
         .into_iter()
         .enumerate()
-        .map(|(index, runs)| Block {
+        .map(|(index, sewn)| Block {
             // Blocks can outnumber the listed colours in a damaged file.
             thread: threads
                 .get(index)
                 .cloned()
                 .unwrap_or_else(|| brother::thread(0)),
-            runs,
+            runs: sewn.runs,
+            cuts: sewn.cuts,
         })
         .filter(|block| !block.runs.is_empty())
         .collect()
@@ -242,9 +246,16 @@ fn assign_threads(palette: &[u8], listed: Vec<Thread>) -> Vec<Thread> {
         .collect()
 }
 
+/// What is sewn in one block. See `Block`.
+#[derive(Default)]
+struct Sewn {
+    runs: Vec<Vec<Point>>,
+    cuts: Vec<usize>,
+}
+
 struct Stitches {
-    /// The runs in each block, including blocks where nothing is sewn.
-    blocks: Vec<Vec<Vec<Point>>>,
+    /// Includes blocks where nothing is sewn.
+    blocks: Vec<Sewn>,
     jumps: usize,
     trims: usize,
     truncated: bool,
@@ -258,7 +269,9 @@ fn read_stitches(data: &[u8]) -> Stitches {
         trims: 0,
         truncated: false,
     };
-    let mut runs: Vec<Vec<Point>> = Vec::new();
+    let mut sewn = Sewn::default();
+    // The thread has been cut since the last stitch.
+    let mut is_cut = false;
     let mut run: Vec<Point> = Vec::new();
     let mut needle = Point::default();
 
@@ -271,6 +284,9 @@ fn read_stitches(data: &[u8]) -> Stitches {
             Command::End => break,
             Command::Stitch(dx, dy) => {
                 if run.is_empty() {
+                    if std::mem::take(&mut is_cut) {
+                        sewn.cuts.push(sewn.runs.len());
+                    }
                     run.push(needle);
                 }
                 needle = needle.moved(dx, dy);
@@ -279,26 +295,29 @@ fn read_stitches(data: &[u8]) -> Stitches {
             Command::Jump(dx, dy) | Command::Trim(dx, dy) => {
                 if matches!(command, Command::Trim(..)) {
                     result.trims += 1;
+                    is_cut = true;
                 } else {
                     result.jumps += 1;
                 }
                 needle = needle.moved(dx, dy);
                 if !run.is_empty() {
-                    runs.push(std::mem::take(&mut run));
+                    sewn.runs.push(std::mem::take(&mut run));
                 }
             }
             Command::ColourChange => {
                 if !run.is_empty() {
-                    runs.push(std::mem::take(&mut run));
+                    sewn.runs.push(std::mem::take(&mut run));
                 }
-                result.blocks.push(std::mem::take(&mut runs));
+                result.blocks.push(std::mem::take(&mut sewn));
+                // Changing the thread cuts it anyway.
+                is_cut = false;
             }
         }
     }
     if !run.is_empty() {
-        runs.push(run);
+        sewn.runs.push(run);
     }
-    result.blocks.push(runs);
+    result.blocks.push(sewn);
     result
 }
 

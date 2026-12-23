@@ -4,7 +4,7 @@ import { Modal } from './Modal';
 import { NameList } from './NameList';
 
 interface ClashProps {
-  kind: TransferKind | 'unzip';
+  kind: TransferKind | 'unzip' | 'convert';
   names: string[];
   folderName: string;
   onChoose: (choice: OnClash) => void;
@@ -36,6 +36,7 @@ export function ClashDialog(props: ClashProps) {
               copy: 'Skip these and copy the rest',
               move: 'Leave these where they are and move the rest',
               unzip: 'Skip these and unzip the rest',
+              convert: 'Skip these and convert the rest',
             }[kind]
           }
         </button>

@@ -5,7 +5,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
-use shew_design::{Design, Fingerprint, read_colour_list, render};
+use shew_design::{Design, Fingerprint, read_colour_list, render, write_pes};
 
 use crate::{archive, colour_lists};
 
@@ -137,6 +137,17 @@ fn read_file(path: &Path, limit: u64) -> io::Result<Option<Vec<u8>>> {
         .take(limit + 1)
         .read_to_end(&mut data)?;
     Ok((data.len() as u64 <= limit).then_some(data))
+}
+
+/// The design as a PES file, with colours from any list beside it.
+pub(crate) fn as_pes(path: &Path) -> io::Result<Vec<u8>> {
+    let data = read_file(path, MAX_FILE_SIZE)?;
+    let name = path.file_stem().unwrap_or_default().to_string_lossy();
+    protect(|| {
+        let (design, _) = parse(path, &data)?;
+        write_pes(&design, &name).map_err(|error| error.to_string())
+    })
+    .map_err(io::Error::other)
 }
 
 /// Also returns the name of the colour list used, if there was one.

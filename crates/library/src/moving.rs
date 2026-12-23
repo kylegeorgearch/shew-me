@@ -1,6 +1,7 @@
 //! Moves, copies and renames files and folders without ever overwriting or
 //! losing one.
 
+mod convert;
 mod extract;
 mod folders;
 mod task;
@@ -12,6 +13,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::{colour_lists, leftovers};
+pub use convert::conversion_clashes;
 pub use extract::{Extraction, extraction_clashes};
 pub(crate) use folders::is_system_file;
 use task::THREADS;

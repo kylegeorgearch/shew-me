@@ -28,11 +28,14 @@ pub(crate) enum Trims {
 
 pub(crate) struct Sewing {
     marked_trims: Trims,
-    /// Which thread each block uses, and its runs. Blocks where nothing is sewn
+    /// Which thread each block uses, its runs and its cuts. Those with no sewing
     /// are left out.
-    blocks: Vec<(usize, Vec<Vec<Point>>)>,
+    blocks: Vec<(usize, Vec<Vec<Point>>, Vec<usize>)>,
     runs: Vec<Vec<Point>>,
     run: Vec<Point>,
+    cuts: Vec<usize>,
+    /// The thread has been cut since the last stitch.
+    is_cut: bool,
     needle: Point,
     thread: usize,
     jumps: usize,
@@ -48,6 +51,8 @@ impl Sewing {
             blocks: Vec::new(),
             runs: Vec::new(),
             run: Vec::new(),
+            cuts: Vec::new(),
+            is_cut: false,
             needle: Point::default(),
             thread: 0,
             jumps: 0,
@@ -64,6 +69,9 @@ impl Sewing {
         self.count_jumps();
         self.needle = place;
         if self.run.is_empty() {
+            if std::mem::take(&mut self.is_cut) {
+                self.cuts.push(self.runs.len());
+            }
             // The thread starts where the needle first goes in, not where the
             // machine was before it.
             self.run.push(place);
@@ -89,6 +97,7 @@ impl Sewing {
     pub fn trim(&mut self) {
         self.finish_run();
         self.trims += 1;
+        self.is_cut = true;
     }
 
     pub fn change_thread(&mut self) {
@@ -104,7 +113,10 @@ impl Sewing {
     fn count_jumps(&mut self) {
         match std::mem::take(&mut self.jumps_in_a_row) {
             0 => {}
-            JUMPS_TO_TRIM.. if self.marked_trims == Trims::FromJumps => self.trims += 1,
+            JUMPS_TO_TRIM.. if self.marked_trims == Trims::FromJumps => {
+                self.trims += 1;
+                self.is_cut = true;
+            }
             _ => self.jumps += 1,
         }
     }
@@ -117,10 +129,13 @@ impl Sewing {
 
     fn finish_block(&mut self) {
         self.finish_run();
+        // Changing the thread cuts it anyway.
+        self.is_cut = false;
+        let cuts = std::mem::take(&mut self.cuts);
         // One more than the most allowed is enough to notice.
         if !self.runs.is_empty() && self.blocks.len() <= MAX_BLOCKS {
             self.blocks
-                .push((self.thread, std::mem::take(&mut self.runs)));
+                .push((self.thread, std::mem::take(&mut self.runs), cuts));
         }
     }
 
@@ -141,12 +156,13 @@ impl Sewing {
             .blocks
             .into_iter()
             .enumerate()
-            .map(|(position, (thread, runs))| Block {
+            .map(|(position, (thread, runs, cuts))| Block {
                 thread: threads
                     .get(thread)
                     .cloned()
                     .unwrap_or_else(|| stand_in(position)),
                 runs,
+                cuts,
             })
             .collect();
         Ok(Design {

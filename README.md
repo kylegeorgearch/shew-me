@@ -11,6 +11,7 @@ Built with Rust, [Tauri](https://tauri.app) and React.
 - Copies, moves, renames and deletes designs and folders, with undo
 - Opens a design in the program that normally opens it
 - Searches folders by name, stitch count, colours and hoop size
+- Converts designs to PES
 - Looks inside zip files without unpacking them, and unzips all or part of them
 
 ## Getting started

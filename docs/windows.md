@@ -110,6 +110,11 @@ To remove it, use **Settings > Apps**. Designs are never touched.
 - [ ] Unzip with "Move the zip file to the Recycle Bin afterwards" ticked
 - [ ] A zip file with a password says that it needs one
 
+**Converting to PES**
+- [ ] Convert a DST and a HUS file. Both open in the embroidery program, the right size and the right way up
+- [ ] The embroidery machine reads a converted file, shows its picture, and stops at each colour
+- [ ] Sew a small converted design on scrap fabric before trusting it with a real project
+
 **The app itself**
 - [ ] Opening the app twice shows the window that's already open
 - [ ] It works after restarting the computer, and opens the last folder

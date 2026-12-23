@@ -341,6 +341,24 @@ pub fn extract(
     Ok(MoveResult::Done(report))
 }
 
+/// Saves copies of designs as PES files. Without `on_clash`, nothing happens if
+/// any names are already taken.
+#[tauri::command(async)]
+pub fn convert(
+    designs: Vec<PathBuf>,
+    folder: PathBuf,
+    on_clash: Option<OnClash>,
+    library: State<Library>,
+) -> MoveResult {
+    if on_clash.is_none() {
+        let names = shew_library::conversion_clashes(&designs, &folder);
+        if !names.is_empty() {
+            return MoveResult::Clash { names };
+        }
+    }
+    MoveResult::Done(library.convert(&designs, &folder, on_clash.unwrap_or(OnClash::Refuse)))
+}
+
 /// How the current copy or move is getting on.
 #[tauri::command]
 pub fn progress(library: State<Library>) -> Progress {
