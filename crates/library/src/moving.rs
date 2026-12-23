@@ -4,14 +4,13 @@
 mod folders;
 mod task;
 
-use std::ffi::OsString;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Seek, Write};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::colour_lists;
+use crate::{colour_lists, leftovers};
 use task::each;
 pub use task::{Progress, Task};
 
@@ -611,10 +610,7 @@ fn move_between_drives(from: &Path, to: &Path) -> io::Result<()> {
 fn copy_into_place(from: &Path, to: &Path) -> io::Result<()> {
     // Copied under another name, so that a half-finished copy, such as when a
     // drive is unplugged, can never be mistaken for the design.
-    let mut name = OsString::from(".");
-    name.push(to.file_name().unwrap_or_default());
-    name.push(".shewme-part");
-    let part = to.with_file_name(name);
+    let part = leftovers::part_of_file(to);
 
     let copied = copy_and_check(from, &part).and_then(|()| fs::rename(&part, to));
     if copied.is_err() {

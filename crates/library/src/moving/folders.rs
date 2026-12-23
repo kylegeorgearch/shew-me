@@ -1,6 +1,6 @@
 //! Copies and moves whole folders, including files the app doesn't show.
 
-use std::ffi::{OsStr, OsString};
+use std::ffi::OsStr;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -9,6 +9,7 @@ use std::time::SystemTime;
 
 use super::task::{Task, try_each};
 use super::{copy_and_check, has_same_contents, is_taken};
+use crate::leftovers;
 
 /// Something inside a folder.
 #[derive(Debug, PartialEq, Eq)]
@@ -64,7 +65,7 @@ pub fn copy(from: &Path, to: &Path, task: &Task) -> io::Result<()> {
 
 fn copy_contents(from: &Path, to: &Path, task: &Task) -> io::Result<Vec<Entry>> {
     let entries = contents(from)?;
-    let part = hidden_name(to, "part");
+    let part = leftovers::part_of_folder(to);
     fs::create_dir(&part)?;
     let copied = copy_entries(&entries, from, &part, task).and_then(|()| rename(&part, to));
     if let Err(error) = copied {
@@ -107,7 +108,7 @@ pub fn move_between_drives(from: &Path, to: &Path, task: &Task) -> io::Result<()
     let entries = copy_contents(from, to, task)?;
     // Moving it aside first shows that nothing in it is in use or protected,
     // while it can still be put back whole.
-    let aside = hidden_name(from, "old");
+    let aside = leftovers::aside(from);
     let removable = fs::rename(from, &aside).and_then(|()| {
         if contents(&aside).is_ok_and(|now| now == entries) {
             return Ok(());
@@ -173,19 +174,4 @@ pub fn rename(from: &Path, to: &Path) -> io::Result<()> {
         return Err(io::ErrorKind::AlreadyExists.into());
     }
     fs::rename(from, to)
-}
-
-/// An unused name beside a folder, for one that's not ready to be seen.
-fn hidden_name(folder: &Path, purpose: &str) -> PathBuf {
-    let mut number = 1;
-    loop {
-        let mut name = OsString::from(".");
-        name.push(folder.file_name().unwrap_or_default());
-        name.push(format!(".shewme-{purpose}{number}"));
-        let path = folder.with_file_name(name);
-        if !is_taken(&path) {
-            return path;
-        }
-        number += 1;
-    }
 }

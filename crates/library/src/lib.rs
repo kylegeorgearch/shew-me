@@ -7,6 +7,7 @@ mod cache;
 mod colour_lists;
 mod drives;
 mod examine;
+mod leftovers;
 mod library;
 mod moving;
 mod naming;

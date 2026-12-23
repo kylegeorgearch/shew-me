@@ -3,8 +3,9 @@
 use std::collections::{HashSet, VecDeque};
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, TryLockError};
 
+use crate::leftovers;
 use crate::moving::{Progress, Task, copy_files, move_files, undo_copies};
 use crate::{Cache, Contents, FileStamp, Move, MoveReport, OnClash, Outcome, examine, list};
 
@@ -24,6 +25,8 @@ struct Shared {
     cache: Mutex<Cache>,
     queue: Mutex<Queue>,
     changed: Condvar,
+    /// Held while files are being changed. One job at a time.
+    job: Mutex<()>,
 }
 
 #[derive(Default)]
@@ -41,6 +44,7 @@ impl Library {
             cache: Mutex::new(cache),
             queue: Mutex::default(),
             changed: Condvar::new(),
+            job: Mutex::default(),
         });
         // Leave a core free to keep the window responsive.
         let threads = std::thread::available_parallelism()
@@ -68,7 +72,8 @@ impl Library {
         visit: u64,
         report: impl Fn(PathBuf, Outcome) + Send + Sync + 'static,
     ) -> io::Result<(Contents, Vec<Option<Outcome>>)> {
-        let contents = list(folder)?;
+        let mut contents = list(folder)?;
+        self.clear(std::mem::take(&mut contents.leftovers));
         let known = lock(&self.shared.cache).outcomes(folder, &contents.designs);
         let waiting = contents
             .designs
@@ -87,6 +92,25 @@ impl Library {
         Ok((contents, known))
     }
 
+    /// Clears up unfinished copies in the background, unless something is being
+    /// copied now, as they could belong to that.
+    fn clear(&self, leftovers: Vec<PathBuf>) {
+        if leftovers.is_empty() {
+            return;
+        }
+        let shared = Arc::clone(&self.shared);
+        std::thread::spawn(move || {
+            if let Ok(_job) = shared.job.try_lock() {
+                leftovers.iter().for_each(|path| leftovers::clear(path));
+            }
+        });
+    }
+
+    /// Whether files are being copied, moved or put back.
+    pub fn is_busy(&self) -> bool {
+        matches!(self.shared.job.try_lock(), Err(TryLockError::WouldBlock))
+    }
+
     /// Reads these designs before any others that are waiting.
     pub fn prioritise(&self, paths: &HashSet<PathBuf>) {
         let mut queue = lock(&self.shared.queue);
@@ -100,6 +124,7 @@ impl Library {
 
     /// Moves or renames files and folders, never overwriting anything.
     pub fn move_files(&self, moves: Vec<Move>, on_clash: OnClash) -> MoveReport {
+        let _job = lock(&self.shared.job);
         self.task.restart();
         move_files(moves, on_clash, &self.task, |item| {
             let cache = lock(&self.shared.cache);
@@ -113,6 +138,7 @@ impl Library {
 
     /// Copies files and folders, never overwriting anything.
     pub fn copy_files(&self, copies: Vec<Move>, on_clash: OnClash) -> MoveReport {
+        let _job = lock(&self.shared.job);
         self.task.restart();
         copy_files(copies, on_clash, &self.task, |item| {
             let cache = lock(&self.shared.cache);
@@ -126,6 +152,7 @@ impl Library {
 
     /// Removes copies that are still the same as their originals.
     pub fn undo_copies(&self, copies: Vec<Move>) -> MoveReport {
+        let _job = lock(&self.shared.job);
         self.task.restart();
         undo_copies(copies, &self.task)
     }
