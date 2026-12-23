@@ -31,6 +31,7 @@ pub fn run() {
             commands::prioritise,
             commands::rename,
             commands::subfolders,
+            commands::without_subfolders,
             commands::transfer_designs,
             commands::undo_copy,
             commands::undo_move,

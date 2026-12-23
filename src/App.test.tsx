@@ -40,6 +40,9 @@ beforeEach(() => {
   vi.mocked(api.subfolders).mockImplementation(async (path) =>
     disk[path]!.map(folder),
   );
+  vi.mocked(api.withoutSubfolders).mockImplementation(async (paths) =>
+    paths.filter((path) => disk[path]?.length === 0),
+  );
   vi.mocked(api.openFolder).mockImplementation(async (path) => {
     // The app rejects with plain messages, not Error objects.
     // oxlint-disable-next-line prefer-promise-reject-errors
@@ -110,4 +113,35 @@ test('clicking a design opens its details until they are closed', async () => {
   await user.click(tile);
   await user.keyboard('{Escape}');
   expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
+});
+
+test('only folders with folders inside have an arrow', async () => {
+  localStorage.setItem('lastFolder', '/Home/Designs');
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(
+    await tree().findByRole('button', { name: 'Expand Designs' }),
+  );
+  await tree().findByRole('button', { name: 'Animals' });
+  const arrow = (name: string) =>
+    tree().queryByRole('button', { name: `Expand ${name}` });
+  await vi.waitFor(() => expect(arrow('Animals')).not.toBeInTheDocument());
+  expect(arrow('Flowers')).not.toBeInTheDocument();
+
+  disk['/Home/Designs/Animals'] = ['/Home/Designs/Animals/Cats'];
+  await user.click(screen.getByRole('button', { name: 'Refresh' }));
+  await vi.waitFor(() => expect(arrow('Animals')).toBeVisible());
+  expect(arrow('Flowers')).not.toBeInTheDocument();
+
+  disk['/Home/Designs/Animals'] = [];
+  await user.click(screen.getByRole('button', { name: 'Refresh' }));
+  await vi.waitFor(() => expect(arrow('Animals')).not.toBeInTheDocument());
+});
+
+test('folders keep their arrows if checking fails', async () => {
+  vi.mocked(api.withoutSubfolders).mockRejectedValue('It has gone.');
+  render(<App />);
+  expect(
+    await screen.findByRole('button', { name: 'Expand Home' }),
+  ).toBeVisible();
 });

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, type Folder } from './api';
 import { useDropTarget, type DropDesigns } from './dragging';
+import { useEmptyFolders } from './useEmptyFolders';
 
 interface TreeProps {
   places: Folder[];
@@ -23,6 +24,7 @@ export function FolderTree(props: TreeProps) {
     trail.findIndex((folder) => folder.path === place.path);
   const closest = Math.max(...places.map(position));
   const isPicker = 'chosen' in props;
+  const empty = useEmptyFolders(places);
 
   return (
     <nav className="tree" aria-label={isPicker ? 'Choose a folder' : 'Folders'}>
@@ -34,6 +36,7 @@ export function FolderTree(props: TreeProps) {
             <Branch
               key={place.path}
               folder={place}
+              isEmpty={empty.has(place.path)}
               trail={placeTrail}
               isPicker={isPicker}
               current={isPicker ? props.chosen : placeTrail.at(-1)?.path}
@@ -50,6 +53,8 @@ export function FolderTree(props: TreeProps) {
 
 interface BranchProps {
   folder: Folder;
+  /** Known to have no folders inside. */
+  isEmpty: boolean;
   trail: Folder[];
   /** Shows the highlighted folder, and what's inside it, from the start. */
   isPicker: boolean;
@@ -71,6 +76,10 @@ function Branch(props: BranchProps) {
   const [wasAbove, setWasAbove] = useState(isAbove);
   const [children, setChildren] = useState<Folder[]>();
   const [problem, setProblem] = useState<string>();
+  const empty = useEmptyFolders(children);
+  // Once opened, what was found inside is the latest answer.
+  const hasArrow =
+    isExpanded && children ? children.length > 0 : !props.isEmpty;
   const { isOver, handlers } = useDropTarget(folder, onDropDesigns);
 
   const row = useRef<HTMLDivElement>(null);
@@ -120,13 +129,17 @@ function Branch(props: BranchProps) {
           .filter(Boolean)
           .join(' ')}
       >
-        <button
-          type="button"
-          className="chevron"
-          aria-expanded={isExpanded}
-          aria-label={`${isExpanded ? 'Collapse' : 'Expand'} ${folder.name}`}
-          onClick={() => setExpanded(!isExpanded)}
-        />
+        {hasArrow || problem ? (
+          <button
+            type="button"
+            className="chevron"
+            aria-expanded={isExpanded}
+            aria-label={`${isExpanded ? 'Collapse' : 'Expand'} ${folder.name}`}
+            onClick={() => setExpanded(!isExpanded)}
+          />
+        ) : (
+          <span className="no-chevron" />
+        )}
         <button
           type="button"
           className="folder-name"
@@ -138,15 +151,13 @@ function Branch(props: BranchProps) {
         </button>
       </div>
       {isExpanded && problem && <p className="tree-note">{problem}</p>}
-      {isExpanded && !problem && children?.length === 0 && (
-        <p className="tree-note">No folders inside</p>
-      )}
       {isExpanded && !problem && children && children.length > 0 && (
         <ul>
           {children.map((child) => (
             <Branch
               key={child.path}
               folder={child}
+              isEmpty={empty.has(child.path)}
               trail={trail}
               isPicker={isPicker}
               current={current}

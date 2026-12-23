@@ -135,6 +135,11 @@ ol {
   padding: 0;
 }
 
+.no-chevron {
+  flex: none;
+  width: 26px;
+}
+
 .chevron::before {
   content: '›';
   display: inline-block;
