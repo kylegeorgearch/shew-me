@@ -159,3 +159,16 @@ test('drags every selected design, or just the one if not selected', async () =>
   drag('drop', tile('More'));
   expect(onDropDesigns).toHaveBeenLastCalledWith(['/a/2.pes'], more);
 });
+
+test('scrolls to what was selected with the keyboard', async () => {
+  const user = userEvent.setup();
+  const designs = Array.from({ length: 500 }, (_, i) =>
+    design(`/a/${i}.pes`, ready()),
+  );
+  render(<Example designs={designs} />);
+  screen.getByRole('listbox').focus();
+  await user.keyboard('{End}');
+  expect(screen.getByRole('listbox').scrollTop).toBeGreaterThan(10_000);
+  await user.keyboard('{Home}');
+  expect(screen.getByRole('listbox').scrollTop).toBe(0);
+});

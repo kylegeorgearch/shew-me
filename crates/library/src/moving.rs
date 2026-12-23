@@ -1,4 +1,5 @@
-//! Moves files without ever overwriting or losing one.
+//! Moves and renames files without ever overwriting or losing one. Folders can
+//! be renamed, but not moved.
 
 use std::ffi::OsString;
 use std::fs::{self, File, OpenOptions};
@@ -97,11 +98,21 @@ pub fn move_files(
 
 /// Returns where the file went, or `None` if it was skipped.
 fn move_file(from: &Path, to: &Path, on_clash: OnClash) -> io::Result<Option<PathBuf>> {
-    if !fs::symlink_metadata(from)?.is_file() {
+    let kind = fs::symlink_metadata(from)?.file_type();
+    let is_rename = from.parent() == to.parent();
+    if !kind.is_file() && !(kind.is_dir() && is_rename) {
         return Err(io::Error::other("only files can be moved"));
     }
     // Changing only the capitals in a name finds the file itself in the way.
     if from != to && is_same_file(from, to) {
+        fs::rename(from, to)?;
+        return Ok(Some(to.to_owned()));
+    }
+    if kind.is_dir() {
+        // Unlike a file, a folder never replaces anything with contents.
+        if is_taken(to) {
+            return Err(io::ErrorKind::AlreadyExists.into());
+        }
         fs::rename(from, to)?;
         return Ok(Some(to.to_owned()));
     }

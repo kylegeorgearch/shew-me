@@ -99,7 +99,19 @@ pub fn move_designs(
     MoveResult::Done(library.move_files(moves, on_clash.unwrap_or(OnClash::Refuse)))
 }
 
-/// Puts files back where they came from.
+/// Returns where the new folder is.
+#[tauri::command(async)]
+pub fn create_folder(parent: PathBuf, name: String) -> Result<PathBuf, String> {
+    shew_library::create_folder(&parent, &name)
+}
+
+/// Renames a folder or design. Designs keep their extension.
+#[tauri::command(async)]
+pub fn rename(path: PathBuf, name: String, library: State<Library>) -> Result<Move, String> {
+    library.rename(&path, &name)
+}
+
+/// Puts files back where they came from, or gives them back their old names.
 #[tauri::command(async)]
 pub fn undo_move(moved: Vec<Move>, library: State<Library>) -> MoveReport {
     let back = moved
