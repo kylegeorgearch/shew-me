@@ -13,7 +13,7 @@ use crate::{Examined, FileStamp, Outcome};
 
 /// Increase this whenever designs would be read or drawn differently, or the
 /// table changes. Older caches are then thrown away.
-const VERSION: i32 = 4;
+const VERSION: i32 = 5;
 
 /// Past this, the oldest thumbnails are dropped and drawn again when needed.
 const MAX_THUMBNAIL_BYTES: i64 = 1024 * 1024 * 1024;
@@ -41,9 +41,7 @@ impl Cache {
     }
 
     fn try_open(path: &Path) -> rusqlite::Result<Self> {
-        let cache = Self::prepare(Connection::open(path)?)?;
-        cache.trim_thumbnails(MAX_THUMBNAIL_BYTES)?;
-        Ok(cache)
+        Self::prepare(Connection::open(path)?)
     }
 
     fn prepare(connection: Connection) -> rusqlite::Result<Self> {
@@ -70,8 +68,10 @@ impl Cache {
             )?;
             connection.pragma_update(None, "user_version", VERSION)?;
         }
-        // Fails here, not later, if the table is damaged.
-        connection.query_row("SELECT count(*) FROM design", [], |_| Ok(()))?;
+        // Fails here, not later, if the table is missing or damaged at the start.
+        connection
+            .query_row("SELECT rowid FROM design LIMIT 1", [], |_| Ok(()))
+            .optional()?;
         Ok(Self { connection })
     }
 
@@ -213,16 +213,47 @@ impl Cache {
         }
     }
 
+    /// Checks the whole cache, and drops old thumbnails if there are too many.
+    /// This can take a while, so it's for a background thread. It has its own
+    /// connection, so that the cache can still be used.
+    pub fn tidy(path: &Path) {
+        let Ok(cache) = Self::try_open(path) else {
+            return;
+        };
+        if let Err(rusqlite::Error::SqliteFailure(error, _)) =
+            cache.trim_thumbnails(MAX_THUMBNAIL_BYTES)
+            && error.code == rusqlite::ErrorCode::DatabaseCorrupt
+        {
+            // It may be in use, so start again next time the app opens.
+            let _ = cache.connection.pragma_update(None, "user_version", 0);
+        }
+    }
+
     fn trim_thumbnails(&self, limit: i64) -> rusqlite::Result<()> {
-        self.connection.execute(
-            "UPDATE design SET thumbnail = NULL, thumbnail_size = 0 WHERE rowid IN (
-                 SELECT rowid FROM (
-                     SELECT rowid, sum(thumbnail_size) OVER (ORDER BY rowid DESC) AS newer
+        // Work out what to drop first, because that doesn't hold up anything
+        // else. Then drop a few at a time, because each time does.
+        let old: Vec<i64> = self
+            .connection
+            .prepare(
+                "SELECT rowid FROM (
+                     SELECT rowid, thumbnail_size,
+                         sum(thumbnail_size) OVER (ORDER BY rowid DESC) AS newer
                      FROM design
-                 ) WHERE newer > ?1
-             ) AND thumbnail_size > 0",
-            [limit],
-        )?;
+                 ) WHERE newer > ?1 AND thumbnail_size > 0",
+            )?
+            .query_map([limit], |row| row.get(0))?
+            .collect::<Result<_, _>>()?;
+        for some in old.chunks(200) {
+            let transaction = self.connection.unchecked_transaction()?;
+            for row in some {
+                transaction
+                    .prepare_cached(
+                        "UPDATE design SET thumbnail = NULL, thumbnail_size = 0 WHERE rowid = ?1",
+                    )?
+                    .execute([row])?;
+            }
+            transaction.commit()?;
+        }
         Ok(())
     }
 }
@@ -309,6 +340,35 @@ mod tests {
         assert!(cache.thumbnail(&stamp("new.pes")).is_some());
         let outcomes = cache.outcomes(Path::new("/designs"), &[stamp("old.pes")]);
         assert!(outcomes[0].is_some());
+    }
+
+    #[test]
+    fn starts_again_after_finding_damage_in_the_middle() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("cache.db");
+        let files: Vec<_> = (0..300).map(|i| stamp(&format!("{i}.pes"))).collect();
+        let known = |cache: &Cache| {
+            let outcomes = cache.outcomes(Path::new("/designs"), &files);
+            outcomes.iter().flatten().count()
+        };
+        let cache = Cache::open(&path);
+        for file in &files {
+            cache.remember(file, &examined(Some(vec![7; 2000])));
+        }
+        drop(cache);
+        Cache::tidy(&path);
+        assert_eq!(known(&Cache::open(&path)), 300);
+
+        let mut data = std::fs::read(&path).unwrap();
+        let middle = data.len() / 2;
+        data[middle..middle + 100_000].fill(0xff);
+        std::fs::write(&path, data).unwrap();
+        Cache::tidy(&path);
+
+        let cache = Cache::open(&path);
+        assert_eq!(known(&cache), 0);
+        cache.remember(&files[0], &examined(None));
+        assert_eq!(known(&cache), 1);
     }
 
     #[test]

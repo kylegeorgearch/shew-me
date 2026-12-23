@@ -10,4 +10,5 @@ repository.workspace = true
 workspace = true
 
 [dependencies]
+png = "0.18"
 tiny-skia = "0.12"

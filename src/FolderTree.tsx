@@ -1,7 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { api, type Folder } from './api';
 import { useDropTarget, type DropItems } from './dragging';
 import { useEmptyFolders } from './useEmptyFolders';
+
+const NO_TRAIL: Folder[] = [];
+
+const GROUP_SIZE = 100;
+
+/** Only needs to be close, for the length of the scroll bar. */
+const ROW_HEIGHT = 33;
 
 interface TreeProps {
   places: Folder[];
@@ -31,7 +38,7 @@ export function FolderTree(props: TreeProps) {
       <ul>
         {places.map((place) => {
           const isClosest = closest >= 0 && position(place) === closest;
-          const placeTrail = isClosest ? trail : [];
+          const placeTrail = isClosest ? trail : NO_TRAIL;
           return (
             <Branch
               key={place.path}
@@ -65,7 +72,11 @@ interface BranchProps {
   onDropItems: DropItems | undefined;
 }
 
-function Branch(props: BranchProps) {
+/**
+ * There can be thousands of these, so each is only drawn again when something
+ * about it changes.
+ */
+const Branch = memo(function Branch(props: BranchProps) {
   const { folder, trail, isPicker, current, refreshes } = props;
   const { onOpen, onDropItems } = props;
   const isCurrent = current === folder.path;
@@ -76,7 +87,12 @@ function Branch(props: BranchProps) {
   const [wasAbove, setWasAbove] = useState(isAbove);
   const [children, setChildren] = useState<Folder[]>();
   const [problem, setProblem] = useState<string>();
-  const empty = useEmptyFolders(children);
+  const groups = useMemo(() => {
+    const count = Math.ceil((children?.length ?? 0) / GROUP_SIZE);
+    return Array.from({ length: count }, (_, i) =>
+      children!.slice(i * GROUP_SIZE, (i + 1) * GROUP_SIZE),
+    );
+  }, [children]);
   // Once opened, what was found inside is the latest answer.
   const hasArrow =
     isExpanded && children ? children.length > 0 : !props.isEmpty;
@@ -153,11 +169,12 @@ function Branch(props: BranchProps) {
       {isExpanded && problem && <p className="tree-note">{problem}</p>}
       {isExpanded && !problem && children && children.length > 0 && (
         <ul>
-          {children.map((child) => (
-            <Branch
-              key={child.path}
-              folder={child}
-              isEmpty={empty.has(child.path)}
+          {groups.map((group, index) => (
+            <Group
+              // oxlint-disable-next-line react/no-array-index-key -- groups have no other identity
+              key={index}
+              folders={group}
+              isFirst={index === 0}
               trail={trail}
               isPicker={isPicker}
               current={current}
@@ -170,4 +187,55 @@ function Branch(props: BranchProps) {
       )}
     </li>
   );
+});
+
+type GroupProps = Omit<BranchProps, 'folder' | 'isEmpty'> & {
+  folders: Folder[];
+  /** Drawn straight away. */
+  isFirst: boolean;
+};
+
+/**
+ * Some of the folders inside a folder. There can be thousands, so they aren't
+ * drawn, or looked inside, until they are nearly in view.
+ */
+function Group(props: GroupProps) {
+  const { folders, isFirst, trail, current, ...rest } = props;
+  // Once drawn, it stays, or folders opened inside it would close.
+  const [isDrawn, setDrawn] = useState(isFirst);
+  const hasOpenFolder = folders.some(
+    ({ path }) =>
+      path === current || trail.some((folder) => folder.path === path),
+  );
+  if (hasOpenFolder && !isDrawn) setDrawn(true);
+  const empty = useEmptyFolders(isDrawn ? folders : undefined);
+
+  const space = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (isDrawn) return undefined;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) setDrawn(true);
+      },
+      { root: space.current!.closest('.tree'), rootMargin: '1000px' },
+    );
+    observer.observe(space.current!);
+    return () => observer.disconnect();
+  }, [isDrawn]);
+
+  if (!isDrawn) {
+    const height = folders.length * ROW_HEIGHT;
+    return <li ref={space} aria-hidden="true" style={{ height }} />;
+  }
+  return folders.map((folder) => (
+    <Branch
+      key={folder.path}
+      {...rest}
+      folder={folder}
+      isEmpty={empty.has(folder.path)}
+      trail={trail.some((item) => item.path === folder.path) ? trail : NO_TRAIL}
+      // Only branches that could contain it need to know.
+      current={current?.startsWith(folder.path) ? current : undefined}
+    />
+  ));
 }

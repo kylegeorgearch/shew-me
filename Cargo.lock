@@ -2652,6 +2652,7 @@ dependencies = [
 name = "shew-design"
 version = "0.1.0"
 dependencies = [
+ "png",
  "tiny-skia",
 ]
 
