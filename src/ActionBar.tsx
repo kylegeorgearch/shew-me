@@ -4,10 +4,12 @@ interface ActionBarProps {
   canCreate: boolean;
   canRename: boolean;
   canUnzip: boolean;
+  canConvert: boolean;
   onCopyTo: () => void;
   onMoveTo: () => void;
   onDelete: () => void;
   onUnzip: () => void;
+  onConvert: () => void;
   onUndo: () => void;
   onCreate: () => void;
   onRename: () => void;
@@ -53,6 +55,13 @@ export function ActionBar(props: ActionBarProps) {
       </button>
       <button type="button" disabled={!props.canUnzip} onClick={props.onUnzip}>
         Unzip…
+      </button>
+      <button
+        type="button"
+        disabled={!props.canConvert}
+        onClick={props.onConvert}
+      >
+        Convert…
       </button>
       <button type="button" disabled={!props.canUndo} onClick={props.onUndo}>
         Undo

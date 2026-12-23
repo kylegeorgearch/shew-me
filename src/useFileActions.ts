@@ -24,7 +24,7 @@ interface Clipboard {
 }
 
 interface Clash {
-  kind: TransferKind | 'unzip';
+  kind: TransferKind | 'unzip' | 'convert';
   folder: Folder;
   names: string[];
   /** Tries again, now that the user has decided. */
@@ -43,12 +43,15 @@ interface Deleted {
   noun: Chosen['noun'] | 'zip file';
 }
 
-interface Unzipped {
-  kind: 'unzipped';
+/** New files, whose originals are still there. */
+interface Made {
+  kind: 'made';
   paths: string[];
+  /** Such as "what was unzipped is". */
+  what: string;
 }
 
-type Done = Changed | Deleted | Unzipped;
+type Done = Changed | Deleted | Made;
 
 /**
  * Changes to files, and what to tell the user about them. `onChanged` is given
@@ -187,7 +190,7 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
           request.deleteZip && onClash !== 'skip' && result.failed.length === 0;
         setDone([
           ...done,
-          { kind: 'unzipped', paths },
+          { kind: 'made', paths, what: 'what was unzipped is' },
           ...(isDeleted
             ? [{ kind: 'deleted' as const, noun: 'zip file' as const }]
             : []),
@@ -205,6 +208,43 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
       }
     });
 
+  const convert = async (
+    designs: string[],
+    folder: Folder,
+    onClash?: OnClash,
+  ): Promise<void> =>
+    run(async () => {
+      setClash(undefined);
+      setNotice('Converting…');
+      const result = await follow(api.convert(designs, folder.path, onClash));
+      if (result.result === 'clash') {
+        setNotice(undefined);
+        setClash({
+          kind: 'convert',
+          folder,
+          names: result.names,
+          retry: (choice) => void convert(designs, folder, choice),
+        });
+        return;
+      }
+      const paths = result.moved.map((item) => item.to);
+      if (paths.length > 0) {
+        const what =
+          paths.length === 1 ? 'the PES file is' : 'the PES files are';
+        setDone([...done, { kind: 'made', paths, what }]);
+      }
+      const count = plural(paths.length, 'PES file');
+      finish(
+        result,
+        paths.length > 0 && `Saved ${count} in “${folder.name}”.`,
+        'converted',
+      );
+      if (paths.length + result.failed.length === 0) {
+        const start = result.cancelled ? 'Cancelled. ' : '';
+        setNotice(`${start}Nothing was converted.`);
+      }
+    });
+
   const undo = () =>
     run(async () => {
       const last = done.at(-1);
@@ -217,14 +257,14 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
         );
         return;
       }
-      if (last.kind === 'unzipped') {
+      if (last.kind === 'made') {
         // Not deleted for good, as they may have been changed since.
         const failed = await api.delete(last.paths);
         setDone(done.slice(0, -1));
         const isUndone = failed.length < last.paths.length;
         finish(
           { moved: [], failed, cancelled: false },
-          isUndone && `Undone: what was unzipped is now in the ${BIN}.`,
+          isUndone && `Undone: ${last.what} now in the ${BIN}.`,
           'removed',
         );
         return;
@@ -319,6 +359,7 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
     cancelClash: () => setClash(undefined),
     transfer,
     unzip,
+    convert,
     undo,
     deleteChosen,
     openDesign,

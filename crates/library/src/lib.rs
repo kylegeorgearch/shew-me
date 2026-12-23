@@ -26,8 +26,8 @@ pub use examine::{Colour, Examined, Outcome, Summary, examine, picture};
 pub use library::Library;
 pub use moving::explain;
 pub use moving::{
-    Extraction, Failure, Move, MoveReport, OnClash, Progress, clashes, extraction_clashes, plan,
-    plan_copy,
+    Extraction, Failure, Move, MoveReport, OnClash, Progress, clashes, conversion_clashes,
+    extraction_clashes, plan, plan_copy,
 };
 pub use naming::{check_name, create_folder};
 pub use recycling::recycle;

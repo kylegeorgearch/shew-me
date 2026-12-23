@@ -46,9 +46,8 @@ Never commit straight to `main` after the initial setup commit. Never merge with
 - **Platform:** the app runs on Windows. Development is on macOS. Release builds are made by hand.
 - **Users:** the main user is not technical, so use plain wording and make mistakes easy to undo.
 - **Layout:** folder tree on the left; large thumbnails in the middle, each with stitch count, design size and colours underneath; a details pane on the right that opens when a design is clicked.
-- **MVP:** the open issues labelled `mvp`. Folder browsing, details, previews, copying, moving, renaming, deleting, opening designs, search, finding duplicates, zip files and reading the common formats are done. Still to come, in this order:
-  1. Converting to PES. Other target formats come later
-  2. Cleaning up files that aren't designs
+- **MVP:** the open issues labelled `mvp`. Folder browsing, details, previews, copying, moving, renaming, deleting, opening designs, search, finding duplicates, zip files, converting to PES and reading the common formats are done. Still to come: cleaning up files that aren't designs.
+- **Converting** makes PES version 1, which every machine that knows PES can read. Colours become the closest Brother ones, because that version has no room for others. Every file is read back and compared before it's saved. Other target formats come later.
 - **Zip files** open like folders, but nothing inside one can be changed. Unzipping never replaces anything, and nothing appears until all of it has been unpacked and checked.
 - **Later:** the issues labelled `later`, such as rar files and rarer formats.
 - **Colour count** means the number of colours used in a design.

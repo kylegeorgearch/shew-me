@@ -578,6 +578,11 @@ dialog h2 {
   background: var(--background);
 }
 
+.convert-note {
+  margin: 0 0 12px;
+  padding-left: 20px;
+}
+
 .option {
   display: flex;
   gap: 8px;

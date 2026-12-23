@@ -71,6 +71,51 @@ const COLOURS: [(u8, u8, u8, &str); 64] = [
     (255, 200, 200, "Applique"),
 ];
 
+/// How many of the colours are ordinary ones. The last marks where to sew
+/// around cut-out fabric.
+pub(crate) const USUAL: usize = COLOURS.len() - 1;
+
+/// The palette numbers closest to some threads. Different threads get different
+/// numbers, unless there are too many, so that a machine still stops between
+/// them and shows how many are needed.
+pub(crate) fn closest(threads: &[&Thread]) -> Vec<u8> {
+    let mut chosen: Vec<(&Thread, usize)> = Vec::new();
+    for only_exact in [true, false] {
+        for &thread in threads {
+            if chosen.iter().any(|(known, _)| *known == thread) {
+                continue;
+            }
+            let is_used = |index: usize| chosen.iter().any(|&(_, other)| other == index);
+            let is_full = chosen.len() >= USUAL;
+            let best = (0..USUAL)
+                .filter(|&index| is_full || !is_used(index))
+                .min_by_key(|&index| difference(thread.colour, COLOURS[index]));
+            if let Some(index) = best
+                && (!only_exact || difference(thread.colour, COLOURS[index]) == 0)
+            {
+                chosen.push((thread, index));
+            }
+        }
+    }
+    threads
+        .iter()
+        .map(|thread| {
+            let found = chosen.iter().find(|(known, _)| known == thread);
+            found.map_or(1, |&(_, index)| index as u8 + 1)
+        })
+        .collect()
+}
+
+/// How different two colours look. Eyes notice green most, and how much red and
+/// blue matter depends on how red the colours are.
+fn difference(a: Rgb, (r, g, b, _): (u8, u8, u8, &str)) -> i32 {
+    let mean = (i32::from(a.r) + i32::from(r)) / 2;
+    let square = |a: u8, b: u8| (i32::from(a) - i32::from(b)).pow(2);
+    (((512 + mean) * square(a.r, r)) >> 8)
+        + 4 * square(a.g, g)
+        + (((767 - mean) * square(a.b, b)) >> 8)
+}
+
 /// The thread for a palette number. Numbers outside 1 to 64 give a grey
 /// "Unknown" thread, because the design can still be shown.
 pub(crate) fn thread(number: u8) -> Thread {

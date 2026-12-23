@@ -66,6 +66,7 @@ pub fn run() {
             commands::transfer,
             commands::undo_copy,
             commands::extract,
+            commands::convert,
             commands::progress,
             commands::cancel,
             commands::stop_and_close,

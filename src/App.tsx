@@ -10,6 +10,7 @@ import {
 import { ClashDialog } from './ClashDialog';
 import { CloseDialog } from './CloseDialog';
 import { Contents } from './Contents';
+import { ConvertNote } from './ConvertNote';
 import { DeleteDialog } from './DeleteDialog';
 import { DetailsPane } from './DetailsPane';
 import type { DropItems } from './dragging';
@@ -163,6 +164,10 @@ export function App() {
   const canTransfer = chosen.paths.length > 0 && canChange;
   const [unzipping, setUnzipping] =
     useState<Pick<ExtractRequest, 'zip' | 'chosen'>>();
+  const [isConverting, setConverting] = useState(false);
+  /** Even from inside a zip file, as it makes a new file. */
+  const canConvert =
+    chosen.noun === 'design' && chosen.paths.length > 0 && !files.isBusy;
   const [deleting, setDeleting] = useState<Deleting>();
   const askToDelete = () => {
     if (!canTransfer) return;
@@ -294,6 +299,8 @@ export function App() {
           onCopyTo={() => setPicking({ kind: 'copy', chosen })}
           onMoveTo={() => setPicking({ kind: 'move', chosen })}
           canUnzip={(archive ?? chosenZip) !== undefined && !files.isBusy}
+          canConvert={canConvert}
+          onConvert={() => setConverting(true)}
           onUnzip={() =>
             setUnzipping({
               zip: archive ?? chosenZip!.path,
@@ -405,6 +412,21 @@ export function App() {
           }}
           onCancel={() => setPicking(undefined)}
         />
+      )}
+      {isConverting && (
+        <FolderPicker
+          kind="convert"
+          chosen={chosen}
+          places={places}
+          trail={realTrail}
+          onChoose={(target) => {
+            setConverting(false);
+            void files.convert(chosen.paths, target);
+          }}
+          onCancel={() => setConverting(false)}
+        >
+          <ConvertNote designs={chosenDesigns} outcomes={outcomes} />
+        </FolderPicker>
       )}
       {unzipping && (
         <UnzipDialog
