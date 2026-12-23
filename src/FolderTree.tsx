@@ -6,10 +6,13 @@ interface TreeProps {
   places: Folder[];
   /** The open folder and everything above it. */
   trail: Folder[];
+  /** Highlights this folder instead of the open one. */
+  chosen?: string;
   /** Changes when the folders should be read again. */
   refreshes: number;
-  onOpen: (path: string) => void;
-  onDropDesigns: DropDesigns;
+  onOpen: (path: string, folder: Folder) => void;
+  /** Without this, designs can't be dropped on the folders. */
+  onDropDesigns?: DropDesigns;
 }
 
 export function FolderTree(props: TreeProps) {
@@ -19,20 +22,26 @@ export function FolderTree(props: TreeProps) {
   const position = (place: Folder) =>
     trail.findIndex((folder) => folder.path === place.path);
   const closest = Math.max(...places.map(position));
+  const isPicker = 'chosen' in props;
 
   return (
-    <nav className="tree" aria-label="Folders">
+    <nav className="tree" aria-label={isPicker ? 'Choose a folder' : 'Folders'}>
       <ul>
-        {places.map((place) => (
-          <Branch
-            key={place.path}
-            folder={place}
-            trail={closest >= 0 && position(place) === closest ? trail : []}
-            refreshes={refreshes}
-            onOpen={onOpen}
-            onDropDesigns={onDropDesigns}
-          />
-        ))}
+        {places.map((place) => {
+          const isClosest = closest >= 0 && position(place) === closest;
+          const placeTrail = isClosest ? trail : [];
+          return (
+            <Branch
+              key={place.path}
+              folder={place}
+              trail={placeTrail}
+              current={isPicker ? props.chosen : placeTrail.at(-1)?.path}
+              refreshes={refreshes}
+              onOpen={onOpen}
+              onDropDesigns={onDropDesigns}
+            />
+          );
+        })}
       </ul>
     </nav>
   );
@@ -41,15 +50,17 @@ export function FolderTree(props: TreeProps) {
 interface BranchProps {
   folder: Folder;
   trail: Folder[];
+  /** The folder to highlight. */
+  current: string | undefined;
   refreshes: number;
-  onOpen: (path: string) => void;
-  onDropDesigns: DropDesigns;
+  onOpen: (path: string, folder: Folder) => void;
+  onDropDesigns: DropDesigns | undefined;
 }
 
 function Branch(props: BranchProps) {
-  const { folder, trail, refreshes, onOpen, onDropDesigns } = props;
-  const isCurrent = trail.at(-1)?.path === folder.path;
-  const isAbove = !isCurrent && trail.some((item) => item.path === folder.path);
+  const { folder, trail, current, refreshes, onOpen, onDropDesigns } = props;
+  const isCurrent = current === folder.path;
+  const isAbove = trail.slice(0, -1).some((item) => item.path === folder.path);
   const [isExpanded, setExpanded] = useState(isAbove);
   const [wasAbove, setWasAbove] = useState(isAbove);
   const [children, setChildren] = useState<Folder[]>();
@@ -108,7 +119,7 @@ function Branch(props: BranchProps) {
           className="folder-name"
           aria-current={isCurrent ? 'page' : undefined}
           title={folder.path}
-          onClick={() => onOpen(folder.path)}
+          onClick={() => onOpen(folder.path, folder)}
         >
           {folder.name}
         </button>
@@ -124,6 +135,7 @@ function Branch(props: BranchProps) {
               key={child.path}
               folder={child}
               trail={trail}
+              current={current}
               refreshes={refreshes}
               onOpen={onOpen}
               onDropDesigns={onDropDesigns}

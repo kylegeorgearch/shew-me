@@ -124,6 +124,11 @@ ol {
   background: var(--selected);
 }
 
+/* Hovering shouldn't hide which folder is chosen. */
+.branch.current button:hover {
+  background: none;
+}
+
 .chevron {
   flex: none;
   width: 26px;
@@ -494,10 +499,25 @@ dialog h2 {
   color: light-dark(#a3182f, #ff9aa8);
 }
 
+.choices.side-by-side,
 .name-form .choices {
   flex-direction: row;
 }
 
+.choices.side-by-side button,
 .name-form .choices button {
   flex: 1;
+}
+
+.picker .tree {
+  height: 340px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--background);
+}
+
+.picker-note {
+  margin: 8px 0 16px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
 }

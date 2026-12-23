@@ -33,9 +33,12 @@ export function stopDragging() {
 export type DropDesigns = (paths: string[], folder: Folder) => void;
 
 /** Lets designs be dropped on a folder. Spread `handlers` onto its element. */
-export function useDropTarget(folder: Folder, onDrop: DropDesigns) {
+export function useDropTarget(folder: Folder, onDrop?: DropDesigns) {
   const [isOver, setOver] = useState(false);
-  const canDrop = () => dragged !== undefined && dragged.from !== folder.path;
+  const canDrop = () =>
+    onDrop !== undefined &&
+    dragged !== undefined &&
+    dragged.from !== folder.path;
   return {
     isOver,
     handlers: {
@@ -54,7 +57,7 @@ export function useDropTarget(folder: Folder, onDrop: DropDesigns) {
       onDrop: (event: DragEvent) => {
         event.preventDefault();
         setOver(false);
-        if (canDrop()) onDrop(dragged!.paths, folder);
+        if (canDrop()) onDrop!(dragged!.paths, folder);
         stopDragging();
       },
     },

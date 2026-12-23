@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { api, type Folder, type Report } from './api';
@@ -32,12 +32,24 @@ beforeEach(() => {
       .filter((file) => file.startsWith(`${path}/`))
       .map((file) => design(file, ready())),
   }));
-  vi.mocked(api.moveDesigns).mockImplementation(async (paths, to) => ({
-    result: 'done',
-    ...transfer(
-      paths.map((from) => ({ from, to: `${to}/${from.split('/').at(-1)}` })),
-    ),
-  }));
+  vi.mocked(api.transferDesigns)
+    .mockReset()
+    .mockImplementation(async (kind, paths, to) => {
+      const moves = paths.map((from) => ({
+        from,
+        to: `${to}/${from.split('/').at(-1)}`,
+      }));
+      const report = transfer(moves);
+      if (kind === 'copy') moves.forEach(({ from }) => files.add(from));
+      return { result: 'done', ...report };
+    });
+  vi.mocked(api.undoCopy).mockImplementation(async (copied) => {
+    copied.forEach(({ to }) => files.delete(to));
+    return {
+      moved: copied.map(({ from, to }) => ({ from: to, to: from })),
+      failed: [],
+    };
+  });
   vi.mocked(api.undoMove).mockImplementation(async (moved) =>
     transfer(moved.map(({ from, to }) => ({ from: to, to: from }))),
   );
@@ -45,64 +57,120 @@ beforeEach(() => {
 
 const button = (name: string) => screen.getByRole('button', { name });
 const status = () => screen.getByRole('status');
+const START = ['/A/1.pes', '/A/2.pes'];
 
-async function moveOneToB(user: ReturnType<typeof userEvent.setup>) {
+/** Uses the button to send design 1 to folder B. */
+async function send(
+  user: ReturnType<typeof userEvent.setup>,
+  action: 'Copy' | 'Move',
+) {
   await user.click(await screen.findByRole('option', { name: /1\.pes/ }));
-  await user.click(button('Cut'));
-  await user.click(button('B'));
-  await vi.waitFor(() => expect(button('Paste')).toBeEnabled());
-  await user.click(button('Paste'));
+  await user.click(button(`${action} to…`));
+  const dialog = within(screen.getByRole('dialog'));
+  await user.click(dialog.getByRole('button', { name: 'B' }));
+  await user.click(dialog.getByRole('button', { name: `${action} here` }));
 }
 
-test('cuts, pastes and undoes', async () => {
+test('moves to a chosen folder, and undoes it', async () => {
   const user = userEvent.setup();
   render(<App />);
-  await moveOneToB(user);
+  await send(user, 'Move');
   await vi.waitFor(() =>
     expect(status()).toHaveTextContent('Moved 1 design to “B”.'),
   );
-  // Selected in its new place, so it's easy to find.
-  expect(
-    await screen.findByRole('option', { name: /1\.pes/, selected: true }),
-  ).toBeVisible();
-  expect(button('Paste')).toBeDisabled();
+  expect(files).toEqual(new Set(['/A/2.pes', '/B/1.pes']));
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
   await user.click(button('Undo'));
   await vi.waitFor(() =>
     expect(status()).toHaveTextContent('1 design put back'),
   );
-  expect(files).toEqual(new Set(['/A/1.pes', '/A/2.pes']));
+  expect(files).toEqual(new Set(START));
   expect(button('Undo')).toBeDisabled();
 });
 
-test('works with the usual keyboard shortcuts', async () => {
+test('copies to a chosen folder, and undoes it', async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  await send(user, 'Copy');
+  await vi.waitFor(() =>
+    expect(status()).toHaveTextContent('Copied 1 design to “B”.'),
+  );
+  expect(files).toEqual(new Set([...START, '/B/1.pes']));
+
+  await user.click(button('Undo'));
+  await vi.waitFor(() => expect(status()).toHaveTextContent('1 copy removed'));
+  expect(files).toEqual(new Set(START));
+});
+
+test('needs a folder, and a different one when moving', async () => {
   const user = userEvent.setup();
   render(<App />);
   await screen.findByRole('option', { name: /1\.pes/ });
-  await user.keyboard('{Control>}ax{/Control}');
+  expect(button('Copy to…')).toBeDisabled();
+  expect(button('Move to…')).toBeDisabled();
+
+  await user.click(screen.getByRole('option', { name: /1\.pes/ }));
+  await user.click(button('Move to…'));
+  const dialog = within(screen.getByRole('dialog'));
+  expect(dialog.getByRole('button', { name: 'Move here' })).toBeDisabled();
+  await user.click(dialog.getByRole('button', { name: 'A' }));
+  expect(dialog.getByText('They are already in this folder.')).toBeVisible();
+  expect(dialog.getByRole('button', { name: 'Move here' })).toBeDisabled();
+  await user.click(dialog.getByRole('button', { name: 'Cancel' }));
+  expect(api.transferDesigns).not.toHaveBeenCalled();
+});
+
+test('cuts and pastes with the usual keys', async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  await screen.findByRole('option', { name: /1\.pes/ });
+  await user.keyboard('{Control>}axv{/Control}');
   expect(status()).toHaveTextContent('2 designs ready to move');
+  // Pasting where they came from does nothing.
+  expect(api.transferDesigns).not.toHaveBeenCalled();
+
   await user.click(button('B'));
-  await vi.waitFor(() => expect(button('Paste')).toBeEnabled());
+  await screen.findByText('There are no designs in this folder.');
   await user.keyboard('{Control>}v{/Control}');
   await vi.waitFor(() =>
     expect(files).toEqual(new Set(['/B/1.pes', '/B/2.pes'])),
   );
+  // Selected in their new place, so they're easy to find.
+  await vi.waitFor(() =>
+    expect(
+      screen.getAllByRole('option', { name: /pes/, selected: true }),
+    ).toHaveLength(2),
+  );
 });
 
-test('asks before moving when a name is taken', async () => {
-  vi.mocked(api.moveDesigns).mockResolvedValueOnce({
+test('copies with the usual keys, as many times as needed', async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(await screen.findByRole('option', { name: /1\.pes/ }));
+  await user.keyboard('{Control>}cv{/Control}');
+  await vi.waitFor(() => expect(status()).toHaveTextContent('to “A”.'));
+  await user.click(button('B'));
+  await screen.findByText('There are no designs in this folder.');
+  await user.keyboard('{Control>}v{/Control}');
+  await vi.waitFor(() => expect(status()).toHaveTextContent('to “B”.'));
+  expect(api.transferDesigns).toHaveBeenCalledTimes(2);
+});
+
+test('asks first when a name is taken', async () => {
+  vi.mocked(api.transferDesigns).mockResolvedValueOnce({
     result: 'clash',
     names: ['1.pes'],
   });
   const user = userEvent.setup();
   render(<App />);
-  await moveOneToB(user);
-  const dialog = await screen.findByRole('dialog');
-  expect(dialog).toHaveTextContent('1.pes');
-  expect(files.has('/A/1.pes')).toBe(true);
+  await send(user, 'Copy');
+  expect(await screen.findByText('1.pes', { selector: 'li' })).toBeVisible();
+  expect(button('Skip these and copy the rest')).toBeVisible();
 
   await user.click(screen.getByRole('button', { name: /Keep both/ }));
-  expect(api.moveDesigns).toHaveBeenLastCalledWith(
+  expect(api.transferDesigns).toHaveBeenLastCalledWith(
+    'copy',
     ['/A/1.pes'],
     '/B',
     'keepBoth',
@@ -111,16 +179,18 @@ test('asks before moving when a name is taken', async () => {
 });
 
 test('says what could not be moved, and why', async () => {
-  vi.mocked(api.moveDesigns).mockResolvedValueOnce({
+  vi.mocked(api.transferDesigns).mockResolvedValueOnce({
     result: 'done',
     moved: [],
     failed: [{ path: '/A/1.pes', message: 'the drive is full' }],
   });
   const user = userEvent.setup();
   render(<App />);
-  await moveOneToB(user);
+  await send(user, 'Move');
   await vi.waitFor(() =>
-    expect(status()).toHaveTextContent('1.pes: the drive is full.'),
+    expect(status()).toHaveTextContent(
+      '1 item couldn’t be moved. 1.pes: the drive is full.',
+    ),
   );
   expect(button('Undo')).toBeDisabled();
 });

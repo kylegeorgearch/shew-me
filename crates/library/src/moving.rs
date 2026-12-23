@@ -1,4 +1,4 @@
-//! Moves and renames files without ever overwriting or losing one. Folders can
+//! Moves, copies and renames files without ever overwriting or losing one. Folders can
 //! be renamed, but not moved.
 
 use std::ffi::OsString;
@@ -53,12 +53,27 @@ pub fn plan(files: &[PathBuf], folder: &Path) -> Vec<Move> {
         .collect()
 }
 
+/// Works out where copies would go in a folder. Copying into the same folder is
+/// allowed, and gives the copy a new name.
+pub fn plan_copy(files: &[PathBuf], folder: &Path) -> Vec<Move> {
+    files
+        .iter()
+        .filter_map(|file| {
+            Some(Move {
+                from: file.clone(),
+                to: folder.join(file.file_name()?),
+            })
+        })
+        .collect()
+}
+
 /// The names that are already taken at the destination, or wanted by more than
-/// one of the files being moved.
+/// one of the files. Copies of files that are already there don't count.
 pub fn clashes(moves: &[Move]) -> Vec<String> {
     let mut wanted = std::collections::HashSet::new();
     moves
         .iter()
+        .filter(|item| item.from != item.to)
         .filter(|item| {
             // Windows treats "Rose.pes" and "rose.PES" as the same name.
             let is_repeated = !wanted.insert(item.to.to_string_lossy().to_lowercase());
@@ -116,11 +131,99 @@ fn move_file(from: &Path, to: &Path, on_clash: OnClash) -> io::Result<Option<Pat
         fs::rename(from, to)?;
         return Ok(Some(to.to_owned()));
     }
+    let Some(place) = claim(to, on_clash)? else {
+        return Ok(None);
+    };
+    match fs::rename(from, &place.path) {
+        Err(error) if error.kind() == io::ErrorKind::CrossesDevices => {
+            move_between_drives(from, &place.path)?;
+        }
+        result => result?,
+    }
+    Ok(Some(place.keep()))
+}
+
+/// Copies each file. One failure doesn't stop the rest. `on_copied` is called
+/// after each success.
+pub fn copy_files(
+    copies: Vec<Move>,
+    on_clash: OnClash,
+    mut on_copied: impl FnMut(&Move),
+) -> MoveReport {
+    let mut report = MoveReport::default();
+    for item in copies {
+        // A copy in the same folder always needs a new name.
+        let on_clash = if item.from == item.to {
+            OnClash::KeepBoth
+        } else {
+            on_clash
+        };
+        match copy_file(&item.from, &item.to, on_clash) {
+            Ok(Some(to)) => {
+                let item = Move {
+                    from: item.from,
+                    to,
+                };
+                on_copied(&item);
+                report.moved.push(item);
+            }
+            Ok(None) => {}
+            Err(error) => report.failed.push(Failure {
+                path: item.from,
+                message: explain(&error),
+            }),
+        }
+    }
+    report
+}
+
+/// Returns where the copy is, or `None` if it was skipped.
+fn copy_file(from: &Path, to: &Path, on_clash: OnClash) -> io::Result<Option<PathBuf>> {
+    if !fs::symlink_metadata(from)?.is_file() {
+        return Err(io::Error::other("only files can be copied"));
+    }
+    let Some(place) = claim(to, on_clash)? else {
+        return Ok(None);
+    };
+    copy_into_place(from, &place.path)?;
+    Ok(Some(place.keep()))
+}
+
+/// Removes copies, but only while the original exists and is identical. The
+/// report says which original each copy matched.
+pub fn undo_copies(copies: Vec<Move>) -> MoveReport {
+    let mut report = MoveReport::default();
+    for Move { from, to } in copies {
+        match remove_copy(&from, &to) {
+            Ok(()) => report.moved.push(Move { from: to, to: from }),
+            Err(error) => report.failed.push(Failure {
+                path: to,
+                message: explain(&error),
+            }),
+        }
+    }
+    report
+}
+
+fn remove_copy(original: &Path, copy: &Path) -> io::Result<()> {
+    if !fs::symlink_metadata(copy)?.is_file() || is_same_file(original, copy) {
+        return Err(io::Error::other("it isn't a copy any more"));
+    }
+    if !original.is_file() || !has_same_contents(original, copy)? {
+        return Err(io::Error::other(
+            "it's no longer the same as the original, so it was kept",
+        ));
+    }
+    fs::remove_file(copy)
+}
+
+/// Claims a name for a file, or another like it if both are being kept. `None`
+/// means the file should be skipped.
+fn claim(to: &Path, on_clash: OnClash) -> io::Result<Option<Placeholder>> {
     let mut target = to.to_owned();
     let mut number = 2;
-    let place = loop {
+    loop {
         match Placeholder::new(&target) {
-            Ok(place) => break place,
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => match on_clash {
                 OnClash::Refuse => return Err(error),
                 OnClash::Skip => return Ok(None),
@@ -129,17 +232,9 @@ fn move_file(from: &Path, to: &Path, on_clash: OnClash) -> io::Result<Option<Pat
                     number += 1;
                 }
             },
-            Err(error) => return Err(error),
+            result => return result.map(Some),
         }
-    };
-    match fs::rename(from, &target) {
-        Err(error) if error.kind() == io::ErrorKind::CrossesDevices => {
-            move_between_drives(from, &target)?;
-        }
-        result => result?,
     }
-    place.keep();
-    Ok(Some(target))
 }
 
 /// Claims a name by creating an empty file, which fails if the name is taken.
@@ -159,9 +254,10 @@ impl Placeholder {
         })
     }
 
-    /// The real file is now in its place.
-    fn keep(mut self) {
+    /// The real file is now in its place. Returns where.
+    fn keep(mut self) -> PathBuf {
         self.is_ours = false;
+        self.path.clone()
     }
 }
 
@@ -177,6 +273,17 @@ impl Drop for Placeholder {
 /// Copies the file, checks the copy, and only then removes the original. `to`
 /// must be a placeholder.
 fn move_between_drives(from: &Path, to: &Path) -> io::Result<()> {
+    copy_into_place(from, to)?;
+    if let Err(error) = fs::remove_file(from) {
+        // Don't leave the design in two places. The original is still there.
+        let _ = fs::remove_file(to);
+        return Err(error);
+    }
+    Ok(())
+}
+
+/// Copies the file and checks the copy. `to` must be a placeholder.
+fn copy_into_place(from: &Path, to: &Path) -> io::Result<()> {
     // Copied under another name, so that a half-finished copy, such as when a
     // drive is unplugged, can never be mistaken for the design.
     let mut name = OsString::from(".");
@@ -185,16 +292,10 @@ fn move_between_drives(from: &Path, to: &Path) -> io::Result<()> {
     let part = to.with_file_name(name);
 
     let copied = copy_and_check(from, &part).and_then(|()| fs::rename(&part, to));
-    if let Err(error) = copied {
+    if copied.is_err() {
         let _ = fs::remove_file(&part);
-        return Err(error);
     }
-    if let Err(error) = fs::remove_file(from) {
-        // Don't leave the design in two places. The original is still there.
-        let _ = fs::remove_file(to);
-        return Err(error);
-    }
-    Ok(())
+    copied
 }
 
 fn copy_and_check(from: &Path, to: &Path) -> io::Result<()> {
@@ -434,6 +535,69 @@ mod tests {
         fs::set_permissions(&a, fs::Permissions::from_mode(0o755)).unwrap();
         assert!(result.is_err());
         assert_eq!((names(&a).len(), names(&b).len()), (1, 0));
+    }
+
+    #[test]
+    fn copies_and_undoes_it() {
+        let (_root, a, b) = folders();
+        let file = write(&a, "1.pes", "one");
+        let report = copy_files(plan_copy(&[file], &b), OnClash::Refuse, |_| {});
+        assert_eq!(
+            (read(&a.join("1.pes")), read(&b.join("1.pes"))),
+            ("one".into(), "one".into())
+        );
+
+        let undone = undo_copies(report.moved);
+        assert!(undone.failed.is_empty());
+        assert_eq!((names(&a), names(&b)), (vec!["1.pes".to_owned()], vec![]));
+    }
+
+    #[test]
+    fn copying_into_the_same_folder_adds_a_number() {
+        let (_root, a, _b) = folders();
+        let file = write(&a, "1.pes", "one");
+        let copies = plan_copy(&[file], &a);
+        assert!(clashes(&copies).is_empty());
+        copy_files(copies, OnClash::Refuse, |_| {});
+        assert_eq!(names(&a), ["1 (2).pes", "1.pes"]);
+    }
+
+    #[test]
+    fn copying_never_overwrites() {
+        let (_root, a, b) = folders();
+        let file = write(&a, "1.pes", "new");
+        write(&b, "1.pes", "old");
+        let copies = plan_copy(&[file], &b);
+        assert_eq!(clashes(&copies), ["1.pes"]);
+        let report = copy_files(copies.clone(), OnClash::Refuse, |_| {});
+        assert_eq!(report.failed.len(), 1);
+        assert_eq!(read(&b.join("1.pes")), "old");
+        copy_files(copies, OnClash::KeepBoth, |_| {});
+        assert_eq!(read(&b.join("1 (2).pes")), "new");
+        assert_eq!(read(&b.join("1.pes")), "old");
+    }
+
+    #[test]
+    fn undoing_a_copy_never_removes_the_only_version() {
+        let (_root, a, b) = folders();
+        let original = write(&a, "1.pes", "one");
+        let copy = |to: &str| Move {
+            from: original.clone(),
+            to: b.join(to),
+        };
+        write(&b, "changed.pes", "two");
+        write(&b, "same.pes", "one");
+        let itself = Move {
+            from: original.clone(),
+            to: original.clone(),
+        };
+        let report = undo_copies(vec![copy("changed.pes"), itself]);
+        assert_eq!(report.failed.len(), 2);
+        assert_eq!(read(&original), "one");
+
+        fs::remove_file(&original).unwrap();
+        assert_eq!(undo_copies(vec![copy("same.pes")]).failed.len(), 1);
+        assert_eq!(names(&b), ["changed.pes", "same.pes"]);
     }
 
     #[test]

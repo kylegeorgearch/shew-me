@@ -5,7 +5,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 
-use crate::moving::move_files;
+use crate::moving::{copy_files, move_files};
 use crate::{Cache, Contents, FileStamp, Move, MoveReport, OnClash, Outcome, examine, list};
 
 /// Reading more at once than this mostly makes the drive the bottleneck.
@@ -102,6 +102,13 @@ impl Library {
             } else {
                 cache.file_moved(&item.from, &item.to);
             }
+        })
+    }
+
+    /// Copies files, never overwriting anything.
+    pub fn copy_files(&self, copies: Vec<Move>, on_clash: OnClash) -> MoveReport {
+        copy_files(copies, on_clash, |item| {
+            lock(&self.shared.cache).file_copied(&item.from, &item.to);
         })
     }
 

@@ -1,10 +1,11 @@
-import type { OnClash } from './api';
+import type { OnClash, TransferKind } from './api';
 import { plural } from './format';
 import { Modal } from './Modal';
 
 const MAX_NAMES = 5;
 
 interface ClashProps {
+  kind: TransferKind;
   names: string[];
   folderName: string;
   onChoose: (choice: OnClash) => void;
@@ -13,7 +14,7 @@ interface ClashProps {
 
 /** Asks what to do about designs whose names are already taken. */
 export function ClashDialog(props: ClashProps) {
-  const { names, folderName, onChoose, onCancel } = props;
+  const { kind, names, folderName, onChoose, onCancel } = props;
   const more = names.length - MAX_NAMES;
   return (
     <Modal title="Some names are already used" onCancel={onCancel}>
@@ -37,7 +38,9 @@ export function ClashDialog(props: ClashProps) {
           Keep both (add a number to the name)
         </button>
         <button type="button" onClick={() => onChoose('skip')}>
-          Leave these where they are and move the rest
+          {kind === 'copy'
+            ? 'Skip these and copy the rest'
+            : 'Leave these where they are and move the rest'}
         </button>
         <button type="button" onClick={onCancel}>
           Cancel

@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ActionBar } from './ActionBar';
-import { api, type Folder } from './api';
+import { api, type Folder, type TransferKind } from './api';
 import { ClashDialog } from './ClashDialog';
 import { Contents } from './Contents';
 import { DetailsPane } from './DetailsPane';
+import type { DropDesigns } from './dragging';
+import { FolderPicker } from './FolderPicker';
 import { FolderTree } from './FolderTree';
 import { NameDialog } from './NameDialog';
 import { NOTHING_SELECTED, type Selection } from './selection';
@@ -18,6 +20,12 @@ interface Naming {
   /** The item to rename, or where to put the new folder. */
   path: string;
   name: string;
+}
+
+/** Designs the user is choosing a folder for. */
+interface Picking {
+  kind: TransferKind;
+  paths: string[];
 }
 
 const titles = {
@@ -65,23 +73,21 @@ export function App() {
     } else setNaming({ kind: 'folder', ...chosenFolder! });
   };
 
-  const { cut } = files;
-  const canCut = chosen.length > 0 && !files.isBusy;
-  const canPaste =
-    cut !== undefined &&
-    here !== undefined &&
-    !problem &&
-    cut.from !== here.path &&
-    !files.isBusy;
-  const cutChosen = () => {
-    if (canCut) {
-      const paths = chosen.map((item) => item.path);
-      files.cutDesigns(paths, here!.path);
-    }
+  const [picking, setPicking] = useState<Picking>();
+  const paths = chosen.map((item) => item.path);
+  const canTransfer = paths.length > 0 && !files.isBusy;
+  const pickUp = (kind: TransferKind) => {
+    if (canTransfer) files.pickUp(kind, paths, here!.path);
   };
   const paste = () => {
-    if (canPaste) void files.move(cut.paths, here);
+    const { clipboard } = files;
+    if (!clipboard || !here || problem || files.isBusy) return;
+    // Pasting something back where it was cut from changes nothing.
+    if (clipboard.kind === 'move' && clipboard.from === here.path) return;
+    void files.transfer(clipboard.kind, clipboard.paths, here);
   };
+  const dropDesigns: DropDesigns = (dropped, target) =>
+    void files.transfer('move', dropped, target);
   const undo = () => {
     if (files.canUndo) void files.undo();
   };
@@ -89,7 +95,7 @@ export function App() {
     setSelection({ paths: new Set(designs.map((item) => item.path)) });
   };
   const deselect = () => {
-    files.cancelCut();
+    files.putDown();
     setSelection(NOTHING_SELECTED);
   };
 
@@ -101,7 +107,8 @@ export function App() {
       F5: refresh,
       Escape: deselect,
       'Ctrl+a': selectAll,
-      'Ctrl+x': cutChosen,
+      'Ctrl+c': () => pickUp('copy'),
+      'Ctrl+x': () => pickUp('move'),
       'Ctrl+v': paste,
       'Ctrl+z': undo,
     };
@@ -130,7 +137,8 @@ export function App() {
     };
   });
 
-  const { clash } = files;
+  const { clash, clipboard } = files;
+  const cutPaths = new Set(clipboard?.kind === 'move' ? clipboard.paths : []);
   return (
     <div className="app">
       <Toolbar
@@ -147,17 +155,16 @@ export function App() {
         trail={trail}
         refreshes={refreshes}
         onOpen={history.visit}
-        onDropDesigns={files.move}
+        onDropDesigns={dropDesigns}
       />
       <main className="contents">
         <ActionBar
-          canCut={canCut}
-          canPaste={canPaste}
+          canTransfer={canTransfer}
           canUndo={files.canUndo}
           canCreate={here !== undefined && !problem && !files.isBusy}
           canRename={canRename}
-          onCut={cutChosen}
-          onPaste={paste}
+          onCopyTo={() => setPicking({ kind: 'copy', paths })}
+          onMoveTo={() => setPicking({ kind: 'move', paths })}
           onUndo={undo}
           onCreate={() =>
             setNaming({ kind: 'new', path: here!.path, name: '' })
@@ -179,10 +186,10 @@ export function App() {
             folder={folder}
             outcomes={outcomes}
             selection={selection}
-            cutPaths={new Set(cut?.paths)}
+            cutPaths={cutPaths}
             onSelectionChange={setSelection}
             onOpenFolder={history.visit}
-            onDropDesigns={files.move}
+            onDropDesigns={dropDesigns}
           />
         )}
         <p className="notice" role="status">
@@ -209,12 +216,26 @@ export function App() {
           onCancel={() => setNaming(undefined)}
         />
       )}
+      {picking && (
+        <FolderPicker
+          kind={picking.kind}
+          count={picking.paths.length}
+          places={places}
+          trail={trail}
+          onChoose={(target) => {
+            setPicking(undefined);
+            void files.transfer(picking.kind, picking.paths, target);
+          }}
+          onCancel={() => setPicking(undefined)}
+        />
+      )}
       {clash && (
         <ClashDialog
+          kind={clash.kind}
           names={clash.names}
           folderName={clash.folder.name}
           onChoose={(choice) =>
-            void files.move(clash.paths, clash.folder, choice)
+            void files.transfer(clash.kind, clash.paths, clash.folder, choice)
           }
           onCancel={files.cancelClash}
         />
