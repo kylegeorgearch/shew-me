@@ -1,0 +1,117 @@
+import type { ReactNode } from 'react';
+import { api, type Colour, type DesignFile, type Outcome } from './api';
+import { fileSize, plural } from './format';
+
+interface DetailsProps {
+  design: DesignFile;
+  outcome: Outcome | null;
+  onClose: () => void;
+}
+
+/** The right-hand pane, about the design that was clicked. */
+export function DetailsPane({ design, outcome, onClose }: DetailsProps) {
+  return (
+    <aside className="details" aria-label="Design details">
+      <div className="details-top">
+        <h2>{design.name}</h2>
+        <button type="button" aria-label="Close details" onClick={onClose}>
+          <span aria-hidden="true">✕</span>
+        </button>
+      </div>
+      {outcome === null && <p>Reading…</p>}
+      {outcome?.status === 'failed' && (
+        <p>This design can’t be shown: {outcome.message}.</p>
+      )}
+      {outcome?.status === 'ready' && (
+        <Design design={design} summary={outcome.summary} />
+      )}
+      <h3>File</h3>
+      <dl>
+        <Fact name="File size">{fileSize(design.size)}</Fact>
+        <Fact name="Changed">
+          {new Date(design.modified).toLocaleDateString('en-GB', {
+            dateStyle: 'long',
+          })}
+        </Fact>
+      </dl>
+    </aside>
+  );
+}
+
+function Design(props: {
+  design: DesignFile;
+  summary: Extract<Outcome, { status: 'ready' }>['summary'];
+}) {
+  const { design, summary } = props;
+  const large = api.largePicture(design);
+  return (
+    <>
+      {summary.truncated && (
+        <p className="warning" role="note">
+          Part of this design is missing from the file, so it may not sew
+          properly.
+        </p>
+      )}
+      {summary.stitches > 0 ? (
+        <div className="large-picture">
+          <img
+            // A new image each time, so the last design isn't left on screen.
+            key={large}
+            src={large}
+            alt={`Preview of ${design.name}`}
+            draggable={false}
+            // The thumbnail is ready sooner, so show it in the meantime.
+            style={{ backgroundImage: `url("${api.thumbnail(design)}")` }}
+            onLoad={(event) => {
+              event.currentTarget.style.backgroundImage = 'none';
+            }}
+          />
+        </div>
+      ) : (
+        <p>This design has no stitches.</p>
+      )}
+      <dl>
+        {summary.name && <Fact name="Design name">{summary.name}</Fact>}
+        <Fact name="Width">{millimetres(summary.width)}</Fact>
+        <Fact name="Height">{millimetres(summary.height)}</Fact>
+        <Fact name="Stitches">{summary.stitches.toLocaleString('en-GB')}</Fact>
+        <Fact name="Thread changes">{summary.threadChanges}</Fact>
+        <Fact name="Trims">{summary.trims}</Fact>
+        <Fact name="Format">{summary.format}</Fact>
+      </dl>
+      <h3>{plural(summary.colours.length, 'colour')}</h3>
+      <ol className="threads">
+        {summary.colours.map((colour, index) => (
+          // Two threads can look the same, and the order never changes.
+          // oxlint-disable-next-line react/no-array-index-key
+          <li key={index}>
+            <span
+              className="swatch"
+              aria-hidden="true"
+              style={{ background: colour.hex }}
+            />
+            <span>{colour.name ?? colour.hex}</span>
+            <span className="thread-code">{threadCode(colour)}</span>
+          </li>
+        ))}
+      </ol>
+    </>
+  );
+}
+
+function Fact({ name, children }: { name: string; children: ReactNode }) {
+  return (
+    <div>
+      <dt>{name}</dt>
+      <dd>{children}</dd>
+    </div>
+  );
+}
+
+function millimetres(tenths: number) {
+  return `${(tenths / 10).toFixed(1)} mm`;
+}
+
+function threadCode({ brand, code }: Colour) {
+  return [brand, code].filter(Boolean).join(' ');
+}

@@ -4,6 +4,14 @@ export function plural(count: number, one: string, many = `${one}s`) {
   return `${count.toLocaleString('en-GB')} ${count === 1 ? one : many}`;
 }
 
+/** Such as "108 KB". */
+export function fileSize(bytes: number) {
+  const kilobytes = bytes / 1024;
+  return kilobytes < 1000
+    ? `${Math.ceil(kilobytes)} KB`
+    : `${(kilobytes / 1024).toFixed(1)} MB`;
+}
+
 /** Such as "64 × 120 mm". */
 export function designSize({ width, height }: Summary) {
   return `${Math.round(width / 10)} × ${Math.round(height / 10)} mm`;

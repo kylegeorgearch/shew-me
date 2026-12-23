@@ -6,7 +6,12 @@ import {
   type KeyboardEvent,
 } from 'react';
 import { api } from './api';
-import { gridLayout, moveSelection, TILE_HEIGHT } from './gridLayout';
+import {
+  gridLayout,
+  keepInPlace,
+  moveSelection,
+  TILE_HEIGHT,
+} from './gridLayout';
 import type { Item } from './items';
 import { Tile } from './Tile';
 
@@ -22,7 +27,7 @@ const optionId = (index: number) => `item-${index}`;
 export function DesignGrid(props: GridProps) {
   const { items, selected, onSelect, onOpenFolder } = props;
   const scroller = useRef<HTMLDivElement>(null);
-  const [size, setSize] = useState({ width: 0, height: 0 });
+  const [{ width, height }, setSize] = useState({ width: 0, height: 0 });
   const [scrollTop, setScrollTop] = useState(0);
 
   useLayoutEffect(() => {
@@ -35,9 +40,24 @@ export function DesignGrid(props: GridProps) {
     return () => observer.disconnect();
   }, []);
 
-  const layout = gridLayout(size.width, size.height, scrollTop, items.length);
+  const layout = gridLayout(width, height, scrollTop, items.length);
   const { columns, start, end } = layout;
   const selectedIndex = items.findIndex((item) => item.path === selected);
+
+  // Opening the details pane makes the grid narrower, for example.
+  const lastColumns = useRef(columns);
+  useLayoutEffect(() => {
+    const before = lastColumns.current;
+    if (before === columns) return;
+    lastColumns.current = columns;
+    scroller.current!.scrollTop = keepInPlace(
+      scrollTop,
+      height,
+      selectedIndex,
+      before,
+      columns,
+    );
+  }, [columns, scrollTop, height, selectedIndex, lastColumns]);
 
   const unread = items
     .slice(start, end)
@@ -67,8 +87,8 @@ export function DesignGrid(props: GridProps) {
     const top = Math.floor(next / columns) * TILE_HEIGHT;
     const element = scroller.current!;
     if (top < element.scrollTop) element.scrollTop = top;
-    else if (top + TILE_HEIGHT > element.scrollTop + size.height) {
-      element.scrollTop = top + TILE_HEIGHT - size.height;
+    else if (top + TILE_HEIGHT > element.scrollTop + height) {
+      element.scrollTop = top + TILE_HEIGHT - height;
     }
   };
 
