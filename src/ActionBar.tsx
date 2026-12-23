@@ -1,6 +1,5 @@
 interface ActionBarProps {
   canTransfer: boolean;
-  canDelete: boolean;
   canUndo: boolean;
   canCreate: boolean;
   canRename: boolean;
@@ -45,7 +44,7 @@ export function ActionBar(props: ActionBarProps) {
       </button>
       <button
         type="button"
-        disabled={!props.canDelete}
+        disabled={!props.canTransfer}
         onClick={props.onDelete}
       >
         Delete

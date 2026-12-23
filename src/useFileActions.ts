@@ -36,6 +36,7 @@ interface Changed {
 /** Only the user can undo this, so undo has to say so. */
 interface Deleted {
   kind: 'deleted';
+  noun: Chosen['noun'];
 }
 
 type Done = Changed | Deleted;
@@ -118,7 +119,9 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
       if (last.kind === 'deleted') {
         // Don't undo whatever came before instead, unless they ask again.
         setDone(done.slice(0, -1));
-        setNotice(`To get deleted designs back, restore them from the ${BIN}.`);
+        setNotice(
+          `To get deleted ${last.noun}s back, restore them from the ${BIN}.`,
+        );
         return;
       }
       const report =
@@ -143,13 +146,13 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
       );
     });
 
-  const deleteDesigns = (paths: string[]) =>
+  const deleteChosen = ({ paths, noun }: Chosen) =>
     run(async () => {
       setNotice('Deleting…');
-      const failed = await api.deleteDesigns(paths);
+      const failed = await api.delete(paths);
       const count = paths.length - failed.length;
-      if (count > 0) setDone([...done, { kind: 'deleted' }]);
-      const success = `Moved ${plural(count, 'design')} to the ${BIN}.`;
+      if (count > 0) setDone([...done, { kind: 'deleted', noun }]);
+      const success = `Moved ${plural(count, noun)} to the ${BIN}.`;
       finish({ moved: [], failed }, count > 0 && success, 'deleted');
     });
 
@@ -191,7 +194,7 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
     cancelClash: () => setClash(undefined),
     transfer,
     undo,
-    deleteDesigns,
+    deleteChosen,
     createFolder,
     rename,
   };

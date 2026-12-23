@@ -1,26 +1,35 @@
 import { useEffect, useRef } from 'react';
 import { fileName, plural } from './format';
+import type { Chosen } from './items';
 import { Modal } from './Modal';
 import { NameList } from './NameList';
 import { BIN } from './platform';
 
 interface DeleteProps {
-  paths: string[];
+  chosen: Chosen;
+  hasFolders: boolean;
   onDelete: () => void;
   onCancel: () => void;
 }
 
-export function DeleteDialog({ paths, onDelete, onCancel }: DeleteProps) {
+export function DeleteDialog(props: DeleteProps) {
+  const { chosen, hasFolders, onDelete, onCancel } = props;
+  const { paths, noun } = chosen;
   const button = useRef<HTMLButtonElement>(null);
   // So Enter confirms, as it does elsewhere on the computer.
   useEffect(() => button.current!.focus(), []);
   return (
-    <Modal
-      title={`Delete ${plural(paths.length, 'design')}?`}
-      onCancel={onCancel}
-    >
+    <Modal title={`Delete ${plural(paths.length, noun)}?`} onCancel={onCancel}>
       <NameList names={paths.map(fileName)} />
-      <p>You can get deleted designs back from the {BIN}.</p>
+      {hasFolders && (
+        <p>
+          <strong>Everything inside a folder will be deleted too</strong>,
+          including any files that aren’t shown here.
+        </p>
+      )}
+      <p>
+        You can get deleted {noun}s back from the {BIN}.
+      </p>
       <div className="choices side-by-side">
         <button type="button" onClick={onCancel}>
           Cancel

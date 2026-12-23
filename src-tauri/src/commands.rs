@@ -140,9 +140,9 @@ pub fn undo_move(moved: Vec<Move>, library: State<Library>) -> MoveReport {
     library.move_files(back, OnClash::Refuse)
 }
 
-/// Moves designs to the Recycle Bin. Returns any that are still there.
+/// Moves designs and folders to the Recycle Bin. Returns any that are still there.
 #[tauri::command(async)]
-pub fn delete_designs(paths: Vec<PathBuf>) -> Vec<Failure> {
+pub fn delete(paths: Vec<PathBuf>) -> Vec<Failure> {
     shew_library::recycle(paths)
 }
 
