@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use shew_library::{
-    Extraction, Failure, FileStamp, Folder, Library, Move, MoveReport, OnClash, Outcome, Progress,
-    Query, Sameness, ScanProgress, Totals,
+    CleanReport, ClutterFile, ClutterKind, ClutterProgress, Extraction, Failure, FileStamp, Folder,
+    Library, Move, MoveReport, OnClash, Outcome, Progress, Query, Sameness, ScanProgress, Totals,
 };
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State, WebviewWindow};
@@ -176,6 +176,56 @@ pub fn find_duplicates(
             })
             .collect(),
     })
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClutterReport {
+    /// It was stopped before it had looked everywhere, so nothing is listed.
+    stopped: bool,
+    kinds: Vec<ClutterKind>,
+    /// The size of the drive, which limits the size of its Recycle Bin.
+    drive_bytes: Option<u64>,
+}
+
+/// Finds files that aren't designs, in a folder and every folder inside it.
+#[tauri::command(async)]
+pub fn find_clutter(
+    path: PathBuf,
+    visit: u64,
+    on_progress: Channel<ClutterProgress>,
+    library: State<Library>,
+) -> Result<ClutterReport, String> {
+    let kinds = library
+        .find_clutter(&path, visit, |progress| on_progress.send(progress).is_ok())
+        .map_err(|error| match error.kind() {
+            // It already says why.
+            io::ErrorKind::Other => error.to_string(),
+            _ => explain(&path, &error),
+        })?;
+    Ok(ClutterReport {
+        stopped: kinds.is_none(),
+        kinds: kinds.unwrap_or_default(),
+        drive_bytes: shew_library::drive_size(&path),
+    })
+}
+
+/// The first files of one kind that `find_clutter` found.
+#[tauri::command(async)]
+pub fn clutter_files(kind: String, library: State<Library>) -> Vec<ClutterFile> {
+    const MOST: usize = 500;
+    library.clutter_files(&kind, MOST)
+}
+
+/// Moves everything of some kinds to the Recycle Bin, apart from `keep`. Only
+/// what `find_clutter` found can go.
+#[tauri::command(async)]
+pub fn clean_up(
+    kinds: Vec<String>,
+    keep: HashSet<PathBuf>,
+    library: State<Library>,
+) -> CleanReport {
+    library.clean_up(&kinds, &keep)
 }
 
 /// Which of these files are still where they were.

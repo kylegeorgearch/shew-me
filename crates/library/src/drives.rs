@@ -57,6 +57,11 @@ fn find_below(path: &Path, top: &Path, drives: &[Folder]) -> Vec<Folder> {
         .collect()
 }
 
+/// How much the drive that a folder is on can hold.
+pub fn drive_size(folder: &Path) -> Option<u64> {
+    fs4::total_space(folder).ok()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

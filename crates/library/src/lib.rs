@@ -5,6 +5,7 @@
 mod archive;
 mod browse;
 mod cache;
+mod clutter;
 mod colour_lists;
 mod drives;
 mod duplicates;
@@ -20,7 +21,8 @@ mod search;
 pub use archive::{archive_of, is_in_archive};
 pub use browse::{Contents, Folder, has_subfolders, is_design, list, trail};
 pub use cache::Cache;
-pub use drives::{find_elsewhere, is_unplugged};
+pub use clutter::{CleanReport, ClutterFile, ClutterKind, ClutterProgress, Group};
+pub use drives::{drive_size, find_elsewhere, is_unplugged};
 pub use duplicates::{Duplicates, Sameness, Totals};
 pub use examine::{Colour, Examined, Outcome, Summary, examine, picture};
 pub use library::Library;

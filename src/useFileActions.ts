@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   api,
+  type ClutterKind,
   type ExtractRequest,
   type Failure,
   type Folder,
@@ -11,7 +12,7 @@ import {
   type TransferKind,
   type TransferResult,
 } from './api';
-import { fileName, plural } from './format';
+import { fileName, fileSize, plural } from './format';
 import type { Chosen } from './items';
 import { BIN, PASTE_KEYS } from './platform';
 
@@ -304,6 +305,22 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
       );
     });
 
+  /** `onLeft` is given whatever is still there. */
+  const cleanUp = (
+    kinds: string[],
+    keep: string[],
+    onLeft: (left: ClutterKind[]) => void,
+  ) =>
+    run(async () => {
+      setNotice('Cleaning up…');
+      const result = await follow(api.cleanUp(kinds, keep));
+      const { count, bytes, failed, cancelled, left } = result;
+      if (count > 0) setDone([...done, { kind: 'deleted', noun: 'item' }]);
+      const success = `Moved ${plural(count, 'item')} (${fileSize(bytes)}) to the ${BIN}.`;
+      finish({ moved: [], failed, cancelled }, count > 0 && success, 'removed');
+      onLeft(left);
+    });
+
   const openDesign = async (path: string) => {
     const name = fileName(path);
     setNotice(`Opening “${name}”…`);
@@ -362,6 +379,7 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
     convert,
     undo,
     deleteChosen,
+    cleanUp,
     openDesign,
     createFolder,
     rename,

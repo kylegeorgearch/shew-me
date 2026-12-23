@@ -7,6 +7,8 @@ import {
   type SearchQuery,
   type TransferKind,
 } from './api';
+import { CleanUp } from './CleanUp';
+import { useClutter } from './useClutter';
 import { ClashDialog } from './ClashDialog';
 import { CloseDialog } from './CloseDialog';
 import { Contents } from './Contents';
@@ -56,7 +58,9 @@ interface Deleting {
 /** Something shown above the designs, which can change which ones are shown. */
 type Panel =
   | { kind: 'search'; query: SearchQuery }
-  | { kind: 'duplicates'; query: DuplicatesQuery };
+  | { kind: 'duplicates'; query: DuplicatesQuery }
+  /** `look` goes up each time it looks again. */
+  | { kind: 'cleanUp'; look: number };
 
 const NO_OUTCOMES: ReadonlyMap<string, Outcome> = new Map();
 
@@ -77,26 +81,39 @@ export function App() {
   const query = panel?.kind === 'search' ? panel.query : undefined;
   const asked = query && !isBlank(query) ? query : undefined;
   const matching = panel?.kind === 'duplicates' ? panel.query : undefined;
+  const cleaning = panel?.kind === 'cleanUp' ? panel : undefined;
   /** What's on screen comes from many folders, not just the open one. */
-  const isFromMany = asked !== undefined || matching !== undefined;
+  const isFromMany = (asked ?? matching ?? cleaning) !== undefined;
   const opened = useFolder(current, refreshes, isFromMany);
   const search = useSearch(current, asked, refreshes);
   const duplicates = useDuplicates(current, matching, refreshes);
+  const { clutter, setKinds } = useClutter(current, cleaning);
   let { problem } = opened;
   if (asked) ({ problem } = search);
   if (matching) ({ problem } = duplicates);
+  if (cleaning) ({ problem } = clutter);
   const outcomes = isFromMany ? NO_OUTCOMES : opened.outcomes;
   const folder = useMemo(() => {
-    if (!opened.folder || !(asked ?? matching)) return opened.folder;
+    if (!opened.folder || !(asked ?? matching ?? cleaning))
+      return opened.folder;
     return {
       ...opened.folder,
       // Not a real one, so nothing is mistaken for being in it.
-      path: `found ${JSON.stringify(asked ?? matching)}`,
+      path: `found ${JSON.stringify(asked ?? matching ?? cleaning)}`,
       folders: [],
       archives: [],
-      designs: asked ? search.designs : duplicates.sets.flat(),
+      // Nothing can be selected while cleaning up, so nothing can be deleted
+      // without being seen.
+      designs: asked ? search.designs : matching ? duplicates.sets.flat() : [],
     };
-  }, [asked, matching, opened.folder, search.designs, duplicates.sets]);
+  }, [
+    asked,
+    matching,
+    cleaning,
+    opened.folder,
+    search.designs,
+    duplicates.sets,
+  ]);
   let emptyText = `There are no designs in this ${opened.folder?.archive ? 'zip file' : 'folder'}.`;
   if (asked) emptyText = search.isSearching ? '' : 'No designs found.';
   if (matching) {
@@ -281,6 +298,10 @@ export function App() {
         onFindDuplicates={() =>
           setPanel({ kind: 'duplicates', query: { sameness: 'colours' } })
         }
+        onCleanUp={() => {
+          setSelection(NOTHING_SELECTED);
+          setPanel({ kind: 'cleanUp', look: 1 });
+        }}
         onOpen={visit}
       />
       <FolderTree
@@ -350,7 +371,24 @@ export function App() {
             Choose a folder on the left to see its designs.
           </p>
         )}
-        {!problem && folder && (
+        {cleaning && !problem && here && (
+          <CleanUp
+            // Start again with nothing ticked.
+            key={cleaning.look}
+            folderName={here.name}
+            clutter={clutter}
+            isBusy={files.isBusy}
+            onCleanUp={(kinds, keep) =>
+              void files.cleanUp(kinds, keep, setKinds)
+            }
+            onLookAgain={() =>
+              setPanel({ kind: 'cleanUp', look: cleaning.look + 1 })
+            }
+            onStop={() => void api.stopSearch()}
+            onClose={() => setPanel(undefined)}
+          />
+        )}
+        {!problem && folder && !cleaning && (
           <Contents
             folder={folder}
             isSearch={asked !== undefined}

@@ -47,16 +47,16 @@ impl Task {
         }
     }
 
-    pub(super) fn expect(&self, files: usize) {
+    pub(crate) fn expect(&self, files: usize) {
         self.total.fetch_add(files, Ordering::Relaxed);
     }
 
-    pub(super) fn finished_file(&self) {
+    pub(crate) fn finished_file(&self) {
         self.done.fetch_add(1, Ordering::Relaxed);
     }
 
     /// Fails if the job has been cancelled.
-    pub(super) fn check(&self) -> io::Result<()> {
+    pub(crate) fn check(&self) -> io::Result<()> {
         if self.is_cancelled.load(Ordering::Relaxed) {
             return Err(io::Error::new(io::ErrorKind::Interrupted, "cancelled"));
         }
