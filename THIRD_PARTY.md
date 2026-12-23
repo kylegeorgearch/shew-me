@@ -28,3 +28,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ```
+
+## Libraries
+
+Rust and npm packages are listed in `Cargo.toml` and `package.json`, each under its own licence.

@@ -5,8 +5,11 @@
 mod brother;
 mod pes;
 mod reader;
+mod render;
 
 use std::fmt;
+
+pub use render::{Image, render};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Rgb {
