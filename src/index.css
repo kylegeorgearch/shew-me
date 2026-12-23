@@ -93,6 +93,13 @@ ol {
   display: flex;
 }
 
+/* Without this, a long trail squeezes each item and pushes its arrow below. */
+.trail li {
+  flex: none;
+  display: flex;
+  align-items: center;
+}
+
 .trail li:not(:last-child)::after {
   content: '›';
   color: var(--muted);
