@@ -50,7 +50,7 @@ pub fn open_folder(
     };
     let (contents, outcomes) = library
         .open(&path, visit, report)
-        .map_err(|error| explain(&error))?;
+        .map_err(|error| explain(&path, &error))?;
     let designs = contents
         .designs
         .into_iter()
@@ -170,7 +170,19 @@ pub fn prioritise(paths: HashSet<PathBuf>, library: State<Library>) {
 pub fn subfolders(path: PathBuf) -> Result<Vec<Folder>, String> {
     shew_library::list(&path)
         .map(|contents| contents.folders)
-        .map_err(|error| explain(&error))
+        .map_err(|error| explain(&path, &error))
+}
+
+/// Whether a folder can be reached at the moment.
+#[tauri::command(async)]
+pub fn is_there(path: PathBuf) -> bool {
+    path.is_dir()
+}
+
+/// Finds a missing folder on other drives. Each has its drive's name.
+#[tauri::command(async)]
+pub fn find_elsewhere(path: PathBuf) -> Vec<Folder> {
+    shew_library::find_elsewhere(&path, &drives())
 }
 
 /// Which of these folders have no folders inside.
@@ -229,10 +241,14 @@ fn name_of(path: &Path) -> String {
         .into_owned()
 }
 
-fn explain(error: &io::Error) -> String {
+fn explain(path: &Path, error: &io::Error) -> String {
+    if shew_library::is_unplugged(path) {
+        return "This folder's drive isn't connected. Plug it in, and the folder will open again."
+            .to_owned();
+    }
     match error.kind() {
         io::ErrorKind::NotFound => {
-            "This folder can't be found. It may have been moved, or its drive unplugged.".to_owned()
+            "This folder can't be found. It may have been moved, renamed or deleted.".to_owned()
         }
         io::ErrorKind::PermissionDenied => "You don't have permission to open this.".to_owned(),
         _ => format!("Something went wrong opening this folder ({error})."),

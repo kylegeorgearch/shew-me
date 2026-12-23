@@ -316,6 +316,10 @@ select {
   color: var(--text);
 }
 
+.problem p {
+  margin: 0 0 12px;
+}
+
 .details {
   width: 340px;
   overflow-y: auto;

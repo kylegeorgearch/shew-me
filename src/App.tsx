@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ActionBar } from './ActionBar';
-import { api, type Folder, type TransferKind } from './api';
+import type { TransferKind } from './api';
 import { ClashDialog } from './ClashDialog';
 import { Contents } from './Contents';
 import { DeleteDialog } from './DeleteDialog';
@@ -11,11 +11,13 @@ import { FolderTree } from './FolderTree';
 import { choose, type Chosen } from './items';
 import { NameDialog } from './NameDialog';
 import { NOTHING_SELECTED, type Selection } from './selection';
+import { Problem } from './Problem';
 import { Toolbar } from './Toolbar';
 import { ProgressBar } from './ProgressBar';
 import { useFileActions } from './useFileActions';
 import { useFolder } from './useFolder';
 import { useHistory } from './useHistory';
+import { usePlaces } from './usePlaces';
 
 /** What the user is choosing a name for. */
 interface Naming {
@@ -46,7 +48,6 @@ const titles = {
 export function App() {
   const history = useHistory();
   const { current, back, forward } = history;
-  const [places, setPlaces] = useState<Folder[]>([]);
   const [refreshes, setRefreshes] = useState(0);
   const refresh = useCallback(() => setRefreshes((count) => count + 1), []);
   const { folder, outcomes, problem } = useFolder(current, refreshes);
@@ -56,10 +57,7 @@ export function App() {
     refresh();
   });
 
-  useEffect(() => {
-    void api.places().then(setPlaces);
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- refreshing reads again
-  }, [refreshes]);
+  const places = usePlaces(current, problem !== undefined, refreshes, refresh);
 
   const trail = folder?.trail ?? [];
   const here = trail.at(-1);
@@ -197,10 +195,15 @@ export function App() {
           }
           onRename={rename}
         />
-        {problem && (
-          <p className="problem" role="alert">
+        {problem && current && (
+          <Problem
+            key={current}
+            path={current}
+            places={places}
+            onOpen={history.visit}
+          >
             {problem}
-          </p>
+          </Problem>
         )}
         {!problem && !folder && (
           <p className="hint">

@@ -43,6 +43,8 @@ beforeEach(() => {
   vi.mocked(api.withoutSubfolders).mockImplementation(async (paths) =>
     paths.filter((path) => disk[path]?.length === 0),
   );
+  vi.mocked(api.isThere).mockImplementation(async (path) => path in disk);
+  vi.mocked(api.findElsewhere).mockResolvedValue([]);
   vi.mocked(api.openFolder).mockImplementation(async (path) => {
     // The app rejects with plain messages, not Error objects.
     // oxlint-disable-next-line prefer-promise-reject-errors

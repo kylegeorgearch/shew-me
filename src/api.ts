@@ -115,6 +115,10 @@ function pictureAddress(design: DesignFile, size: 'small' | 'large') {
 /** Everything the interface asks of the app. Failures reject with a message. */
 export const api = {
   places: () => invoke<Folder[]>('places'),
+  /** Whether a folder can be reached at the moment. */
+  isThere: (path: string) => invoke<boolean>('is_there', { path }),
+  /** Finds a missing folder on other drives. Each has its drive's name. */
+  findElsewhere: (path: string) => invoke<Folder[]>('find_elsewhere', { path }),
   subfolders: (path: string) => invoke<Folder[]>('subfolders', { path }),
   /** Resolves to the paths that have no folders inside. */
   withoutSubfolders: (paths: string[]) =>
