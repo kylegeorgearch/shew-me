@@ -1,0 +1,69 @@
+# Agent guide
+
+Shew Me (`shew-me`) is a Windows desktop app for browsing, previewing and organising machine embroidery designs. Think of it as a file explorer that understands sewing files.
+
+## Ownership
+
+You own this codebase. For each feature you write the code, open the pull request, review it and merge it yourself, without waiting for approval.
+
+Ask first before:
+
+- changing the scope or something the user has already decided
+- rewriting published history, or deleting work that isn't yours
+- changing repository settings or visibility, or publishing a release
+- installing tools on the user's machine outside this project
+
+## Starting work
+
+Before any new work, review open Dependabot and security alerts:
+
+```sh
+gh pr list --author "app/dependabot"
+gh api "repos/{owner}/{repo}/dependabot/alerts?state=open"
+gh api "repos/{owner}/{repo}/code-scanning/alerts?state=open"
+gh api "repos/{owner}/{repo}/secret-scanning/alerts?state=open"
+```
+
+- Deal with what you find first: merge a Dependabot PR once its changes are reviewed and the checks pass on its branch, or fix the alert in its own PR.
+- If an alert can't be fixed yet, tell the user why.
+- An error saying a feature is disabled or not found is not the same as having no alerts. Tell the user.
+
+## Workflow
+
+1. Work from a GitHub issue. If there isn't one, create it.
+2. Branch from an up-to-date `main`: `feat-<issue>-<slug>` or `fix-<issue>-<slug>`.
+3. Commit in small steps with plain-English messages ending in the issue number, e.g. `Read colours from PES files (#2)`.
+4. Run all the checks locally. There is no CI: GitHub Actions is deliberately not used for now.
+5. Open a PR that says what changed, how it was tested and `Closes #<issue>`.
+6. Review the full diff as if someone else wrote it, and fix what you find.
+7. Merge with a merge commit, delete the branch and update local `main`.
+
+Never commit straight to `main` after the initial setup commit. Never merge with failing checks. Say plainly if something is untested, especially anything that needs a real Windows machine.
+
+## Product decisions
+
+- **Stack:** Rust core with a Tauri front end.
+- **Platform:** the app runs on Windows. Development is on macOS. Release builds are made by hand.
+- **Users:** the main user is not technical, so use plain wording and make mistakes easy to undo.
+- **Layout:** folder tree on the left; large thumbnails in the middle, each with stitch count, design size and colours underneath; a details pane on the right that opens when a design is clicked.
+- **MVP:** folder browsing, basic metadata, previews and moving files between folders.
+- **Later:** more formats (DST, HUS and others), and duplicate detection with options such as "ignore colours".
+- **Colour count** means the number of colours used in a design.
+
+## Engineering rules
+
+- **Speed:** a folder may hold thousands of designs. Never block the UI on disk access or parsing. Draw only what is visible, and parse in the background with visible items first.
+- **Parsers:** keep them in a library that doesn't depend on Tauri. Every format produces the same design model, so adding one doesn't change the UI.
+- **Untrusted input:** design files can be damaged or malicious. A bad file must give an error, never a panic, a hang or a huge memory allocation.
+- **User files:** never silently overwrite or lose a file. A move to another drive must copy, verify, then remove the original. Moves must be undoable.
+- **USB drives:** designs live on a USB SSD. Drive letters change and drives get unplugged, so don't identify a drive by its letter.
+
+## Test designs
+
+Real designs are usually copyrighted, so never commit them or upload them to issues or PRs. `.gitignore` blocks them. Tests must pass without them, using designs we generated ourselves in a `tests/fixtures/generated/` folder.
+
+## Privacy
+
+This repository may become public. Keep personal details, private file paths and folder names out of code, docs, issues and PRs.
+
+Don't name commercial products as design references in code, docs, issues, PRs or commit messages. Describe the behaviour we want instead.

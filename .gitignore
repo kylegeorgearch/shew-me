@@ -1,0 +1,55 @@
+# Rust
+target/
+**/*.rs.bk
+*.pdb
+
+# Node / Vite
+node_modules/
+dist/
+coverage/
+*.log
+*.tsbuildinfo
+.vite/
+
+# Tauri
+src-tauri/gen/schemas/
+
+# Test output
+test-results/
+playwright-report/
+
+# Local databases (metadata and thumbnail cache)
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Embroidery designs are usually copyrighted, so real ones stay local.
+# Only designs we generated ourselves may be committed, in tests/fixtures/generated/.
+*.[pP][eE][sS]
+*.[pP][eE][cC]
+*.[hH][uU][sS]
+*.[dD][sS][tT]
+*.[jJ][eE][fF]
+*.[eE][xX][pP]
+*.[vV][iI][pP]
+*.[vV][pP]3
+*.[xX][xX][xX]
+!**/tests/fixtures/generated/*
+
+# Operating system and editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+
+# Personal agent settings
+.claude/settings.local.json
