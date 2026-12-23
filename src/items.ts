@@ -58,3 +58,29 @@ export function arrange(
     ...items,
   ];
 }
+
+/** Folders and designs the user has chosen to do something with. */
+export interface Chosen {
+  paths: string[];
+  /** What to call one of them. */
+  noun: 'design' | 'folder' | 'item';
+}
+
+export function choose(items: Pick<Item, 'kind' | 'path'>[]): Chosen {
+  const kinds = new Set(items.map((item) => item.kind));
+  const [kind = 'item'] = kinds;
+  return {
+    paths: items.map((item) => item.path),
+    noun: kinds.size === 1 ? kind : 'item',
+  };
+}
+
+/** Whether a folder is one of these, or inside one, so they can't go there. */
+export function isWithin(folder: string, { paths }: Chosen) {
+  return paths.some(
+    (path) =>
+      folder === path ||
+      folder.startsWith(`${path}/`) ||
+      folder.startsWith(`${path}\\`),
+  );
+}

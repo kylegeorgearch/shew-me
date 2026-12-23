@@ -9,7 +9,10 @@ vi.mock('./api');
 
 /** A small pretend disk. Folder "/A" starts with two designs, "/B" with none. */
 let files: Set<string>;
-const folder = (path: string): Folder => ({ name: path.slice(1), path });
+const folder = (path: string): Folder => ({
+  name: path.split('/').at(-1)!,
+  path,
+});
 
 function transfer(moves: { from: string; to: string }[]): Report {
   for (const { from, to } of moves) {
@@ -30,12 +33,12 @@ beforeEach(() => {
   vi.mocked(api.openFolder).mockImplementation(async (path) => ({
     path,
     trail: [folder(path)],
-    folders: [],
+    folders: path === '/A' ? [folder('/A/C')] : [],
     designs: [...files]
       .filter((file) => file.startsWith(`${path}/`))
       .map((file) => design(file, ready())),
   }));
-  vi.mocked(api.transferDesigns)
+  vi.mocked(api.transfer)
     .mockReset()
     .mockImplementation(async (kind, paths, to) => {
       const moves = paths.map((from) => ({
@@ -128,7 +131,7 @@ test('starts at the current folder, and needs another when moving', async () => 
   await user.click(button('Copy to…'));
   expect(screen.getByText(/second copy in the same folder/)).toBeVisible();
   expect(button('Copy here')).toBeEnabled();
-  expect(api.transferDesigns).not.toHaveBeenCalled();
+  expect(api.transfer).not.toHaveBeenCalled();
 });
 
 test('cuts and pastes with the usual keys', async () => {
@@ -138,7 +141,7 @@ test('cuts and pastes with the usual keys', async () => {
   await user.keyboard('{Control>}axv{/Control}');
   expect(status()).toHaveTextContent('2 designs ready to move');
   // Pasting where they came from does nothing.
-  expect(api.transferDesigns).not.toHaveBeenCalled();
+  expect(api.transfer).not.toHaveBeenCalled();
 
   await user.click(button('B'));
   await screen.findByText('There are no designs in this folder.');
@@ -164,11 +167,11 @@ test('copies with the usual keys, as many times as needed', async () => {
   await screen.findByText('There are no designs in this folder.');
   await user.keyboard('{Control>}v{/Control}');
   await vi.waitFor(() => expect(status()).toHaveTextContent('to “B”.'));
-  expect(api.transferDesigns).toHaveBeenCalledTimes(2);
+  expect(api.transfer).toHaveBeenCalledTimes(2);
 });
 
 test('asks first when a name is taken', async () => {
-  vi.mocked(api.transferDesigns).mockResolvedValueOnce({
+  vi.mocked(api.transfer).mockResolvedValueOnce({
     result: 'clash',
     names: ['1.pes'],
   });
@@ -179,7 +182,7 @@ test('asks first when a name is taken', async () => {
   expect(button('Skip these and copy the rest')).toBeVisible();
 
   await user.click(screen.getByRole('button', { name: /Keep both/ }));
-  expect(api.transferDesigns).toHaveBeenLastCalledWith(
+  expect(api.transfer).toHaveBeenLastCalledWith(
     'copy',
     ['/A/1.pes'],
     '/B',
@@ -189,7 +192,7 @@ test('asks first when a name is taken', async () => {
 });
 
 test('says what could not be moved, and why', async () => {
-  vi.mocked(api.transferDesigns).mockResolvedValueOnce({
+  vi.mocked(api.transfer).mockResolvedValueOnce({
     result: 'done',
     moved: [],
     failed: [{ path: '/A/1.pes', message: 'the drive is full' }],
@@ -275,4 +278,50 @@ test('explains when a design cannot be deleted', async () => {
     ),
   );
   expect(button('Undo')).toBeDisabled();
+});
+
+test('moves folders and designs together', async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  await choose(user, /C Folder/);
+  // Folders can't be deleted yet.
+  expect(button('Delete')).toBeDisabled();
+  await user.keyboard('{Delete}');
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  await user.keyboard('{Control>}');
+  await choose(user, /1\.pes/);
+  await user.keyboard('{/Control}');
+
+  await user.click(button('Move to…'));
+  const dialog = within(
+    screen.getByRole('dialog', { name: 'Move 2 items to…' }),
+  );
+  await user.click(await dialog.findByRole('button', { name: 'C' }));
+  expect(dialog.getByText('A folder can’t go inside itself.')).toBeVisible();
+  expect(dialog.getByRole('button', { name: 'Move here' })).toBeDisabled();
+  await user.click(dialog.getByRole('button', { name: 'B' }));
+  await user.click(dialog.getByRole('button', { name: 'Move here' }));
+  expect(api.transfer).toHaveBeenCalledExactlyOnceWith(
+    'move',
+    ['/A/C', '/A/1.pes'],
+    '/B',
+    undefined,
+  );
+  await vi.waitFor(() =>
+    expect(status()).toHaveTextContent('Moved 2 items to “B”.'),
+  );
+});
+
+test('copies a folder with the usual keys', async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  await choose(user, /C Folder/);
+  await user.keyboard('{Control>}c{/Control}');
+  expect(status()).toHaveTextContent('1 folder ready to copy');
+  await user.click(button('B'));
+  await screen.findByText('There are no designs in this folder.');
+  await user.keyboard('{Control>}v{/Control}');
+  await vi.waitFor(() =>
+    expect(status()).toHaveTextContent('Copied 1 folder to “B”.'),
+  );
 });

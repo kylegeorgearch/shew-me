@@ -3,6 +3,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type DragEvent,
   type HTMLAttributes,
   type KeyboardEvent,
   type MouseEvent,
@@ -12,7 +13,7 @@ import {
   startDragging,
   stopDragging,
   useDropTarget,
-  type DropDesigns,
+  type DropItems,
 } from './dragging';
 import {
   gridLayout,
@@ -20,7 +21,7 @@ import {
   moveSelection,
   TILE_HEIGHT,
 } from './gridLayout';
-import type { Item } from './items';
+import { choose, type Item } from './items';
 import type { SelectOptions, Selection } from './selection';
 import { Tile } from './Tile';
 
@@ -28,12 +29,12 @@ interface GridProps {
   folderPath: string;
   items: Item[];
   selection: Selection;
-  /** Designs waiting to be pasted somewhere else. */
+  /** Folders and designs waiting to be pasted somewhere else. */
   cutPaths: ReadonlySet<string>;
   onSelect: (path: string, options?: SelectOptions) => void;
   onSelectNone: () => void;
   onOpenFolder: (path: string) => void;
-  onDropDesigns: DropDesigns;
+  onDropItems: DropItems;
 }
 
 const optionId = (index: number) => `item-${index}`;
@@ -162,14 +163,26 @@ export function DesignGrid(props: GridProps) {
                 extend: event.shiftKey,
               }),
           };
+          const dragging = {
+            draggable: true,
+            onDragStart: (event: DragEvent) => {
+              const dragged = isSelected
+                ? items.filter(({ path }) => selection.paths.has(path))
+                : [item];
+              startDragging(event, choose(dragged), props.folderPath);
+            },
+            onDragEnd: stopDragging,
+          };
+          const isCut = cutPaths.has(item.path);
           if (item.kind === 'folder') {
             return (
               <FolderTile
                 key={item.path}
                 item={item}
-                attributes={attributes}
+                attributes={{ ...attributes, ...dragging }}
+                isCut={isCut}
                 onOpen={onOpenFolder}
-                onDropDesigns={props.onDropDesigns}
+                onDropItems={props.onDropItems}
               />
             );
           }
@@ -177,20 +190,9 @@ export function DesignGrid(props: GridProps) {
             <div
               key={item.path}
               {...attributes}
-              className={cutPaths.has(item.path) ? 'tile cut' : 'tile'}
+              {...dragging}
+              className={isCut ? 'tile cut' : 'tile'}
               title={item.design.name}
-              draggable
-              onDragStart={(event) => {
-                const chosen = isSelected
-                  ? items.filter(
-                      ({ kind, path }) =>
-                        kind === 'design' && selection.paths.has(path),
-                    )
-                  : [item];
-                const paths = chosen.map(({ path }) => path);
-                startDragging(event, paths, props.folderPath);
-              }}
-              onDragEnd={stopDragging}
             >
               <Tile item={item} />
             </div>
@@ -204,18 +206,21 @@ export function DesignGrid(props: GridProps) {
 interface FolderTileProps {
   item: Extract<Item, { kind: 'folder' }>;
   attributes: HTMLAttributes<HTMLDivElement>;
+  isCut: boolean;
   onOpen: (path: string) => void;
-  onDropDesigns: DropDesigns;
+  onDropItems: DropItems;
 }
 
 function FolderTile(props: FolderTileProps) {
-  const { item, attributes, onOpen, onDropDesigns } = props;
-  const { isOver, handlers } = useDropTarget(item.folder, onDropDesigns);
+  const { item, attributes, isCut, onOpen, onDropItems } = props;
+  const { isOver, handlers } = useDropTarget(item.folder, onDropItems);
   return (
     <div
       {...attributes}
       {...handlers}
-      className={isOver ? 'tile drop-here' : 'tile'}
+      className={['tile', isCut && 'cut', isOver && 'drop-here']
+        .filter(Boolean)
+        .join(' ')}
       title={item.path}
       onDoubleClick={() => onOpen(item.path)}
     >

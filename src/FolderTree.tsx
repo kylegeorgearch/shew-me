@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, type Folder } from './api';
-import { useDropTarget, type DropDesigns } from './dragging';
+import { useDropTarget, type DropItems } from './dragging';
 import { useEmptyFolders } from './useEmptyFolders';
 
 interface TreeProps {
@@ -12,12 +12,12 @@ interface TreeProps {
   /** Changes when the folders should be read again. */
   refreshes: number;
   onOpen: (path: string, folder: Folder) => void;
-  /** Without this, designs can't be dropped on the folders. */
-  onDropDesigns?: DropDesigns;
+  /** Without this, nothing can be dropped on the folders. */
+  onDropItems?: DropItems;
 }
 
 export function FolderTree(props: TreeProps) {
-  const { places, trail, refreshes, onOpen, onDropDesigns } = props;
+  const { places, trail, refreshes, onOpen, onDropItems } = props;
   // A folder can be under several places, such as Documents and Home. Only
   // show it under the closest one.
   const position = (place: Folder) =>
@@ -42,7 +42,7 @@ export function FolderTree(props: TreeProps) {
               current={isPicker ? props.chosen : placeTrail.at(-1)?.path}
               refreshes={refreshes}
               onOpen={onOpen}
-              onDropDesigns={onDropDesigns}
+              onDropItems={onDropItems}
             />
           );
         })}
@@ -62,12 +62,12 @@ interface BranchProps {
   current: string | undefined;
   refreshes: number;
   onOpen: (path: string, folder: Folder) => void;
-  onDropDesigns: DropDesigns | undefined;
+  onDropItems: DropItems | undefined;
 }
 
 function Branch(props: BranchProps) {
   const { folder, trail, isPicker, current, refreshes } = props;
-  const { onOpen, onDropDesigns } = props;
+  const { onOpen, onDropItems } = props;
   const isCurrent = current === folder.path;
   const isAbove = trail.slice(0, -1).some((item) => item.path === folder.path);
   const [isExpanded, setExpanded] = useState(
@@ -80,7 +80,7 @@ function Branch(props: BranchProps) {
   // Once opened, what was found inside is the latest answer.
   const hasArrow =
     isExpanded && children ? children.length > 0 : !props.isEmpty;
-  const { isOver, handlers } = useDropTarget(folder, onDropDesigns);
+  const { isOver, handlers } = useDropTarget(folder, onDropItems);
 
   const row = useRef<HTMLDivElement>(null);
   const isStart = useRef(isPicker && isCurrent);
@@ -88,7 +88,7 @@ function Branch(props: BranchProps) {
     if (isStart.current) row.current!.scrollIntoView({ block: 'center' });
   }, []);
 
-  // Hold designs over a closed folder to reach the ones inside.
+  // Hold something over a closed folder to reach the ones inside.
   useEffect(() => {
     if (!isOver) return undefined;
     const timer = setTimeout(() => setExpanded(true), 800);
@@ -163,7 +163,7 @@ function Branch(props: BranchProps) {
               current={current}
               refreshes={refreshes}
               onOpen={onOpen}
-              onDropDesigns={onDropDesigns}
+              onDropItems={onDropItems}
             />
           ))}
         </ul>

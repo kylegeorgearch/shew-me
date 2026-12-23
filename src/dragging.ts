@@ -1,9 +1,10 @@
 import { useState, type DragEvent } from 'react';
 import type { Folder } from './api';
 import { plural } from './format';
+import { isWithin, type Chosen } from './items';
 
 interface Dragged {
-  paths: string[];
+  chosen: Chosen;
   /** The folder they are in, where dropping them would do nothing. */
   from: string;
 }
@@ -11,15 +12,16 @@ interface Dragged {
 // Pages can't read what is being dragged until it is dropped, so keep it here.
 let dragged: Dragged | undefined;
 
-export function startDragging(event: DragEvent, paths: string[], from: string) {
-  dragged = { paths, from };
+export function startDragging(event: DragEvent, chosen: Chosen, from: string) {
+  dragged = { chosen, from };
+  const count = plural(chosen.paths.length, chosen.noun);
   event.dataTransfer.effectAllowed = 'move';
   // Some browsers won't start dragging without any data.
-  event.dataTransfer.setData('text/plain', plural(paths.length, 'design'));
+  event.dataTransfer.setData('text/plain', count);
 
   const label = document.createElement('div');
   label.className = 'drag-label';
-  label.textContent = `Move ${plural(paths.length, 'design')}`;
+  label.textContent = `Move ${count}`;
   document.body.append(label);
   event.dataTransfer.setDragImage(label, -12, -12);
   // The browser takes its picture of the label after this event.
@@ -30,15 +32,16 @@ export function stopDragging() {
   dragged = undefined;
 }
 
-export type DropDesigns = (paths: string[], folder: Folder) => void;
+export type DropItems = (chosen: Chosen, folder: Folder) => void;
 
-/** Lets designs be dropped on a folder. Spread `handlers` onto its element. */
-export function useDropTarget(folder: Folder, onDrop?: DropDesigns) {
+/** Lets designs and folders be dropped on a folder. Spread `handlers` onto its element. */
+export function useDropTarget(folder: Folder, onDrop?: DropItems) {
   const [isOver, setOver] = useState(false);
   const canDrop = () =>
     onDrop !== undefined &&
     dragged !== undefined &&
-    dragged.from !== folder.path;
+    dragged.from !== folder.path &&
+    !isWithin(folder.path, dragged.chosen);
   return {
     isOver,
     handlers: {
@@ -57,7 +60,7 @@ export function useDropTarget(folder: Folder, onDrop?: DropDesigns) {
       onDrop: (event: DragEvent) => {
         event.preventDefault();
         setOver(false);
-        if (canDrop()) onDrop!(dragged!.paths, folder);
+        if (canDrop()) onDrop!(dragged!.chosen, folder);
         stopDragging();
       },
     },

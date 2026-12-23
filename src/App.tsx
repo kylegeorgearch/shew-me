@@ -5,9 +5,10 @@ import { ClashDialog } from './ClashDialog';
 import { Contents } from './Contents';
 import { DeleteDialog } from './DeleteDialog';
 import { DetailsPane } from './DetailsPane';
-import type { DropDesigns } from './dragging';
+import type { DropItems } from './dragging';
 import { FolderPicker } from './FolderPicker';
 import { FolderTree } from './FolderTree';
+import { choose, type Chosen } from './items';
 import { NameDialog } from './NameDialog';
 import { NOTHING_SELECTED, type Selection } from './selection';
 import { Toolbar } from './Toolbar';
@@ -23,10 +24,10 @@ interface Naming {
   name: string;
 }
 
-/** Designs the user is choosing a folder for. */
+/** What the user is choosing a folder for. */
 interface Picking {
   kind: TransferKind;
-  paths: string[];
+  chosen: Chosen;
 }
 
 const titles = {
@@ -56,15 +57,16 @@ export function App() {
   const trail = folder?.trail ?? [];
   const here = trail.at(-1);
   const designs = problem || !folder ? [] : folder.designs;
-  const chosen = designs.filter((item) => selection.paths.has(item.path));
+  const folders = problem || !folder ? [] : folder.folders;
+  const isSelected = (item: { path: string }) => selection.paths.has(item.path);
+  const chosenDesigns = designs.filter(isSelected);
+  const chosenFolders = folders.filter(isSelected);
   // Details are about one design, so not when a folder is selected as well.
-  const design = selection.paths.size === 1 ? chosen[0] : undefined;
+  const design = selection.paths.size === 1 ? chosenDesigns[0] : undefined;
 
   const [naming, setNaming] = useState<Naming>();
   const chosenFolder =
-    selection.paths.size === 1 && !problem
-      ? folder?.folders.find((item) => selection.paths.has(item.path))
-      : undefined;
+    selection.paths.size === 1 ? chosenFolders[0] : undefined;
   const canRename = (design ?? chosenFolder) !== undefined && !files.isBusy;
   const rename = () => {
     if (!canRename) return;
@@ -75,23 +77,28 @@ export function App() {
   };
 
   const [picking, setPicking] = useState<Picking>();
-  const paths = chosen.map((item) => item.path);
-  const canTransfer = paths.length > 0 && !files.isBusy;
+  const chosen = choose([
+    ...chosenFolders.map(({ path }) => ({ kind: 'folder' as const, path })),
+    ...chosenDesigns.map(({ path }) => ({ kind: 'design' as const, path })),
+  ]);
+  const canTransfer = chosen.paths.length > 0 && !files.isBusy;
+  // Folders could hold files that the app doesn't show.
+  const canDelete = canTransfer && chosenFolders.length === 0;
   const [deleting, setDeleting] = useState<string[]>();
   const askToDelete = () => {
-    if (canTransfer) setDeleting(paths);
+    if (canDelete) setDeleting(chosen.paths);
   };
   const pickUp = (kind: TransferKind) => {
-    if (canTransfer) files.pickUp(kind, paths, here!.path);
+    if (canTransfer) files.pickUp(kind, chosen, here!.path);
   };
   const paste = () => {
     const { clipboard } = files;
     if (!clipboard || !here || problem || files.isBusy) return;
     // Pasting something back where it was cut from changes nothing.
     if (clipboard.kind === 'move' && clipboard.from === here.path) return;
-    void files.transfer(clipboard.kind, clipboard.paths, here);
+    void files.transfer(clipboard.kind, clipboard.chosen, here);
   };
-  const dropDesigns: DropDesigns = (dropped, target) =>
+  const dropItems: DropItems = (dropped, target) =>
     void files.transfer('move', dropped, target);
   const undo = () => {
     if (files.canUndo) void files.undo();
@@ -146,7 +153,9 @@ export function App() {
   });
 
   const { clash, clipboard } = files;
-  const cutPaths = new Set(clipboard?.kind === 'move' ? clipboard.paths : []);
+  const cutPaths = new Set(
+    clipboard?.kind === 'move' ? clipboard.chosen.paths : [],
+  );
   return (
     <div className="app">
       <Toolbar
@@ -163,16 +172,17 @@ export function App() {
         trail={trail}
         refreshes={refreshes}
         onOpen={history.visit}
-        onDropDesigns={dropDesigns}
+        onDropItems={dropItems}
       />
       <main className="contents">
         <ActionBar
           canTransfer={canTransfer}
+          canDelete={canDelete}
           canUndo={files.canUndo}
           canCreate={here !== undefined && !problem && !files.isBusy}
           canRename={canRename}
-          onCopyTo={() => setPicking({ kind: 'copy', paths })}
-          onMoveTo={() => setPicking({ kind: 'move', paths })}
+          onCopyTo={() => setPicking({ kind: 'copy', chosen })}
+          onMoveTo={() => setPicking({ kind: 'move', chosen })}
           onDelete={askToDelete}
           onUndo={undo}
           onCreate={() =>
@@ -198,7 +208,7 @@ export function App() {
             cutPaths={cutPaths}
             onSelectionChange={setSelection}
             onOpenFolder={history.visit}
-            onDropDesigns={dropDesigns}
+            onDropItems={dropItems}
           />
         )}
         <p className="notice" role="status">
@@ -228,12 +238,12 @@ export function App() {
       {picking && (
         <FolderPicker
           kind={picking.kind}
-          count={picking.paths.length}
+          chosen={picking.chosen}
           places={places}
           trail={trail}
           onChoose={(target) => {
             setPicking(undefined);
-            void files.transfer(picking.kind, picking.paths, target);
+            void files.transfer(picking.kind, picking.chosen, target);
           }}
           onCancel={() => setPicking(undefined)}
         />
@@ -254,7 +264,7 @@ export function App() {
           names={clash.names}
           folderName={clash.folder.name}
           onChoose={(choice) =>
-            void files.transfer(clash.kind, clash.paths, clash.folder, choice)
+            void files.transfer(clash.kind, clash.chosen, clash.folder, choice)
           }
           onCancel={files.cancelClash}
         />

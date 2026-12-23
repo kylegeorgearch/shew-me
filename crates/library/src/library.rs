@@ -93,22 +93,27 @@ impl Library {
         queue.waiting = first;
     }
 
-    /// Moves files, or renames files and folders, never overwriting anything.
+    /// Moves or renames files and folders, never overwriting anything.
     pub fn move_files(&self, moves: Vec<Move>, on_clash: OnClash) -> MoveReport {
         move_files(moves, on_clash, |item| {
             let cache = lock(&self.shared.cache);
             if item.to.is_dir() {
-                cache.folder_renamed(&item.from, &item.to);
+                cache.folder_moved(&item.from, &item.to);
             } else {
                 cache.file_moved(&item.from, &item.to);
             }
         })
     }
 
-    /// Copies files, never overwriting anything.
+    /// Copies files and folders, never overwriting anything.
     pub fn copy_files(&self, copies: Vec<Move>, on_clash: OnClash) -> MoveReport {
         copy_files(copies, on_clash, |item| {
-            lock(&self.shared.cache).file_copied(&item.from, &item.to);
+            let cache = lock(&self.shared.cache);
+            if item.to.is_dir() {
+                cache.folder_copied(&item.from, &item.to);
+            } else {
+                cache.file_copied(&item.from, &item.to);
+            }
         })
     }
 

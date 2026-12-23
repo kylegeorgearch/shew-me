@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { OpenFolder, Outcome } from './api';
 import { DesignGrid } from './DesignGrid';
-import type { DropDesigns } from './dragging';
+import type { DropItems } from './dragging';
 import { plural } from './format';
 import { arrange, type SortKey } from './items';
 import { NOTHING_SELECTED, select, type Selection } from './selection';
@@ -13,7 +13,7 @@ interface ContentsProps {
   cutPaths: ReadonlySet<string>;
   onSelectionChange: (change: (old: Selection) => Selection) => void;
   onOpenFolder: (path: string) => void;
-  onDropDesigns: DropDesigns;
+  onDropItems: DropItems;
 }
 
 /** The middle pane: everything in the open folder. */
@@ -71,7 +71,7 @@ export function Contents(props: ContentsProps) {
           }}
           onSelectNone={() => onSelectionChange(() => NOTHING_SELECTED)}
           onOpenFolder={props.onOpenFolder}
-          onDropDesigns={props.onDropDesigns}
+          onDropItems={props.onDropItems}
         />
       )}
     </>

@@ -9,19 +9,20 @@ import {
   type TransferKind,
 } from './api';
 import { fileName, plural } from './format';
+import type { Chosen } from './items';
 import { BIN, PASTE_KEYS } from './platform';
 
-/** Designs to be pasted, after cutting or copying with the keyboard. */
+/** Folders and designs to be pasted, after cutting or copying with the keyboard. */
 interface Clipboard {
   kind: TransferKind;
-  paths: string[];
+  chosen: Chosen;
   /** The folder they were in. */
   from: string;
 }
 
 interface Clash {
   kind: TransferKind;
-  paths: string[];
+  chosen: Chosen;
   folder: Folder;
   names: string[];
 }
@@ -29,6 +30,7 @@ interface Clash {
 interface Changed {
   kind: 'copied' | 'moved' | 'renamed';
   moves: Move[];
+  noun: Chosen['noun'];
 }
 
 /** Only the user can undo this, so undo has to say so. */
@@ -73,31 +75,34 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
 
   const transfer = (
     kind: TransferKind,
-    paths: string[],
+    chosen: Chosen,
     folder: Folder,
     onClash?: OnClash,
   ) =>
     run(async () => {
       setClash(undefined);
       setNotice(kind === 'copy' ? 'Copying…' : 'Moving…');
-      const result = await api.transferDesigns(
+      const result = await api.transfer(
         kind,
-        paths,
+        chosen.paths,
         folder.path,
         onClash,
       );
       if (result.result === 'clash') {
         setNotice(undefined);
-        setClash({ kind, paths, folder, names: result.names });
+        setClash({ kind, chosen, folder, names: result.names });
         return;
       }
-      // Copied designs can be pasted again. Moved ones have gone.
+      // Copied items can be pasted again. Moved ones have gone.
       if (kind === 'move') setClipboard(undefined);
       const past = kind === 'copy' ? 'copied' : 'moved';
       if (result.moved.length > 0) {
-        setDone([...done, { kind: past, moves: result.moved }]);
+        setDone([
+          ...done,
+          { kind: past, moves: result.moved, noun: chosen.noun },
+        ]);
       }
-      const count = plural(result.moved.length, 'design');
+      const count = plural(result.moved.length, chosen.noun);
       const verb = kind === 'copy' ? 'Copied' : 'Moved';
       const success = `${verb} ${count} to “${folder.name}”.`;
       finish(result, result.moved.length > 0 && success, past);
@@ -128,7 +133,7 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
       const count = report.moved.length;
       const success = {
         copied: `Undone: ${plural(count, 'copy', 'copies')} removed.`,
-        moved: `Undone: ${plural(count, 'design')} put back.`,
+        moved: `Undone: ${plural(count, last.noun)} put back.`,
         renamed: `Undone: the name is “${fileName(last.moves[0]!.from)}” again.`,
       }[last.kind];
       finish(
@@ -158,7 +163,7 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
   const rename = async (path: string, name: string) => {
     const renamed = await api.rename(path, name);
     if (renamed.from === renamed.to) return;
-    setDone([...done, { kind: 'renamed', moves: [renamed] }]);
+    setDone([...done, { kind: 'renamed', moves: [renamed], noun: 'item' }]);
     setNotice(
       `Renamed “${fileName(renamed.from)}” to “${fileName(renamed.to)}”.`,
     );
@@ -171,10 +176,10 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
     notice,
     isBusy,
     canUndo: done.length > 0 && !isBusy,
-    /** Remembers designs until they are pasted. */
-    pickUp: (kind: TransferKind, paths: string[], from: string) => {
-      setClipboard({ kind, paths, from });
-      const count = plural(paths.length, 'design');
+    /** Remembers folders and designs until they are pasted. */
+    pickUp: (kind: TransferKind, chosen: Chosen, from: string) => {
+      setClipboard({ kind, chosen, from });
+      const count = plural(chosen.paths.length, chosen.noun);
       setNotice(
         `${count} ready to ${kind}. Open a folder and press ${PASTE_KEYS}.`,
       );

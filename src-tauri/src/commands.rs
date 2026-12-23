@@ -87,10 +87,10 @@ pub enum TransferKind {
     Move,
 }
 
-/// Copies or moves designs into a folder. Without `on_clash`, nothing happens
+/// Copies or moves designs and folders into a folder. Without `on_clash`, nothing happens
 /// if any names are already taken.
 #[tauri::command(async)]
-pub fn transfer_designs(
+pub fn transfer(
     kind: TransferKind,
     paths: Vec<PathBuf>,
     folder: PathBuf,

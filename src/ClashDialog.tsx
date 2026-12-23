@@ -11,14 +11,14 @@ interface ClashProps {
   onCancel: () => void;
 }
 
-/** Asks what to do about designs whose names are already taken. */
+/** Asks what to do about folders and designs whose names are already taken. */
 export function ClashDialog(props: ClashProps) {
   const { kind, names, folderName, onChoose, onCancel } = props;
   return (
     <Modal title="Some names are already used" onCancel={onCancel}>
       <p>
-        “{folderName}” already has {plural(names.length, 'design')} with the
-        same name:
+        “{folderName}” already has {plural(names.length, 'item')} with the same
+        name:
       </p>
       <NameList names={names} />
       <p>Nothing will be replaced, whichever you choose.</p>
