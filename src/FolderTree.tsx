@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, type Folder } from './api';
 import { useDropTarget, type DropDesigns } from './dragging';
 
@@ -35,6 +35,7 @@ export function FolderTree(props: TreeProps) {
               key={place.path}
               folder={place}
               trail={placeTrail}
+              isPicker={isPicker}
               current={isPicker ? props.chosen : placeTrail.at(-1)?.path}
               refreshes={refreshes}
               onOpen={onOpen}
@@ -50,6 +51,8 @@ export function FolderTree(props: TreeProps) {
 interface BranchProps {
   folder: Folder;
   trail: Folder[];
+  /** Shows the highlighted folder, and what's inside it, from the start. */
+  isPicker: boolean;
   /** The folder to highlight. */
   current: string | undefined;
   refreshes: number;
@@ -58,14 +61,23 @@ interface BranchProps {
 }
 
 function Branch(props: BranchProps) {
-  const { folder, trail, current, refreshes, onOpen, onDropDesigns } = props;
+  const { folder, trail, isPicker, current, refreshes } = props;
+  const { onOpen, onDropDesigns } = props;
   const isCurrent = current === folder.path;
   const isAbove = trail.slice(0, -1).some((item) => item.path === folder.path);
-  const [isExpanded, setExpanded] = useState(isAbove);
+  const [isExpanded, setExpanded] = useState(
+    isAbove || (isPicker && isCurrent),
+  );
   const [wasAbove, setWasAbove] = useState(isAbove);
   const [children, setChildren] = useState<Folder[]>();
   const [problem, setProblem] = useState<string>();
   const { isOver, handlers } = useDropTarget(folder, onDropDesigns);
+
+  const row = useRef<HTMLDivElement>(null);
+  const isStart = useRef(isPicker && isCurrent);
+  useEffect(() => {
+    if (isStart.current) row.current!.scrollIntoView({ block: 'center' });
+  }, []);
 
   // Hold designs over a closed folder to reach the ones inside.
   useEffect(() => {
@@ -103,6 +115,7 @@ function Branch(props: BranchProps) {
     <li>
       <div
         {...handlers}
+        ref={row}
         className={['branch', isCurrent && 'current', isOver && 'drop-here']
           .filter(Boolean)
           .join(' ')}
@@ -135,6 +148,7 @@ function Branch(props: BranchProps) {
               key={child.path}
               folder={child}
               trail={trail}
+              isPicker={isPicker}
               current={current}
               refreshes={refreshes}
               onOpen={onOpen}

@@ -15,6 +15,9 @@ globalThis.ResizeObserver = class {
   disconnect() {}
 };
 
+// jsdom has no layout to scroll.
+Element.prototype.scrollIntoView = () => {};
+
 // jsdom can't open dialogs.
 HTMLDialogElement.prototype.showModal = function showModal() {
   this.open = true;
