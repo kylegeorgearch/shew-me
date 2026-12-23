@@ -132,14 +132,7 @@ pub fn rename(path: PathBuf, name: String, library: State<Library>) -> Result<Mo
 /// Puts files back where they came from, or gives them back their old names.
 #[tauri::command(async)]
 pub fn undo_move(moved: Vec<Move>, library: State<Library>) -> MoveReport {
-    let back = moved
-        .into_iter()
-        .rev()
-        .map(|item| Move {
-            from: item.to,
-            to: item.from,
-        })
-        .collect();
+    let back = moved.into_iter().rev().map(Move::reversed).collect();
     library.move_files(back, OnClash::Refuse)
 }
 

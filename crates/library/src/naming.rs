@@ -24,10 +24,7 @@ impl Library {
             name.push('.');
             name.push_str(&extension.to_string_lossy());
         }
-        let item = Move {
-            from: path.to_owned(),
-            to: path.with_file_name(name),
-        };
+        let item = Move::new(path, path.with_file_name(name));
         if item.from == item.to {
             return Ok(item);
         }

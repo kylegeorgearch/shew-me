@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::colour_lists;
 use task::each;
 pub use task::{Progress, Task};
 
@@ -18,6 +19,48 @@ pub use task::{Progress, Task};
 pub struct Move {
     pub from: PathBuf,
     pub to: PathBuf,
+    /// Files that go along with a design, such as a list of its colours.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub with: Vec<Move>,
+}
+
+impl Move {
+    /// Moves something on its own.
+    pub fn alone(from: impl Into<PathBuf>, to: impl Into<PathBuf>) -> Self {
+        Self {
+            from: from.into(),
+            to: to.into(),
+            with: Vec::new(),
+        }
+    }
+
+    /// Moves a design along with any colour lists beside it, which are given
+    /// the same name as the design.
+    pub fn new(from: impl Into<PathBuf>, to: impl Into<PathBuf>) -> Self {
+        let mut item = Self::alone(from, to);
+        item.with = colour_lists::files_beside(&item.from)
+            .into_iter()
+            .filter_map(|list| {
+                let to = item.to.with_extension(list.extension()?);
+                Some(Self::alone(list, to))
+            })
+            .collect();
+        item
+    }
+
+    /// Puts everything back where it was.
+    pub fn reversed(self) -> Self {
+        Self {
+            from: self.to,
+            to: self.from,
+            with: self.with.into_iter().map(Self::reversed).collect(),
+        }
+    }
+
+    /// The design, then everything that goes with it.
+    fn all(&self) -> impl Iterator<Item = &Self> {
+        std::iter::once(self).chain(&self.with)
+    }
 }
 
 /// What to do when there is already a file with the same name.
@@ -65,12 +108,7 @@ pub fn plan(files: &[PathBuf], folder: &Path) -> Vec<Move> {
     files
         .iter()
         .filter(|file| file.parent() != Some(folder))
-        .filter_map(|file| {
-            Some(Move {
-                from: file.clone(),
-                to: folder.join(file.file_name()?),
-            })
-        })
+        .filter_map(|file| Some(Move::new(file, folder.join(file.file_name()?))))
         .collect()
 }
 
@@ -79,12 +117,7 @@ pub fn plan(files: &[PathBuf], folder: &Path) -> Vec<Move> {
 pub fn plan_copy(files: &[PathBuf], folder: &Path) -> Vec<Move> {
     files
         .iter()
-        .filter_map(|file| {
-            Some(Move {
-                from: file.clone(),
-                to: folder.join(file.file_name()?),
-            })
-        })
+        .filter_map(|file| Some(Move::new(file, folder.join(file.file_name()?))))
         .collect()
 }
 
@@ -95,23 +128,44 @@ pub fn clashes(moves: &[Move]) -> Vec<String> {
     moves
         .iter()
         .filter(|item| item.from != item.to)
-        .filter(|item| {
-            // Windows treats "Rose.pes" and "rose.PES" as the same name.
-            let is_repeated = !wanted.insert(item.to.to_string_lossy().to_lowercase());
-            is_repeated || is_taken(&item.to)
+        .filter_map(|item| {
+            // Only the first, as the user makes one choice for all of them.
+            item.all().map(|item| &item.to).find(|to| {
+                // Windows treats "Rose.pes" and "rose.PES" as the same name.
+                let is_repeated = !wanted.insert(to.to_string_lossy().to_lowercase());
+                is_repeated || is_taken(to)
+            })
         })
-        .filter_map(|item| Some(item.to.file_name()?.to_string_lossy().into_owned()))
+        .filter_map(|to| Some(to.file_name()?.to_string_lossy().into_owned()))
         .collect()
 }
 
 /// What happened to one item.
 enum Outcome {
-    /// It's now here.
-    Done(PathBuf),
+    Done(Finished),
     /// The user chose to leave it out.
     Skipped,
     /// It has to be copied instead, because it's going to another drive.
     OtherDrive,
+}
+
+struct Finished {
+    /// Where it is now.
+    to: PathBuf,
+    /// The files that went with it.
+    with: Vec<Move>,
+    /// Those that should have, but couldn't.
+    left_behind: Vec<(PathBuf, io::Error)>,
+}
+
+impl Finished {
+    fn alone(to: PathBuf) -> Self {
+        Self {
+            to,
+            with: Vec::new(),
+            left_behind: Vec::new(),
+        }
+    }
 }
 
 /// Moves each file or folder. One failure doesn't stop the rest. `on_moved` is
@@ -195,8 +249,13 @@ fn with_space(
         // Anything that can't be counted is reported when it's copied.
         let sizes = folders::file_sizes(&item.from).unwrap_or_default();
         task.expect(sizes.len());
-        needed += sizes
+        let with = item
+            .with
             .iter()
+            .filter_map(|item| Some(fs::metadata(&item.from).ok()?.len()));
+        needed += sizes
+            .into_iter()
+            .chain(with)
             .map(|size| size.div_ceil(block) * block)
             .sum::<u64>();
     }
@@ -217,13 +276,17 @@ fn report(
     let mut report = MoveReport::default();
     for (item, outcome) in items.into_iter().zip(outcomes) {
         match outcome {
-            Ok(Outcome::Done(to)) => {
+            Ok(Outcome::Done(finished)) => {
                 let item = Move {
                     from: item.from,
-                    to,
+                    to: finished.to,
+                    with: finished.with,
                 };
                 on_done(&item);
                 report.moved.push(item);
+                for (path, error) in finished.left_behind {
+                    report.fail(path, &error);
+                }
             }
             Ok(Outcome::Skipped | Outcome::OtherDrive) => {}
             Err(error) => report.fail(item.from, &error),
@@ -234,7 +297,7 @@ fn report(
 
 /// Moves a file or folder, if it's staying on the same drive.
 fn move_file(item: &Move, on_clash: OnClash) -> io::Result<Outcome> {
-    let Move { from, to } = item;
+    let Move { from, to, .. } = item;
     let kind = fs::symlink_metadata(from)?.file_type();
     if !kind.is_file() && !kind.is_dir() {
         return Err(io::Error::other("it's a link, which can't be moved"));
@@ -242,49 +305,56 @@ fn move_file(item: &Move, on_clash: OnClash) -> io::Result<Outcome> {
     // Changing only the capitals in a name finds the file itself in the way.
     if from != to && is_same_file(from, to) {
         fs::rename(from, to)?;
-        return Ok(Outcome::Done(to.clone()));
+        let mut finished = Finished::alone(to.clone());
+        for item in &item.with {
+            let renamed = if is_same_file(&item.from, &item.to) {
+                fs::rename(&item.from, &item.to)
+            } else {
+                Err(io::ErrorKind::AlreadyExists.into())
+            };
+            match renamed {
+                Ok(()) => finished.with.push(item.clone()),
+                Err(error) => finished.left_behind.push((item.from.clone(), error)),
+            }
+        }
+        return Ok(Outcome::Done(finished));
     }
-    let (renamed, to) = if kind.is_dir() {
+    let moved = if kind.is_dir() {
         let Some(to) = folder_name(from, to, on_clash)? else {
             return Ok(Outcome::Skipped);
         };
-        (folders::rename(from, &to), to)
+        folders::rename(from, &to).map(|()| Finished::alone(to))
     } else {
-        let Some(place) = claim(to, on_clash)? else {
+        let Some(places) = claim(item, on_clash)? else {
             return Ok(Outcome::Skipped);
         };
-        let renamed = fs::rename(from, &place.path);
-        let to = place.path.clone();
-        if renamed.is_ok() {
-            place.keep();
-        }
-        (renamed, to)
+        fill(item, places, |from, to| fs::rename(from, to))
     };
-    match renamed {
+    match moved {
         Err(error) if error.kind() == io::ErrorKind::CrossesDevices => Ok(Outcome::OtherDrive),
-        result => result.map(|()| Outcome::Done(to)),
+        result => result.map(Outcome::Done),
     }
 }
 
 fn move_to_other_drive(item: &Move, on_clash: OnClash, task: &Task) -> io::Result<Outcome> {
-    let Move { from, to } = item;
+    let Move { from, to, .. } = item;
     if fs::symlink_metadata(from)?.is_dir() {
         let Some(to) = folder_name(from, to, on_clash)? else {
             return Ok(Outcome::Skipped);
         };
         folders::move_between_drives(from, &to, task)?;
-        return Ok(Outcome::Done(to));
+        return Ok(Outcome::Done(Finished::alone(to)));
     }
-    let Some(place) = claim(to, on_clash)? else {
+    let Some(places) = claim(item, on_clash)? else {
         return Ok(Outcome::Skipped);
     };
-    move_between_drives(from, &place.path)?;
+    let finished = fill(item, places, move_between_drives)?;
     task.finished_file();
-    Ok(Outcome::Done(place.keep()))
+    Ok(Outcome::Done(finished))
 }
 
 fn copy_file(item: &Move, on_clash: OnClash, task: &Task) -> io::Result<Outcome> {
-    let Move { from, to } = item;
+    let Move { from, to, .. } = item;
     // A copy in the same folder always needs a new name.
     let on_clash = if from == to {
         OnClash::KeepBoth
@@ -297,17 +367,17 @@ fn copy_file(item: &Move, on_clash: OnClash, task: &Task) -> io::Result<Outcome>
             return Ok(Outcome::Skipped);
         };
         folders::copy(from, &to, task)?;
-        return Ok(Outcome::Done(to));
+        return Ok(Outcome::Done(Finished::alone(to)));
     }
     if !kind.is_file() {
         return Err(io::Error::other("it's a link, which can't be copied"));
     }
-    let Some(place) = claim(to, on_clash)? else {
+    let Some(places) = claim(item, on_clash)? else {
         return Ok(Outcome::Skipped);
     };
-    copy_into_place(from, &place.path)?;
+    let finished = fill(item, places, copy_into_place)?;
     task.finished_file();
-    Ok(Outcome::Done(place.keep()))
+    Ok(Outcome::Done(finished))
 }
 
 /// Removes copies, but only while the original exists and is identical. The
@@ -319,11 +389,17 @@ pub fn undo_copies(copies: Vec<Move>, task: &Task) -> MoveReport {
         remove_copy(&item.from, &item.to, task)
     });
     let mut report = MoveReport::default();
-    for (Move { from, to }, outcome) in copies.into_iter().zip(outcomes) {
-        match outcome {
-            Ok(()) => report.moved.push(Move { from: to, to: from }),
-            Err(error) => report.fail(to, &error),
+    for (item, outcome) in copies.into_iter().zip(outcomes) {
+        if let Err(error) = outcome {
+            report.fail(item.to, &error);
+            continue;
         }
+        for list in &item.with {
+            if let Err(error) = remove_copy(&list.from, &list.to, &Task::default()) {
+                report.fail(list.to.clone(), &error);
+            }
+        }
+        report.moved.push(item.reversed());
     }
     report
 }
@@ -375,24 +451,50 @@ fn folder_name(from: &Path, to: &Path, on_clash: OnClash) -> io::Result<Option<P
     }
 }
 
-/// Claims a name for a file, or another like it if both are being kept. `None`
-/// means the file should be skipped.
-fn claim(to: &Path, on_clash: OnClash) -> io::Result<Option<Placeholder>> {
-    let mut target = to.to_owned();
-    let mut number = 2;
+/// Claims names for a file and everything that goes with it, or others like them
+/// if both are being kept. They all get the same number, so they still match.
+/// `None` means the file should be skipped.
+fn claim(item: &Move, on_clash: OnClash) -> io::Result<Option<Vec<Placeholder>>> {
+    let mut number = 1;
     loop {
-        match Placeholder::new(&target) {
+        // If one is taken, the rest are given up again.
+        let places = item.all().map(|item| match number {
+            1 => Placeholder::new(&item.to),
+            _ => Placeholder::new(&numbered(&item.to, number)),
+        });
+        match places.collect::<io::Result<Vec<_>>>() {
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => match on_clash {
                 OnClash::Refuse => return Err(error),
                 OnClash::Skip => return Ok(None),
-                OnClash::KeepBoth => {
-                    target = numbered(to, number);
-                    number += 1;
-                }
+                OnClash::KeepBoth => number += 1,
             },
             result => return result.map(Some),
         }
     }
+}
+
+/// Puts a file in the place claimed for it, then the files that go with it. Only
+/// the first has to work.
+fn fill(
+    item: &Move,
+    places: Vec<Placeholder>,
+    put: impl Fn(&Path, &Path) -> io::Result<()>,
+) -> io::Result<Finished> {
+    let mut finished = Finished::alone(PathBuf::new());
+    for (index, (item, place)) in item.all().zip(places).enumerate() {
+        let result = put(&item.from, &place.path);
+        match (index, result) {
+            (0, result) => {
+                result?;
+                finished.to = place.keep();
+            }
+            (_, Ok(())) => finished
+                .with
+                .push(Move::alone(item.from.clone(), place.keep())),
+            (_, Err(error)) => finished.left_behind.push((item.from.clone(), error)),
+        }
+    }
+    Ok(finished)
 }
 
 /// Claims a name by creating an empty file, which fails if the name is taken.
@@ -596,14 +698,7 @@ mod tests {
         assert_eq!((names(&a).len(), names(&b).len()), (0, 2));
         assert_eq!(read(&b.join("1.pes")), "one");
 
-        let back = report
-            .moved
-            .into_iter()
-            .map(|item| Move {
-                from: item.to,
-                to: item.from,
-            })
-            .collect();
+        let back = report.moved.into_iter().map(Move::reversed).collect();
         move_files(back, OnClash::Refuse, &Task::default(), |_| {});
         assert_eq!((names(&a).len(), names(&b).len()), (2, 0));
     }
@@ -690,7 +785,7 @@ mod tests {
         let (_root, a, _b) = folders();
         let from = write(&a, "rose.pes", "one");
         let to = a.join("Rose.pes");
-        let moves = vec![Move { from, to }];
+        let moves = vec![Move::new(from, to)];
         assert!(
             move_files(moves, OnClash::Refuse, &Task::default(), |_| {})
                 .failed
@@ -757,6 +852,101 @@ mod tests {
         assert_eq!((names(&a), names(&b)), (vec!["1.pes".to_owned()], vec![]));
     }
 
+    /// A design with two colour lists, and a list that isn't its own.
+    fn rose(folder: &Path) -> PathBuf {
+        write(folder, "Rose.RGB", "colours");
+        write(folder, "Rose.col", "more colours");
+        write(folder, "Tulip.rgb", "other colours");
+        write(folder, "Rose.dst", "design")
+    }
+
+    const ROSE: [&str; 3] = ["Rose.RGB", "Rose.col", "Rose.dst"];
+
+    #[test]
+    fn colour_lists_move_with_their_design_and_back_again() {
+        let (_root, a, b) = folders();
+        let design = rose(&a);
+        // Not part of the move, so undo must leave it there.
+        write(&b, "Rose.edr", "somebody else's");
+        let report = move_files(
+            plan(&[design], &b),
+            OnClash::Refuse,
+            &Task::default(),
+            |_| {},
+        );
+        assert!(report.failed.is_empty());
+        assert_eq!(report.moved.len(), 1);
+        assert_eq!(names(&a), ["Tulip.rgb"]);
+        assert_eq!(names(&b), ["Rose.RGB", "Rose.col", "Rose.dst", "Rose.edr"]);
+
+        let back = report.moved.into_iter().map(Move::reversed).collect();
+        let report = move_files(back, OnClash::Refuse, &Task::default(), |_| {});
+        assert!(report.failed.is_empty());
+        assert_eq!(names(&a), [&ROSE[..], &["Tulip.rgb"]].concat());
+        assert_eq!(names(&b), ["Rose.edr"]);
+        assert_eq!(read(&a.join("Rose.RGB")), "colours");
+    }
+
+    #[test]
+    fn colour_lists_are_copied_with_their_design() {
+        let (_root, a, b) = folders();
+        let design = rose(&a);
+        let copies = plan_copy(&[design], &b);
+        let report = copy_files(copies, OnClash::Refuse, &Task::default(), |_| {});
+        assert_eq!(names(&b), ROSE);
+        assert_eq!(names(&a).len(), 4);
+
+        // Kept if it has changed since.
+        write(&b, "Rose.col", "edited");
+        let undone = undo_copies(report.moved, &Task::default());
+        assert_eq!((undone.moved.len(), undone.failed.len()), (1, 1));
+        assert_eq!(names(&b), ["Rose.col"]);
+        assert_eq!(names(&a).len(), 4);
+    }
+
+    #[test]
+    fn a_taken_colour_list_name_counts_as_a_clash() {
+        for on_clash in [OnClash::Refuse, OnClash::Skip, OnClash::KeepBoth] {
+            let (_root, a, b) = folders();
+            let design = rose(&a);
+            write(&b, "Rose.rgb", "old");
+            let moves = plan(&[design], &b);
+            assert_eq!(clashes(&moves), ["Rose.RGB"]);
+
+            let report = move_files(moves, on_clash, &Task::default(), |_| {});
+            assert_eq!(read(&b.join("Rose.rgb")), "old");
+            if on_clash == OnClash::KeepBoth {
+                // Still a matching set.
+                let new = ["Rose (2).RGB", "Rose (2).col", "Rose (2).dst"];
+                assert_eq!(names(&b), [&new[..], &["Rose.rgb"]].concat());
+                assert_eq!(report.moved[0].with.len(), 2);
+            } else {
+                assert_eq!((names(&a).len(), names(&b).len()), (4, 1));
+            }
+        }
+    }
+
+    #[test]
+    fn colour_lists_move_between_drives_too() {
+        let (_root, a, b) = folders();
+        let item = Move::new(rose(&a), b.join("Rose.dst"));
+        let outcome = move_to_other_drive(&item, OnClash::Refuse, &Task::default()).unwrap();
+        assert!(matches!(outcome, Outcome::Done(done) if done.with.len() == 2));
+        assert_eq!(names(&a), ["Tulip.rgb"]);
+        assert_eq!(names(&b), ROSE);
+    }
+
+    #[test]
+    fn only_designs_without_colours_take_a_list_with_them() {
+        let (_root, a, b) = folders();
+        write(&a, "Rose.rgb", "colours");
+        let folder = a.join("Rose.dst");
+        fs::create_dir(&folder).unwrap();
+        for item in [write(&a, "Rose.pes", "design"), folder] {
+            assert!(Move::new(item, b.join("Rose.dst")).with.is_empty());
+        }
+    }
+
     #[test]
     fn copying_into_the_same_folder_adds_a_number() {
         let (_root, a, _b) = folders();
@@ -786,16 +976,10 @@ mod tests {
     fn undoing_a_copy_never_removes_the_only_version() {
         let (_root, a, b) = folders();
         let original = write(&a, "1.pes", "one");
-        let copy = |to: &str| Move {
-            from: original.clone(),
-            to: b.join(to),
-        };
+        let copy = |to: &str| Move::new(&original, b.join(to));
         write(&b, "changed.pes", "two");
         write(&b, "same.pes", "one");
-        let itself = Move {
-            from: original.clone(),
-            to: original.clone(),
-        };
+        let itself = Move::new(&original, &original);
         let report = undo_copies(vec![copy("changed.pes"), itself], &Task::default());
         assert_eq!(report.failed.len(), 2);
         assert_eq!(read(&original), "one");

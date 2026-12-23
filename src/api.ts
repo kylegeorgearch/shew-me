@@ -52,6 +52,8 @@ export interface Colour {
 export interface Move {
   from: string;
   to: string;
+  /** Files that went along with a design, such as a list of its colours. */
+  with?: Move[];
 }
 
 export interface Failure {
