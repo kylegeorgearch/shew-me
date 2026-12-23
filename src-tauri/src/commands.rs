@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use shew_library::{Failure, Folder, Library, Move, MoveReport, OnClash, Outcome, Progress};
 use tauri::ipc::Channel;
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Manager, State, WebviewWindow};
 
 #[derive(Serialize)]
 pub struct OpenFolder {
@@ -180,6 +180,20 @@ pub fn progress(library: State<Library>) -> Progress {
 #[tauri::command]
 pub fn cancel(library: State<Library>) {
     library.cancel();
+}
+
+/// Tells the interface that the window wasn't closed, because files are being
+/// copied or moved.
+pub const CLOSE_BLOCKED: &str = "close-blocked";
+
+/// Stops the current copy or move, waits for it to tidy up, and closes.
+#[tauri::command(async)]
+pub fn stop_and_close(window: WebviewWindow, library: State<Library>) -> Result<(), String> {
+    library.cancel();
+    while library.is_busy() {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    window.destroy().map_err(|error| error.to_string())
 }
 
 /// Reads the designs on screen before the rest of the folder.

@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
+use crate::leftovers::is_leftover;
 use crate::{FileStamp, colour_lists};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -20,6 +21,8 @@ pub struct Folder {
 pub struct Contents {
     pub folders: Vec<Folder>,
     pub designs: Vec<FileStamp>,
+    /// What's left of any copies and moves that were cut short.
+    pub(crate) leftovers: Vec<PathBuf>,
 }
 
 /// Lists the folders and designs directly inside a folder, sorted by name.
@@ -34,6 +37,10 @@ pub fn list(folder: &Path) -> io::Result<Contents> {
             continue;
         };
         let path = entry.path();
+        if is_leftover(&name) {
+            contents.leftovers.push(path);
+            continue;
+        }
         // A hidden colour list still counts.
         let is_colour_list = colour_lists::is_colour_list(&path);
         let is_hidden = is_hidden(&name, &entry);

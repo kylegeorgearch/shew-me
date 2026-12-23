@@ -211,3 +211,22 @@ fn designs_in_copied_and_moved_folders_do_not_need_reading_again() {
         }
     }
 }
+
+#[test]
+fn clears_up_unfinished_copies_when_a_folder_is_opened() {
+    let folder = tempfile::tempdir().unwrap();
+    write_designs(folder.path(), 1);
+    let part = folder.path().join(".Rose.pes.shewme-part");
+    std::fs::write(&part, "half").unwrap();
+    let library = Library::new(Cache::in_memory());
+    open(&library, folder.path(), 1);
+    for _ in 0..500 {
+        if !part.exists() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(!part.exists());
+    assert!(folder.path().join("0.pes").exists());
+    assert!(!library.is_busy());
+}

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActionBar } from './ActionBar';
-import type { TransferKind } from './api';
+import { api, type TransferKind } from './api';
 import { ClashDialog } from './ClashDialog';
+import { CloseDialog } from './CloseDialog';
 import { Contents } from './Contents';
 import { DeleteDialog } from './DeleteDialog';
 import { DetailsPane } from './DetailsPane';
@@ -123,6 +124,11 @@ export function App() {
     files.putDown();
     setSelection(NOTHING_SELECTED);
   };
+
+  const [isClosing, setClosing] = useState(false);
+  useEffect(() => api.onCloseBlocked(() => setClosing(true)), []);
+  // It may have finished by itself.
+  if (isClosing && !files.isBusy) setClosing(false);
 
   useEffect(() => {
     const shortcuts: Record<string, () => void> = {
@@ -282,6 +288,12 @@ export function App() {
             void files.deleteChosen(deleting.chosen);
           }}
           onCancel={() => setDeleting(undefined)}
+        />
+      )}
+      {isClosing && (
+        <CloseDialog
+          onClose={() => void api.stopAndClose()}
+          onCancel={() => setClosing(false)}
         />
       )}
       {clash && (

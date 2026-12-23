@@ -2,10 +2,27 @@ mod commands;
 mod previews;
 
 use shew_library::{Cache, Library};
-use tauri::{Manager, WebviewWindowBuilder};
+use tauri::{Emitter, Manager, WebviewWindowBuilder, WindowEvent};
 
 pub fn run() {
     tauri::Builder::default()
+        // Opening the app again shows the window that's already open. A second
+        // one could clear up copies that the first is still making.
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.unminimize();
+                let _ = window.set_focus();
+            }
+        }))
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event
+                && window.state::<Library>().is_busy()
+                // If it can't ask, just close.
+                && window.emit(commands::CLOSE_BLOCKED, ()).is_ok()
+            {
+                api.prevent_close();
+            }
+        })
         .setup(|app| {
             let cache = app
                 .path()
@@ -46,6 +63,7 @@ pub fn run() {
             commands::undo_copy,
             commands::progress,
             commands::cancel,
+            commands::stop_and_close,
             commands::undo_move,
         ])
         .run(tauri::generate_context!())

@@ -22,3 +22,4 @@ shew-library = { path = "../crates/library" }
 tauri = { version = "2", features = [] }
 serde = { version = "1", features = ["derive"] }
 opener = "0.9"
+tauri-plugin-single-instance = "2"

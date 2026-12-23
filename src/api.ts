@@ -1,4 +1,5 @@
 import { Channel, convertFileSrc, invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 
 export interface Folder {
   name: string;
@@ -153,6 +154,13 @@ export const api = {
   progress: () => invoke<Progress>('progress'),
   /** Stops it. It then resolves, with whatever had been finished. */
   cancel: () => invoke<void>('cancel'),
+  /** Calls back if the window can't close yet. Returns how to stop listening. */
+  onCloseBlocked: (callback: () => void) => {
+    const stop = listen('close-blocked', callback);
+    return () => void stop.then((unlisten) => unlisten());
+  },
+  /** Stops the current copy or move, then closes the window. */
+  stopAndClose: () => invoke<void>('stop_and_close'),
   /** Removes copies that are still the same as their originals. */
   undoCopy: (copied: Move[]) => invoke<Report>('undo_copy', { copied }),
   /** Resolves to where the new folder is. */

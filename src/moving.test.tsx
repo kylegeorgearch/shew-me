@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { api, type Folder, type Report, type TransferResult } from './api';
@@ -382,4 +382,32 @@ test('shows progress, and can be cancelled part-way', async () => {
   // What had already moved can still be put back.
   await user.click(button('Undo'));
   await vi.waitFor(() => expect(files).toEqual(new Set(START)));
+});
+
+test('asks before closing while files are being moved', async () => {
+  let finish = () => {};
+  vi.mocked(api.transfer).mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        finish = () => resolve({ result: 'done', ...transfer([]) });
+      }),
+  );
+  const close = () =>
+    act(() => vi.mocked(api.onCloseBlocked).mock.lastCall![0]());
+  const user = userEvent.setup();
+  render(<App />);
+  await send(user, 'Move');
+  close();
+  await user.click(button('Keep going'));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(api.stopAndClose).not.toHaveBeenCalled();
+
+  close();
+  await user.click(button('Stop and close'));
+  expect(api.stopAndClose).toHaveBeenCalledTimes(1);
+  expect(button('Stopping…')).toBeDisabled();
+
+  // It goes away if there's nothing left to stop.
+  await act(async () => finish());
+  expect(screen.queryByRole('dialog')).toBeNull();
 });
