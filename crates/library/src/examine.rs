@@ -107,7 +107,9 @@ fn read_file(path: &Path, limit: u64) -> io::Result<Option<Vec<u8>>> {
 /// Also returns the name of the colour list used, if there was one.
 fn parse(path: &Path, data: &Option<Vec<u8>>) -> Result<(Design, Option<String>), String> {
     let data = data.as_ref().ok_or("this file is too big to be a design")?;
-    let mut design = shew_design::read(data).map_err(|error| error.to_string())?;
+    let extension = path.extension().and_then(|name| name.to_str());
+    let extension = extension.unwrap_or_default();
+    let mut design = shew_design::read_as(extension, data).map_err(|error| error.to_string())?;
     let mut colours_from = None;
     if !design.has_colours {
         // Skips any that turn out to be something else.

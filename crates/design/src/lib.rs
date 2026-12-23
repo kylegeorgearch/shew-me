@@ -5,13 +5,17 @@
 mod brother;
 mod colour_list;
 mod dst;
+mod exp;
 mod fingerprint;
 mod hus;
+mod janome;
 mod pes;
 mod reader;
 mod render;
 mod sewing;
 mod unpack;
+mod vp3;
+mod xxx;
 
 use std::fmt;
 
@@ -182,22 +186,38 @@ impl fmt::Display for Error {
 impl std::error::Error for Error {}
 
 /// The file extensions this library can read, in lower case.
-pub const EXTENSIONS: [&str; 5] = ["pes", "pec", "dst", "hus", "vip"];
+pub const EXTENSIONS: [&str; 12] = [
+    "pes", "pec", "dst", "hus", "vip", "jef", "jef+", "jpx", "sew", "exp", "vp3", "xxx",
+];
 
 /// Those that don't normally store colours, so may have a colour list beside
 /// them.
-pub const WITHOUT_COLOURS: [&str; 1] = ["dst"];
+pub const WITHOUT_COLOURS: [&str; 3] = ["dst", "exp", "jpx"];
 
-/// Reads a design. The format is worked out from the contents, not the file
-/// name.
-pub fn read(data: &[u8]) -> Result<Design, Error> {
+/// Reads a design, using its file extension if there's nothing inside to say
+/// what kind it is.
+pub fn read_as(extension: &str, data: &[u8]) -> Result<Design, Error> {
     if pes::matches(data) {
-        pes::read(data)
-    } else if hus::matches(data) {
-        hus::read(data)
-    } else if dst::matches(data) {
-        dst::read(data)
-    } else {
-        Err(Error::UnknownFormat)
+        return pes::read(data);
     }
+    if hus::matches(data) {
+        return hus::read(data);
+    }
+    if vp3::matches(data) {
+        return vp3::read(data);
+    }
+    match extension.to_ascii_lowercase().as_str() {
+        "jef" | "jef+" => janome::read_jef(data),
+        "jpx" => janome::read_jpx(data),
+        "sew" => janome::read_sew(data),
+        "exp" => exp::read(data),
+        "xxx" => xxx::read(data),
+        _ if dst::matches(data) => dst::read(data),
+        _ => Err(Error::UnknownFormat),
+    }
+}
+
+/// Reads a design, if its contents are enough to tell what kind it is.
+pub fn read(data: &[u8]) -> Result<Design, Error> {
+    read_as("", data)
 }

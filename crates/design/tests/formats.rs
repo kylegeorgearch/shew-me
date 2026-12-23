@@ -1,0 +1,149 @@
+#[path = "support/formats.rs"]
+mod support;
+
+use shew_design::{Design, Error, Point, Rgb, WITHOUT_COLOURS, read_as};
+use support::Step::{self, Change, Jump, Stitch, Trim};
+use support::*;
+
+const STEPS: [Step; 11] = [
+    Jump(50, 60),
+    Stitch(10, 0),
+    Stitch(0, -20),
+    Trim,
+    Stitch(-30, 5),
+    Stitch(1, 1),
+    Change,
+    Jump(20, 20),
+    Stitch(100, 3),
+    Stitch(-100, 120),
+    Stitch(4, 4),
+];
+
+/// The same design in each format, with its extension.
+fn every_format() -> Vec<(&'static str, Vec<u8>)> {
+    let colours = [[255, 0, 0], [255, 255, 23]];
+    vec![
+        ("jef", jef(&[10, 3], &STEPS)),
+        ("jef+", jef(&[10, 3], &STEPS)),
+        ("jpx", jpx(&STEPS)),
+        ("sew", sew(&[10, 3], &STEPS)),
+        ("exp", exp(&STEPS)),
+        ("xxx", xxx(&colours, &STEPS)),
+        ("vp3", vp3(&colours, &STEPS)),
+    ]
+}
+
+fn run(places: &[(i32, i32)]) -> Vec<Point> {
+    // The first stitch is also where the thread starts.
+    let first = places.first();
+    let places = first.into_iter().chain(places);
+    places.map(|&(x, y)| Point { x, y }).collect()
+}
+
+#[test]
+fn every_format_gives_the_same_design() {
+    for (extension, data) in every_format() {
+        let design = read_as(&extension.to_uppercase(), &data).expect(extension);
+        let runs: Vec<_> = design.blocks.iter().map(|b| b.runs.clone()).collect();
+        assert_eq!(
+            runs,
+            [
+                vec![run(&[(60, 60), (60, 40)]), run(&[(30, 45), (31, 46)])],
+                vec![run(&[(151, 69), (51, 189), (55, 193)])],
+            ],
+            "{extension}"
+        );
+        assert_eq!((design.jumps, design.trims), (2, 1), "{extension}");
+        assert!(!design.truncated, "{extension}");
+
+        let has_colours = !WITHOUT_COLOURS.contains(&extension);
+        assert_eq!(design.has_colours, has_colours, "{extension}");
+        if has_colours {
+            let colours: Vec<_> = design.colours().iter().map(|t| t.colour).collect();
+            let red = Rgb { r: 255, g: 0, b: 0 };
+            let yellow = Rgb {
+                r: 255,
+                g: 255,
+                b: 23,
+            };
+            assert_eq!(colours, [red, yellow], "{extension}");
+        }
+    }
+}
+
+#[test]
+fn reads_thread_names() {
+    let design = read_as("", &vp3(&[[1, 2, 3]], &[Stitch(1, 1)])).unwrap();
+    let thread = &design.blocks[0].thread;
+    assert_eq!(thread.name.as_deref(), Some("Red"));
+    assert_eq!(thread.brand.as_deref(), Some("Isacord"));
+    assert_eq!(thread.code.as_deref(), Some("1234"));
+
+    let design = read_as("jef", &jef(&[-10], &[Stitch(1, 1)])).unwrap();
+    assert_eq!(design.blocks[0].thread.name.as_deref(), Some("Red"));
+    assert_eq!(design.blocks[0].thread.code.as_deref(), Some("225"));
+}
+
+#[test]
+fn a_jef_stop_is_not_a_thread_change() {
+    let steps = [Stitch(1, 1), Change, Stitch(1, 1), Change, Stitch(1, 1)];
+    let design = read_as("jef", &jef(&[10, 0, 3], &steps)).unwrap();
+    assert_eq!(design.stitch_count(), 3);
+    let names: Vec<_> = design
+        .blocks
+        .iter()
+        .map(|b| b.thread.name.clone())
+        .collect();
+    assert_eq!(names, [Some("Red".to_owned()), Some("Yellow".to_owned())]);
+}
+
+#[test]
+fn other_files_are_not_mistaken_for_designs() {
+    let text = "This is a letter about sewing. ".repeat(500).into_bytes();
+    let mut seed = 1_u32;
+    let noise: Vec<u8> = (0..20_000)
+        .map(|_| {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (seed >> 24) as u8
+        })
+        .collect();
+    let picture = [b"\0\0\0\x0CjP  \r\n\x87\n".as_slice(), &noise[..]].concat();
+    for data in [text, picture, noise, vec![], vec![0]] {
+        for (extension, _) in every_format() {
+            if extension != "xxx" && extension != "sew" {
+                assert!(read_as(extension, &data).is_err(), "{extension}");
+            }
+        }
+    }
+    let design = exp(&STEPS);
+    assert_eq!(read_as("txt", &design).unwrap_err(), Error::UnknownFormat);
+}
+
+#[test]
+fn notices_missing_stitches() {
+    for (extension, data) in every_format() {
+        // Nothing marks the end of these.
+        if ["exp", "sew"].contains(&extension) {
+            continue;
+        }
+        let end = data.len() - if extension == "xxx" { 20 } else { 6 };
+        let design: Design = read_as(extension, &data[..end]).unwrap();
+        assert!(design.truncated, "{extension}");
+    }
+}
+
+#[test]
+fn damaged_files_never_panic() {
+    for (extension, good) in every_format() {
+        for length in 0..good.len() {
+            let _ = read_as(extension, &good[..length]);
+        }
+        for index in 0..good.len() {
+            for value in [0, 0x01, 0x7F, 0x80, 0xFF] {
+                let mut bad = good.clone();
+                bad[index] = value;
+                let _ = read_as(extension, &bad);
+            }
+        }
+    }
+}

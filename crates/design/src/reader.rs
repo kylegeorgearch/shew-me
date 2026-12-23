@@ -1,4 +1,5 @@
-/// Reads little-endian values from untrusted data. Every method returns `None`
+/// Reads values from untrusted data, with the smallest part first unless the name
+/// ends in `be`. Every method returns `None`
 /// at the end of the data, so a damaged file can never cause a panic.
 pub(crate) struct Reader<'a> {
     data: &'a [u8],
@@ -36,6 +37,33 @@ impl<'a> Reader<'a> {
     pub fn u32(&mut self) -> Option<u32> {
         self.bytes(4)
             .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+    }
+
+    /// Two bytes, for formats where each step takes two.
+    pub fn pair(&mut self) -> Option<(u8, u8)> {
+        self.bytes(2).map(|b| (b[0], b[1]))
+    }
+
+    pub fn u16_be(&mut self) -> Option<u16> {
+        self.bytes(2).map(|b| u16::from_be_bytes([b[0], b[1]]))
+    }
+
+    pub fn i16_be(&mut self) -> Option<i16> {
+        self.bytes(2).map(|b| i16::from_be_bytes([b[0], b[1]]))
+    }
+
+    pub fn u32_be(&mut self) -> Option<u32> {
+        self.bytes(4)
+            .map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]))
+    }
+
+    /// The next `count` bytes, or as many as there are. Also returns whether
+    /// they were all there.
+    pub fn up_to(&mut self, count: usize) -> (&'a [u8], bool) {
+        let rest = self.data.get(self.position..).unwrap_or_default();
+        let bytes = &rest[..count.min(rest.len())];
+        self.position += bytes.len();
+        (bytes, bytes.len() == count)
     }
 
     /// Text with its length in the first byte. The inner value is `None` when
