@@ -40,12 +40,15 @@ test('warns when part of the design is missing', () => {
   expect(screen.getByRole('note')).toHaveTextContent('may not sew properly');
 });
 
-test('says when the colours are only examples', () => {
-  const { unmount } = show(ready({ hasColours: false }));
-  expect(screen.getByText(/only examples/)).toBeVisible();
-  unmount();
-  show(ready());
-  expect(screen.queryByText(/only examples/)).not.toBeInTheDocument();
+test.each([
+  { hasColours: true, coloursFrom: null, note: /^$/ },
+  { hasColours: false, coloursFrom: null, note: /only examples/ },
+  { hasColours: true, coloursFrom: 'hare.rgb', note: /from “hare.rgb”\.$/ },
+  { hasColours: false, coloursFrom: 'hare.rgb', note: /The rest are only/ },
+])('says where the colours came from: %o', ({ note, ...changes }) => {
+  show(ready(changes));
+  const shown = screen.queryByText(/only examples|These colours/);
+  expect(shown?.textContent ?? '').toMatch(note);
 });
 
 test('explains why a design cannot be shown', () => {

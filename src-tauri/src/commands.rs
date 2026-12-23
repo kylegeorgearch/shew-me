@@ -24,6 +24,8 @@ pub struct DesignFile {
     path: PathBuf,
     size: u64,
     modified: i64,
+    /// Changes when the design's colour lists do.
+    colours: String,
     /// Missing until the design has been read.
     outcome: Option<Outcome>,
 }
@@ -58,6 +60,7 @@ pub fn open_folder(
             path: file.path,
             size: file.size,
             modified: file.modified,
+            colours: file.colours,
             outcome,
         })
         .collect();

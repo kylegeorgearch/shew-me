@@ -3,6 +3,7 @@
 //! This library must not depend on Tauri or on the app.
 
 mod brother;
+mod colour_list;
 mod dst;
 mod fingerprint;
 mod pes;
@@ -11,6 +12,7 @@ mod render;
 
 use std::fmt;
 
+pub use colour_list::{COLOUR_LISTS, read_colour_list};
 pub use fingerprint::Fingerprint;
 pub use render::{Image, render};
 
@@ -106,6 +108,15 @@ impl Design {
         colours
     }
 
+    /// Replaces stand-in colours with real ones, in the order they are sewn. If
+    /// there are too few, the rest stay as stand-ins.
+    pub fn use_colours(&mut self, threads: &[Thread]) {
+        for (block, thread) in self.blocks.iter_mut().zip(threads) {
+            block.thread = thread.clone();
+        }
+        self.has_colours = threads.len() >= self.blocks.len();
+    }
+
     /// How many times the thread is swapped for a different one. This can be
     /// more than the number of colours, when a design returns to a colour.
     pub fn thread_changes(&self) -> usize {
@@ -161,6 +172,10 @@ impl std::error::Error for Error {}
 
 /// The file extensions this library can read, in lower case.
 pub const EXTENSIONS: [&str; 3] = ["pes", "pec", "dst"];
+
+/// Those that don't normally store colours, so may have a colour list beside
+/// them.
+pub const WITHOUT_COLOURS: [&str; 1] = ["dst"];
 
 /// Reads a design. The format is worked out from the contents, not the file
 /// name.

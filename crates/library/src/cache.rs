@@ -12,7 +12,7 @@ use crate::{Examined, FileStamp, Outcome};
 
 /// Increase this whenever designs would be read or drawn differently, or the
 /// table changes. Older caches are then thrown away.
-const VERSION: i32 = 2;
+const VERSION: i32 = 3;
 
 /// Past this, the oldest thumbnails are dropped and drawn again when needed.
 const MAX_THUMBNAIL_BYTES: i64 = 1024 * 1024 * 1024;
@@ -59,6 +59,7 @@ impl Cache {
                      file TEXT NOT NULL,
                      size INTEGER NOT NULL,
                      modified INTEGER NOT NULL,
+                     colours TEXT NOT NULL,
                      outcome TEXT NOT NULL,
                      fingerprint BLOB,
                      thumbnail_size INTEGER NOT NULL,
@@ -80,8 +81,9 @@ impl Cache {
         files
             .iter()
             .map(|file| {
-                let (size, modified, outcome) = known.get(file.path.file_name()?.to_str()?)?;
-                if (*size, *modified) != (file.size as i64, file.modified) {
+                let (size, modified, colours, outcome) =
+                    known.get(file.path.file_name()?.to_str()?)?;
+                if (*size, *modified, colours) != (file.size as i64, file.modified, &file.colours) {
                     return None;
                 }
                 serde_json::from_str(outcome).ok()
@@ -89,12 +91,18 @@ impl Cache {
             .collect()
     }
 
-    fn folder(&self, folder: &Path) -> rusqlite::Result<HashMap<String, (i64, i64, String)>> {
-        let mut statement = self
-            .connection
-            .prepare_cached("SELECT file, size, modified, outcome FROM design WHERE folder = ?1")?;
+    fn folder(
+        &self,
+        folder: &Path,
+    ) -> rusqlite::Result<HashMap<String, (i64, i64, String, String)>> {
+        let mut statement = self.connection.prepare_cached(
+            "SELECT file, size, modified, colours, outcome FROM design WHERE folder = ?1",
+        )?;
         let rows = statement.query_map([folder.to_str()], |row| {
-            Ok((row.get(0)?, (row.get(1)?, row.get(2)?, row.get(3)?)))
+            Ok((
+                row.get(0)?,
+                (row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?),
+            ))
         })?;
         rows.collect()
     }
@@ -104,12 +112,13 @@ impl Cache {
         self.connection
             .prepare_cached(
                 "SELECT thumbnail FROM design
-                 WHERE folder = ?1 AND file = ?2 AND size = ?3 AND modified = ?4",
+                 WHERE folder = ?1 AND file = ?2 AND size = ?3 AND modified = ?4
+                     AND colours = ?5",
             )
             .and_then(|mut statement| {
                 statement
                     .query_row(
-                        params![folder, name, file.size as i64, file.modified],
+                        params![folder, name, file.size as i64, file.modified, file.colours],
                         |row| row.get(0),
                     )
                     .optional()
@@ -131,8 +140,9 @@ impl Cache {
             .connection
             .prepare_cached(
                 "INSERT OR REPLACE INTO design
-                 (folder, file, size, modified, outcome, fingerprint, thumbnail_size, thumbnail)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                 (folder, file, size, modified, colours, outcome, fingerprint, thumbnail_size,
+                     thumbnail)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
             )
             .and_then(|mut statement| {
                 statement.execute(params![
@@ -140,6 +150,7 @@ impl Cache {
                     name,
                     file.size as i64,
                     file.modified,
+                    file.colours,
                     outcome,
                     examined.fingerprint.as_ref().map(|f| f.as_bytes()),
                     examined.thumbnail.as_ref().map_or(0, Vec::len) as i64,
@@ -165,7 +176,8 @@ impl Cache {
         if let (Some(from), Some(to)) = (split(from), split(to)) {
             let _ = self.connection.execute(
                 "INSERT OR REPLACE INTO design
-                 SELECT ?3, ?4, size, modified, outcome, fingerprint, thumbnail_size, thumbnail
+                 SELECT ?3, ?4, size, modified, colours, outcome, fingerprint, thumbnail_size,
+                     thumbnail
                  FROM design WHERE folder = ?1 AND file = ?2",
                 [from.0, from.1, to.0, to.1],
             );
@@ -189,7 +201,7 @@ impl Cache {
         if let (Some(from), Some(to)) = (from.to_str(), to.to_str()) {
             let _ = self.connection.execute(
                 "INSERT OR REPLACE INTO design
-                 SELECT ?2 || substr(folder, length(?1) + 1), file, size, modified, outcome,
+                 SELECT ?2 || substr(folder, length(?1) + 1), file, size, modified, colours, outcome,
                      fingerprint, thumbnail_size, thumbnail
                  FROM design
                  WHERE folder = ?1 OR substr(folder, 1, length(?1) + 1) = ?1 || ?3",
@@ -233,6 +245,7 @@ mod tests {
             path: Path::new("/designs").join(name),
             size: 10,
             modified: 20,
+            colours: String::new(),
         }
     }
 
