@@ -40,6 +40,14 @@ test('warns when part of the design is missing', () => {
   expect(screen.getByRole('note')).toHaveTextContent('may not sew properly');
 });
 
+test('says when the colours are only examples', () => {
+  const { unmount } = show(ready({ hasColours: false }));
+  expect(screen.getByText(/only examples/)).toBeVisible();
+  unmount();
+  show(ready());
+  expect(screen.queryByText(/only examples/)).not.toBeInTheDocument();
+});
+
 test('explains why a design cannot be shown', () => {
   show({ status: 'failed', message: 'this design file is damaged' });
   expect(screen.getByText(/can’t be shown: this design file/)).toBeVisible();

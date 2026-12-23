@@ -26,6 +26,8 @@ pub struct Summary {
     pub trims: usize,
     pub thread_changes: usize,
     pub colours: Vec<Colour>,
+    /// False when the colours are only stand-ins, because the file has none.
+    pub has_colours: bool,
     /// Part of the design is missing from the file.
     pub truncated: bool,
 }
@@ -132,6 +134,7 @@ fn summarise(design: &Design) -> Summary {
         trims: design.trims,
         thread_changes: design.thread_changes(),
         colours,
+        has_colours: design.has_colours,
         truncated: design.truncated,
     }
 }

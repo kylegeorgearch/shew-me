@@ -31,6 +31,8 @@ export interface Summary {
   trims: number;
   threadChanges: number;
   colours: Colour[];
+  /** False when the colours are only stand-ins, because the file has none. */
+  hasColours: boolean;
   /** Part of the design is missing from the file. */
   truncated: boolean;
 }

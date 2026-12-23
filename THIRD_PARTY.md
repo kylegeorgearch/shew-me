@@ -2,7 +2,7 @@
 
 ## pyembroidery
 
-The Brother colour palette and our knowledge of the PES layout come from [pyembroidery](https://github.com/EmbroidePy/pyembroidery), used under this licence:
+The Brother colour palette and our knowledge of the PES and DST layouts come from [pyembroidery](https://github.com/EmbroidePy/pyembroidery), used under this licence:
 
 ```text
 MIT License

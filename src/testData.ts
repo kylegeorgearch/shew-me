@@ -26,6 +26,7 @@ export function ready(changes: Partial<Summary> = {}): Outcome {
         { hex: '#ff0000', name: 'Red', brand: 'Brother', code: '5' },
         { hex: '#000000', name: 'Black', brand: 'Brother', code: '20' },
       ],
+      hasColours: true,
       truncated: false,
       ...changes,
     },
