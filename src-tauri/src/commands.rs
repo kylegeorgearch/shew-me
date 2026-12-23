@@ -165,6 +165,13 @@ pub fn subfolders(path: PathBuf) -> Result<Vec<Folder>, String> {
         .map_err(|error| explain(&error))
 }
 
+/// Which of these folders have no folders inside.
+#[tauri::command(async)]
+pub fn without_subfolders(mut paths: Vec<PathBuf>) -> Vec<PathBuf> {
+    paths.retain(|path| !shew_library::has_subfolders(path));
+    paths
+}
+
 /// Where the folder tree starts: the user's own folders, then each drive.
 #[tauri::command(async)]
 pub fn places(app: AppHandle) -> Vec<Folder> {

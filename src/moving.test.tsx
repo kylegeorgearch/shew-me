@@ -23,7 +23,10 @@ beforeEach(() => {
   files = new Set(['/A/1.pes', '/A/2.pes']);
   localStorage.setItem('lastFolder', '/A');
   vi.mocked(api.places).mockResolvedValue([folder('/A'), folder('/B')]);
-  vi.mocked(api.subfolders).mockResolvedValue([]);
+  vi.mocked(api.withoutSubfolders).mockResolvedValue([]);
+  vi.mocked(api.subfolders).mockImplementation(async (path) =>
+    path === '/A' ? [folder('/A/C')] : [],
+  );
   vi.mocked(api.openFolder).mockImplementation(async (path) => ({
     path,
     trail: [folder(path)],

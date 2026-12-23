@@ -10,7 +10,7 @@ mod moving;
 mod naming;
 mod recycling;
 
-pub use browse::{Contents, Folder, list, trail};
+pub use browse::{Contents, Folder, has_subfolders, list, trail};
 pub use cache::Cache;
 pub use examine::{Colour, Examined, Outcome, Summary, examine, picture};
 pub use library::Library;

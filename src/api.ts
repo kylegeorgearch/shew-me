@@ -98,6 +98,9 @@ function pictureAddress(design: DesignFile, size: 'small' | 'large') {
 export const api = {
   places: () => invoke<Folder[]>('places'),
   subfolders: (path: string) => invoke<Folder[]>('subfolders', { path }),
+  /** Resolves to the paths that have no folders inside. */
+  withoutSubfolders: (paths: string[]) =>
+    invoke<string[]>('without_subfolders', { paths }),
   /** Designs that aren't known yet are read afterwards, each calling `onRead`. */
   openFolder: (path: string, onRead: (design: DesignRead) => void) =>
     invoke<OpenFolder>('open_folder', {

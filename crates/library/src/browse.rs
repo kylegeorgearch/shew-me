@@ -58,6 +58,24 @@ pub fn list(folder: &Path) -> io::Result<Contents> {
     Ok(contents)
 }
 
+/// Whether `list` would find any folders. Stops at the first one. A folder that
+/// can't be read counts as having some, so that opening it says what's wrong.
+pub fn has_subfolders(folder: &Path) -> bool {
+    let Ok(entries) = std::fs::read_dir(folder) else {
+        return true;
+    };
+    entries.flatten().any(|entry| {
+        // Most items are designs, so rule those out before anything slower.
+        entry
+            .file_type()
+            .is_ok_and(|kind| kind.is_dir() || (kind.is_symlink() && entry.path().is_dir()))
+            && entry
+                .file_name()
+                .to_str()
+                .is_some_and(|name| !is_hidden(name, &entry))
+    })
+}
+
 /// The folder and everything above it, from the top down.
 pub fn trail(folder: &Path) -> Vec<Folder> {
     let mut trail: Vec<Folder> = folder
@@ -179,6 +197,30 @@ mod tests {
             .collect();
         assert_eq!(designs, ["A.PES", "b.pes"]);
         assert_eq!(contents.designs[0].size, 1);
+    }
+
+    #[test]
+    fn finds_out_if_there_are_folders_inside() {
+        let root = tempfile::tempdir().unwrap();
+        assert!(!has_subfolders(root.path()));
+        std::fs::write(root.path().join("a.pes"), "x").unwrap();
+        std::fs::create_dir(root.path().join(".hidden")).unwrap();
+        assert!(!has_subfolders(root.path()));
+        std::fs::create_dir(root.path().join("Flowers")).unwrap();
+        assert!(has_subfolders(root.path()));
+        assert!(has_subfolders(Path::new("/no/such/folder")));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn links_to_folders_count_as_folders() {
+        use std::os::unix::fs::symlink;
+        let (root, other) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        symlink("/no/such/folder", root.path().join("broken")).unwrap();
+        assert!(!has_subfolders(root.path()));
+        symlink(other.path(), root.path().join("link")).unwrap();
+        assert!(has_subfolders(root.path()));
+        assert_eq!(list(root.path()).unwrap().folders.len(), 1);
     }
 
     #[test]
