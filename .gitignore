@@ -42,6 +42,41 @@ playwright-report/
 *.[vV][iI][pP]
 *.[vV][pP]3
 *.[xX][xX][xX]
+*.[jJ][eE][fF]+
+*.[sS][eE][wW]
+*.[pP][cC][sS]
+*.[sS][hH][vV]
+*.[mM][hH][vV]
+*.[pP][hH][vV]
+*.[eE][mM][dD]
+*.[cC][sS][dD]
+*.[pP][hH][cC]
+*.[jJ][pP][xX]
+*.[mM][iI][tT]
+*.[tT][aA][pP]
+*.10[oO]
+*.[fF][xX][yY]
+*.[tT]01
+*.[eE][mM][bB]
+*.[aA][rR][tT]
+*.[cC][nN][dD]
+*.[gG][nN][cC]
+*.[cC][aA][nN]
+*.[pP][oO][fF]
+*.[wW][cC][nN]
+*.[eE][oO][fF]
+*.[bB][lL][fF]
+*.[pP][eE][lL]
+*.[pP][eE][mM]
+*.[fF][cC][mM]
+*.[kK][rR][zZ]
+# Colour lists saved beside designs.
+*.[rR][gG][bB]
+*.[eE][dD][rR]
+*.[cC][oO][lL]
+# Archives they are downloaded in.
+*.[zZ][iI][pP]
+*.[rR][aA][rR]
 !**/tests/fixtures/generated/*
 
 # Operating system and editor files
