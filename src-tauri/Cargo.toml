@@ -1,0 +1,21 @@
+[package]
+name = "shew-me"
+description = "Browse, preview and organise machine embroidery designs"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+name = "shew_me_lib"
+crate-type = ["rlib"]
+
+[lints]
+workspace = true
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }

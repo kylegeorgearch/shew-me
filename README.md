@@ -1,0 +1,37 @@
+# Shew Me
+
+A Windows desktop app for browsing, previewing and organising machine embroidery designs. It is in early development.
+
+Built with Rust, [Tauri](https://tauri.app) and React.
+
+## Getting started
+
+Requires [Rust](https://rustup.rs), Node.js 22 or later, and the [Tauri system requirements](https://tauri.app/start/prerequisites/).
+
+```sh
+npm install
+npm start          # run the app in development
+```
+
+## Checks
+
+| Command | Does |
+| ------- | ---- |
+| `cargo test --workspace` | Run the Rust tests |
+| `cargo clippy --workspace --all-targets -- -D warnings` | Lint the Rust code |
+| `cargo fmt --all --check` | Check Rust formatting |
+| `npm test` | Run the interface tests |
+| `npm run lint` | Lint and check formatting of the interface code |
+| `npm run typecheck` | Type-check the interface code |
+
+## Layout
+
+| Folder | Contains |
+| ------ | -------- |
+| `crates/design/` | Reads design files. Doesn't depend on Tauri. |
+| `src-tauri/` | The desktop app: window, file access and commands. |
+| `src/` | The React interface. |
+
+## Licence
+
+[MIT](LICENSE)

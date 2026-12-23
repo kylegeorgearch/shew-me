@@ -36,7 +36,7 @@ gh api "repos/{owner}/{repo}/secret-scanning/alerts?state=open"
 4. Run all the checks locally. There is no CI: GitHub Actions is deliberately not used for now.
 5. Open a PR that says what changed, how it was tested and `Closes #<issue>`.
 6. Review the full diff as if someone else wrote it, and fix what you find.
-7. Merge with a merge commit, delete the branch and update local `main`.
+7. Merge locally with `git merge --no-ff`, push `main` and delete the branch. GitHub then marks the PR as merged. Don't use GitHub's merge button or `gh pr merge`: they can put the owner's private email address in the public history.
 
 Never commit straight to `main` after the initial setup commit. Never merge with failing checks. Say plainly if something is untested, especially anything that needs a real Windows machine.
 
