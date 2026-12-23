@@ -4,7 +4,7 @@ use std::collections::HashSet;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use shew_library::{Folder, Library, Move, MoveReport, OnClash, Outcome};
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State};
@@ -72,7 +72,7 @@ pub fn open_folder(
 #[derive(Serialize)]
 #[serde(tag = "result", rename_all = "camelCase")]
 pub enum MoveResult {
-    /// Nothing has moved yet. The user needs to choose what to do about files
+    /// Nothing has happened yet. The user needs to choose what to do about files
     /// with these names.
     Clash {
         names: Vec<String>,
@@ -80,23 +80,38 @@ pub enum MoveResult {
     Done(MoveReport),
 }
 
-/// Moves designs into a folder. Without `on_clash`, nothing moves if any names
-/// are already taken.
+#[derive(Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TransferKind {
+    Copy,
+    Move,
+}
+
+/// Copies or moves designs into a folder. Without `on_clash`, nothing happens
+/// if any names are already taken.
 #[tauri::command(async)]
-pub fn move_designs(
+pub fn transfer_designs(
+    kind: TransferKind,
     paths: Vec<PathBuf>,
     folder: PathBuf,
     on_clash: Option<OnClash>,
     library: State<Library>,
 ) -> MoveResult {
-    let moves = shew_library::plan(&paths, &folder);
+    let moves = match kind {
+        TransferKind::Copy => shew_library::plan_copy(&paths, &folder),
+        TransferKind::Move => shew_library::plan(&paths, &folder),
+    };
     if on_clash.is_none() {
         let names = shew_library::clashes(&moves);
         if !names.is_empty() {
             return MoveResult::Clash { names };
         }
     }
-    MoveResult::Done(library.move_files(moves, on_clash.unwrap_or(OnClash::Refuse)))
+    let on_clash = on_clash.unwrap_or(OnClash::Refuse);
+    MoveResult::Done(match kind {
+        TransferKind::Copy => library.copy_files(moves, on_clash),
+        TransferKind::Move => library.move_files(moves, on_clash),
+    })
 }
 
 /// Returns where the new folder is.
@@ -123,6 +138,12 @@ pub fn undo_move(moved: Vec<Move>, library: State<Library>) -> MoveReport {
         })
         .collect();
     library.move_files(back, OnClash::Refuse)
+}
+
+/// Removes copies that are still the same as their originals.
+#[tauri::command(async)]
+pub fn undo_copy(copied: Vec<Move>) -> MoveReport {
+    shew_library::undo_copies(copied)
 }
 
 /// Reads the designs on screen before the rest of the folder.

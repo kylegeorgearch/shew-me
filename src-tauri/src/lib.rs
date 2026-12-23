@@ -25,12 +25,13 @@ pub fn run() {
         .register_asynchronous_uri_scheme_protocol(previews::SCHEME, previews::respond)
         .invoke_handler(tauri::generate_handler![
             commands::create_folder,
-            commands::move_designs,
             commands::open_folder,
             commands::places,
             commands::prioritise,
             commands::rename,
             commands::subfolders,
+            commands::transfer_designs,
+            commands::undo_copy,
             commands::undo_move,
         ])
         .run(tauri::generate_context!())

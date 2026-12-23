@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::time::Duration;
 
-use shew_library::{Cache, Library, OnClash, Outcome, plan};
+use shew_library::{Cache, Library, OnClash, Outcome, plan, plan_copy};
 use support::PesBuilder;
 
 fn write_designs(folder: &Path, count: usize) {
@@ -167,4 +167,17 @@ fn renames_folders_and_keeps_details_of_everything_inside() {
     assert_eq!(open(&library, &new, 10), (2, vec![]));
     assert_eq!(open(&library, &new.join("inner"), 11), (2, vec![]));
     assert_eq!(open(&library, &other, 12), (2, vec![]));
+}
+
+#[test]
+fn copied_designs_do_not_need_reading_again() {
+    let (from, to) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    write_designs(from.path(), 3);
+    let library = Library::new(Cache::in_memory());
+    let (_, paths) = open(&library, from.path(), 1);
+
+    let report = library.copy_files(plan_copy(&paths, to.path()), OnClash::Refuse);
+    assert_eq!(report.moved.len(), 3);
+    assert_eq!(open(&library, to.path(), 2), (3, vec![]));
+    assert_eq!(open(&library, from.path(), 3), (3, vec![]));
 }

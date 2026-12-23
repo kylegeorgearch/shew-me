@@ -54,14 +54,17 @@ export interface Failure {
 }
 
 export interface Report {
+  /** What was moved, copied, renamed or put back. */
   moved: Move[];
   failed: Failure[];
 }
 
+export type TransferKind = 'copy' | 'move';
+
 export type OnClash = 'skip' | 'keepBoth';
 
-export type MoveResult =
-  /** Nothing has moved, because these names are already taken. */
+export type TransferResult =
+  /** Nothing has happened, because these names are already taken. */
   { result: 'clash'; names: string[] } | ({ result: 'done' } & Report);
 
 export interface DesignRead {
@@ -104,9 +107,21 @@ export const api = {
     }),
   /** Reads these designs before the rest of the folder. */
   prioritise: (paths: string[]) => invoke<void>('prioritise', { paths }),
-  /** Without `onClash`, nothing moves if any names are already taken. */
-  moveDesigns: (paths: string[], folder: string, onClash?: OnClash) =>
-    invoke<MoveResult>('move_designs', { paths, folder, onClash }),
+  /** Without `onClash`, nothing happens if any names are already taken. */
+  transferDesigns: (
+    kind: TransferKind,
+    paths: string[],
+    folder: string,
+    onClash?: OnClash,
+  ) =>
+    invoke<TransferResult>('transfer_designs', {
+      kind,
+      paths,
+      folder,
+      onClash,
+    }),
+  /** Removes copies that are still the same as their originals. */
+  undoCopy: (copied: Move[]) => invoke<Report>('undo_copy', { copied }),
   /** Resolves to where the new folder is. */
   createFolder: (parent: string, name: string) =>
     invoke<string>('create_folder', { parent, name }),

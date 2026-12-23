@@ -6,32 +6,38 @@ import {
   type Move,
   type OnClash,
   type Report,
+  type TransferKind,
 } from './api';
 import { fileName, plural } from './format';
 
-interface Cut {
+/** Designs to be pasted, after cutting or copying with the keyboard. */
+interface Clipboard {
+  kind: TransferKind;
   paths: string[];
-  /** The folder they were cut from. */
+  /** The folder they were in. */
   from: string;
 }
 
 interface Clash {
+  kind: TransferKind;
   paths: string[];
   folder: Folder;
   names: string[];
 }
 
 interface Done {
-  kind: 'moved' | 'renamed';
+  kind: 'copied' | 'moved' | 'renamed';
   moves: Move[];
 }
 
+const isMac = navigator.userAgent.includes('Mac');
+
 /**
  * Changes to files, and what to tell the user about them. `onChanged` is given
- * the new paths of any files that moved.
+ * the new paths of any files that changed.
  */
 export function useFileActions(onChanged: (paths: string[]) => void) {
-  const [cut, setCut] = useState<Cut>();
+  const [clipboard, setClipboard] = useState<Clipboard>();
   const [clash, setClash] = useState<Clash>();
   const [notice, setNotice] = useState<string>();
   const [isBusy, setBusy] = useState(false);
@@ -51,33 +57,46 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
     }
   };
 
-  const finish = (report: Report, success: string) => {
+  const finish = (report: Report, success: string, failure: string) => {
     setNotice(
-      [report.moved.length > 0 && success, explain(report.failed)]
+      [report.moved.length > 0 && success, explain(report.failed, failure)]
         .filter(Boolean)
         .join(' '),
     );
     onChanged(report.moved.map((item) => item.to));
   };
 
-  const move = (paths: string[], folder: Folder, onClash?: OnClash) =>
+  const transfer = (
+    kind: TransferKind,
+    paths: string[],
+    folder: Folder,
+    onClash?: OnClash,
+  ) =>
     run(async () => {
       setClash(undefined);
-      setNotice('Moving…');
-      const result = await api.moveDesigns(paths, folder.path, onClash);
+      setNotice(kind === 'copy' ? 'Copying…' : 'Moving…');
+      const result = await api.transferDesigns(
+        kind,
+        paths,
+        folder.path,
+        onClash,
+      );
       if (result.result === 'clash') {
         setNotice(undefined);
-        setClash({ paths, folder, names: result.names });
+        setClash({ kind, paths, folder, names: result.names });
         return;
       }
-      setCut(undefined);
+      // Copied designs can be pasted again. Moved ones have gone.
+      if (kind === 'move') setClipboard(undefined);
+      const past = kind === 'copy' ? 'copied' : 'moved';
       if (result.moved.length > 0) {
-        setDone([...done, { kind: 'moved', moves: result.moved }]);
+        setDone([...done, { kind: past, moves: result.moved }]);
       }
       const count = plural(result.moved.length, 'design');
-      finish(result, `Moved ${count} to “${folder.name}”.`);
+      const verb = kind === 'copy' ? 'Copied' : 'Moved';
+      finish(result, `${verb} ${count} to “${folder.name}”.`, past);
       if (result.moved.length + result.failed.length === 0) {
-        setNotice('Nothing was moved.');
+        setNotice(`Nothing was ${past}.`);
       }
     });
 
@@ -85,18 +104,22 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
     run(async () => {
       const last = done.at(-1);
       if (!last) return;
-      const report = await api.undoMove(last.moves);
+      const report =
+        last.kind === 'copied'
+          ? await api.undoCopy(last.moves)
+          : await api.undoMove(last.moves);
       // Keep any that failed, so they can be tried again.
       const failed = new Set(report.failed.map((item) => item.path));
       const moves = last.moves.filter((item) => failed.has(item.to));
       const rest = done.slice(0, -1);
       setDone(moves.length > 0 ? [...rest, { ...last, moves }] : rest);
-      const count = plural(report.moved.length, 'design');
-      const success =
-        last.kind === 'renamed'
-          ? `Undone: the name is “${fileName(last.moves[0]!.from)}” again.`
-          : `Undone: ${count} put back.`;
-      finish(report, success);
+      const count = report.moved.length;
+      const success = {
+        copied: `Undone: ${plural(count, 'copy', 'copies')} removed.`,
+        moved: `Undone: ${plural(count, 'design')} put back.`,
+        renamed: `Undone: the name is “${fileName(last.moves[0]!.from)}” again.`,
+      }[last.kind];
+      finish(report, success, last.kind === 'copied' ? 'removed' : 'put back');
     });
 
   // These two reject with a message, for the dialog that asked for the name.
@@ -117,32 +140,33 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
   };
 
   return {
-    cut,
+    clipboard,
     clash,
     notice,
     isBusy,
     canUndo: done.length > 0 && !isBusy,
-    cutDesigns: (paths: string[], from: string) => {
-      setCut({ paths, from });
-      setNotice(
-        `${plural(paths.length, 'design')} ready to move. Open a folder and choose Paste.`,
-      );
+    /** Remembers designs until they are pasted. */
+    pickUp: (kind: TransferKind, paths: string[], from: string) => {
+      setClipboard({ kind, paths, from });
+      const count = plural(paths.length, 'design');
+      const paste = isMac ? '⌘V' : 'Ctrl+V';
+      setNotice(`${count} ready to ${kind}. Open a folder and press ${paste}.`);
     },
-    cancelCut: () => {
-      if (cut) setNotice(undefined);
-      setCut(undefined);
+    putDown: () => {
+      if (clipboard) setNotice(undefined);
+      setClipboard(undefined);
     },
     cancelClash: () => setClash(undefined),
-    move,
+    transfer,
     undo,
     createFolder,
     rename,
   };
 }
 
-function explain(failed: Failure[]) {
+function explain(failed: Failure[], action: string) {
   const first = failed[0];
   if (!first) return '';
   const count = plural(failed.length, 'item');
-  return `${count} couldn’t be moved. ${fileName(first.path)}: ${first.message}.`;
+  return `${count} couldn’t be ${action}. ${fileName(first.path)}: ${first.message}.`;
 }

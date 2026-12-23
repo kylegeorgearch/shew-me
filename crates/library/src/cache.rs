@@ -160,6 +160,18 @@ impl Cache {
         }
     }
 
+    /// Uses what is known about a design for a copy of it.
+    pub fn file_copied(&self, from: &Path, to: &Path) {
+        if let (Some(from), Some(to)) = (split(from), split(to)) {
+            let _ = self.connection.execute(
+                "INSERT OR REPLACE INTO design
+                 SELECT ?3, ?4, size, modified, outcome, fingerprint, thumbnail_size, thumbnail
+                 FROM design WHERE folder = ?1 AND file = ?2",
+                [from.0, from.1, to.0, to.1],
+            );
+        }
+    }
+
     /// Keeps what is known about the designs in a folder, and in any folders
     /// inside it, when it is renamed.
     pub fn folder_renamed(&self, from: &Path, to: &Path) {

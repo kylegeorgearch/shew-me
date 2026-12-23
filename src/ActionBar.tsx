@@ -1,11 +1,10 @@
 interface ActionBarProps {
-  canCut: boolean;
-  canPaste: boolean;
+  canTransfer: boolean;
   canUndo: boolean;
   canCreate: boolean;
   canRename: boolean;
-  onCut: () => void;
-  onPaste: () => void;
+  onCopyTo: () => void;
+  onMoveTo: () => void;
   onUndo: () => void;
   onCreate: () => void;
   onRename: () => void;
@@ -28,11 +27,19 @@ export function ActionBar(props: ActionBarProps) {
       >
         Rename
       </button>
-      <button type="button" disabled={!props.canCut} onClick={props.onCut}>
-        Cut
+      <button
+        type="button"
+        disabled={!props.canTransfer}
+        onClick={props.onCopyTo}
+      >
+        Copy to…
       </button>
-      <button type="button" disabled={!props.canPaste} onClick={props.onPaste}>
-        Paste
+      <button
+        type="button"
+        disabled={!props.canTransfer}
+        onClick={props.onMoveTo}
+      >
+        Move to…
       </button>
       <button type="button" disabled={!props.canUndo} onClick={props.onUndo}>
         Undo
