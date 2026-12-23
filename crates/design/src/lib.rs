@@ -3,12 +3,14 @@
 //! This library must not depend on Tauri or on the app.
 
 mod brother;
+mod fingerprint;
 mod pes;
 mod reader;
 mod render;
 
 use std::fmt;
 
+pub use fingerprint::Fingerprint;
 pub use render::{Image, render};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -143,6 +145,9 @@ impl fmt::Display for Error {
 }
 
 impl std::error::Error for Error {}
+
+/// The file extensions this library can read, in lower case.
+pub const EXTENSIONS: [&str; 2] = ["pes", "pec"];
 
 /// Reads a design. The format is worked out from the contents, not the file
 /// name.
