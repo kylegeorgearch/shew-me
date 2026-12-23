@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from 'react';
 import type { Folder } from './api';
 
 interface ToolbarProps {
@@ -13,6 +14,14 @@ interface ToolbarProps {
 export function Toolbar(props: ToolbarProps) {
   const { trail, onOpen } = props;
   const parent = trail.at(-2);
+  const trailBox = useRef<HTMLElement>(null);
+
+  // When the trail is too long to fit, the open folder matters most.
+  useLayoutEffect(() => {
+    const box = trailBox.current!;
+    if (trail.length > 0) box.scrollLeft = box.scrollWidth;
+  }, [trail]);
+
   return (
     <header className="toolbar">
       <button type="button" disabled={!props.canGoBack} onClick={props.onBack}>
@@ -32,7 +41,7 @@ export function Toolbar(props: ToolbarProps) {
       >
         <span aria-hidden="true">↑</span> Up
       </button>
-      <nav className="trail" aria-label="Current folder">
+      <nav ref={trailBox} className="trail" aria-label="Current folder">
         <ol>
           {trail.map((folder) => (
             <li key={folder.path}>
