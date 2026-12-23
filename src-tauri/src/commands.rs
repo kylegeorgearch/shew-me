@@ -5,7 +5,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
-use shew_library::{Folder, Library, Move, MoveReport, OnClash, Outcome};
+use shew_library::{Failure, Folder, Library, Move, MoveReport, OnClash, Outcome};
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State};
 
@@ -138,6 +138,12 @@ pub fn undo_move(moved: Vec<Move>, library: State<Library>) -> MoveReport {
         })
         .collect();
     library.move_files(back, OnClash::Refuse)
+}
+
+/// Moves designs to the Recycle Bin. Returns any that are still there.
+#[tauri::command(async)]
+pub fn delete_designs(paths: Vec<PathBuf>) -> Vec<Failure> {
+    shew_library::recycle(paths)
 }
 
 /// Removes copies that are still the same as their originals.

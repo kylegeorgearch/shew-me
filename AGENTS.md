@@ -55,7 +55,7 @@ Never commit straight to `main` after the initial setup commit. Never merge with
 - **Speed:** a folder may hold thousands of designs. Never block the UI on disk access or parsing. Draw only what is visible, and parse in the background with visible items first.
 - **Parsers:** keep them in a library that doesn't depend on Tauri. Every format produces the same design model, so adding one doesn't change the UI.
 - **Untrusted input:** design files can be damaged or malicious. A bad file must give an error, never a panic, a hang or a huge memory allocation.
-- **User files:** never silently overwrite or lose a file. A move to another drive must copy, verify, then remove the original. Moves must be undoable.
+- **User files:** never silently overwrite or lose a file. A move to another drive must copy, verify, then remove the original. Moves must be undoable. Deleting sends files to the Recycle Bin, and must fail rather than delete permanently.
 - **USB drives:** designs live on a USB SSD. Drive letters change and drives get unplugged, so don't identify a drive by its letter.
 
 ## Test designs

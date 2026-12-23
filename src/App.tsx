@@ -3,6 +3,7 @@ import { ActionBar } from './ActionBar';
 import { api, type Folder, type TransferKind } from './api';
 import { ClashDialog } from './ClashDialog';
 import { Contents } from './Contents';
+import { DeleteDialog } from './DeleteDialog';
 import { DetailsPane } from './DetailsPane';
 import type { DropDesigns } from './dragging';
 import { FolderPicker } from './FolderPicker';
@@ -76,6 +77,10 @@ export function App() {
   const [picking, setPicking] = useState<Picking>();
   const paths = chosen.map((item) => item.path);
   const canTransfer = paths.length > 0 && !files.isBusy;
+  const [deleting, setDeleting] = useState<string[]>();
+  const askToDelete = () => {
+    if (canTransfer) setDeleting(paths);
+  };
   const pickUp = (kind: TransferKind) => {
     if (canTransfer) files.pickUp(kind, paths, here!.path);
   };
@@ -106,6 +111,9 @@ export function App() {
       F2: rename,
       F5: refresh,
       Escape: deselect,
+      Delete: askToDelete,
+      Backspace: askToDelete,
+      'Ctrl+Backspace': askToDelete,
       'Ctrl+a': selectAll,
       'Ctrl+c': () => pickUp('copy'),
       'Ctrl+x': () => pickUp('move'),
@@ -165,6 +173,7 @@ export function App() {
           canRename={canRename}
           onCopyTo={() => setPicking({ kind: 'copy', paths })}
           onMoveTo={() => setPicking({ kind: 'move', paths })}
+          onDelete={askToDelete}
           onUndo={undo}
           onCreate={() =>
             setNaming({ kind: 'new', path: here!.path, name: '' })
@@ -227,6 +236,16 @@ export function App() {
             void files.transfer(picking.kind, picking.paths, target);
           }}
           onCancel={() => setPicking(undefined)}
+        />
+      )}
+      {deleting && (
+        <DeleteDialog
+          paths={deleting}
+          onDelete={() => {
+            setDeleting(undefined);
+            void files.deleteDesigns(deleting);
+          }}
+          onCancel={() => setDeleting(undefined)}
         />
       )}
       {clash && (

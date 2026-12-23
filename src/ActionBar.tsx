@@ -5,6 +5,7 @@ interface ActionBarProps {
   canRename: boolean;
   onCopyTo: () => void;
   onMoveTo: () => void;
+  onDelete: () => void;
   onUndo: () => void;
   onCreate: () => void;
   onRename: () => void;
@@ -40,6 +41,13 @@ export function ActionBar(props: ActionBarProps) {
         onClick={props.onMoveTo}
       >
         Move to…
+      </button>
+      <button
+        type="button"
+        disabled={!props.canTransfer}
+        onClick={props.onDelete}
+      >
+        Delete
       </button>
       <button type="button" disabled={!props.canUndo} onClick={props.onUndo}>
         Undo
