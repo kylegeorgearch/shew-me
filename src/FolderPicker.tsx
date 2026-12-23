@@ -18,12 +18,16 @@ interface PickerProps {
 /** Asks which folder to copy or move designs to. */
 export function FolderPicker(props: PickerProps) {
   const { kind, count, places, trail, onChoose, onCancel } = props;
-  const [folder, setFolder] = useState<Folder>();
+  const current = trail.at(-1);
+  // Designs usually go somewhere nearby.
+  const [folder, setFolder] = useState(current);
   const verb = kind === 'copy' ? 'Copy' : 'Move';
-  const isPointless =
-    kind === 'move' &&
-    folder !== undefined &&
-    folder.path === trail.at(-1)?.path;
+  const isHere = folder !== undefined && folder.path === current?.path;
+  const isPointless = kind === 'move' && isHere;
+  const note = {
+    copy: 'This will make a second copy in the same folder.',
+    move: 'They are in this folder now. Choose another one.',
+  }[kind];
   return (
     <Modal title={`${verb} ${plural(count, 'design')} to…`} onCancel={onCancel}>
       <div className="picker">
@@ -36,9 +40,7 @@ export function FolderPicker(props: PickerProps) {
         />
       </div>
       <p className="picker-note">
-        {isPointless
-          ? 'They are already in this folder.'
-          : (folder?.path ?? 'Choose a folder.')}
+        {isHere ? note : (folder?.path ?? 'Choose a folder.')}
       </p>
       <div className="choices side-by-side">
         <button type="button" onClick={onCancel}>

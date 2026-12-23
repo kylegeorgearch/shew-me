@@ -103,7 +103,7 @@ test('copies to a chosen folder, and undoes it', async () => {
   expect(files).toEqual(new Set(START));
 });
 
-test('needs a folder, and a different one when moving', async () => {
+test('starts at the current folder, and needs another when moving', async () => {
   const user = userEvent.setup();
   render(<App />);
   await screen.findByRole('option', { name: /1\.pes/ });
@@ -113,11 +113,18 @@ test('needs a folder, and a different one when moving', async () => {
   await user.click(screen.getByRole('option', { name: /1\.pes/ }));
   await user.click(button('Move to…'));
   const dialog = within(screen.getByRole('dialog'));
+  const here = dialog.getByRole('button', { name: 'A' });
+  expect(here).toHaveAttribute('aria-current');
+  expect(dialog.getByRole('button', { name: 'Collapse A' })).toBeVisible();
   expect(dialog.getByRole('button', { name: 'Move here' })).toBeDisabled();
-  await user.click(dialog.getByRole('button', { name: 'A' }));
-  expect(dialog.getByText('They are already in this folder.')).toBeVisible();
-  expect(dialog.getByRole('button', { name: 'Move here' })).toBeDisabled();
+  await user.click(dialog.getByRole('button', { name: 'B' }));
+  expect(here).not.toHaveAttribute('aria-current');
+  expect(dialog.getByRole('button', { name: 'Move here' })).toBeEnabled();
   await user.click(dialog.getByRole('button', { name: 'Cancel' }));
+
+  await user.click(button('Copy to…'));
+  expect(screen.getByText(/second copy in the same folder/)).toBeVisible();
+  expect(button('Copy here')).toBeEnabled();
   expect(api.transferDesigns).not.toHaveBeenCalled();
 });
 
