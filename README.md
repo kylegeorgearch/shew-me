@@ -31,6 +31,10 @@ npm start          # run the app in development
 | `npm run lint` | Lint and check formatting of the interface code |
 | `npm run typecheck` | Type-check the interface code |
 
+## Windows installer
+
+See [Building and testing on Windows](docs/windows.md).
+
 ## Layout
 
 | Folder | Contains |
