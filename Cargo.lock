@@ -2610,6 +2610,7 @@ name = "shew-me"
 version = "0.1.0"
 dependencies = [
  "serde",
+ "shew-library",
  "tauri",
  "tauri-build",
 ]

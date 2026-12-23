@@ -1,0 +1,208 @@
+//! Lists what is in a folder.
+
+use std::cmp::Ordering;
+use std::fs::DirEntry;
+use std::io;
+use std::path::{Path, PathBuf};
+
+use serde::Serialize;
+
+use crate::FileStamp;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Folder {
+    pub name: String,
+    pub path: PathBuf,
+}
+
+#[derive(Debug, Default)]
+pub struct Contents {
+    pub folders: Vec<Folder>,
+    pub designs: Vec<FileStamp>,
+}
+
+/// Lists the folders and designs directly inside a folder, sorted by name.
+/// Hidden items, and names that aren't valid text, are left out.
+pub fn list(folder: &Path) -> io::Result<Contents> {
+    let mut contents = Contents::default();
+    for entry in std::fs::read_dir(folder)? {
+        // One unreadable item shouldn't hide the rest of the folder.
+        let Ok(entry) = entry else { continue };
+        let Ok(name) = entry.file_name().into_string() else {
+            continue;
+        };
+        let path = entry.path();
+        if is_hidden(&name, &entry) {
+            continue;
+        }
+        // Follows links, unlike `entry.metadata()`. Only links need it.
+        let is_link = entry.file_type().is_ok_and(|kind| kind.is_symlink());
+        let metadata = if is_link {
+            std::fs::metadata(&path)
+        } else {
+            entry.metadata()
+        };
+        let Ok(metadata) = metadata else { continue };
+        if metadata.is_dir() {
+            contents.folders.push(Folder { name, path });
+        } else if is_design(&path) {
+            contents.designs.push(FileStamp::new(path, &metadata));
+        }
+    }
+    contents
+        .folders
+        .sort_by(|a, b| natural_order(&a.name, &b.name));
+    contents
+        .designs
+        .sort_by(|a, b| natural_order(&file_name(&a.path), &file_name(&b.path)));
+    Ok(contents)
+}
+
+/// The folder and everything above it, from the top down.
+pub fn trail(folder: &Path) -> Vec<Folder> {
+    let mut trail: Vec<Folder> = folder
+        .ancestors()
+        .filter(|path| !path.as_os_str().is_empty())
+        .map(|path| Folder {
+            name: file_name(path),
+            path: path.to_owned(),
+        })
+        .collect();
+    trail.reverse();
+    trail
+}
+
+/// The last part of a path, or the whole path for the top of a drive.
+fn file_name(path: &Path) -> String {
+    path.file_name().map_or_else(
+        || path.to_string_lossy().trim_end_matches('\\').to_owned(),
+        |name| name.to_string_lossy().into_owned(),
+    )
+}
+
+fn is_design(path: &Path) -> bool {
+    path.extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| {
+            shew_design::EXTENSIONS
+                .iter()
+                .any(|known| extension.eq_ignore_ascii_case(known))
+        })
+}
+
+#[cfg(windows)]
+fn is_hidden(name: &str, entry: &DirEntry) -> bool {
+    use std::os::windows::fs::MetadataExt;
+    const HIDDEN: u32 = 0x2;
+    const SYSTEM: u32 = 0x4;
+    name.starts_with('.')
+        || entry
+            .metadata()
+            .is_ok_and(|metadata| metadata.file_attributes() & (HIDDEN | SYSTEM) != 0)
+}
+
+#[cfg(not(windows))]
+fn is_hidden(name: &str, _entry: &DirEntry) -> bool {
+    name.starts_with('.')
+}
+
+/// Orders names the way people expect, so "Rose 2" comes before "Rose 10".
+fn natural_order(a: &str, b: &str) -> Ordering {
+    let (mut left, mut right) = (a.chars().peekable(), b.chars().peekable());
+    loop {
+        let (Some(x), Some(y)) = (left.peek().copied(), right.peek().copied()) else {
+            // The shorter name first. Then anything, as long as it's consistent.
+            return left
+                .peek()
+                .is_some()
+                .cmp(&right.peek().is_some())
+                .then_with(|| a.cmp(b));
+        };
+        let order = if x.is_ascii_digit() && y.is_ascii_digit() {
+            let (x, y) = (take_number(&mut left), take_number(&mut right));
+            // Without leading zeros, a longer number is a bigger one.
+            x.len().cmp(&y.len()).then_with(|| x.cmp(&y))
+        } else {
+            left.next();
+            right.next();
+            x.to_lowercase().cmp(y.to_lowercase())
+        };
+        if order != Ordering::Equal {
+            return order;
+        }
+    }
+}
+
+fn take_number(chars: &mut std::iter::Peekable<std::str::Chars>) -> String {
+    let mut digits = String::new();
+    while let Some(digit) = chars.next_if(char::is_ascii_digit) {
+        digits.push(digit);
+    }
+    digits.trim_start_matches('0').to_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sorts_names_like_a_person_would() {
+        let mut names = [
+            "rose 10", "Rose 2", "apple", "Rose", "rose 02b", "Zebra", "rose 1",
+        ];
+        names.sort_by(|a, b| natural_order(a, b));
+        assert_eq!(
+            names,
+            [
+                "apple", "Rose", "rose 1", "Rose 2", "rose 02b", "rose 10", "Zebra"
+            ]
+        );
+    }
+
+    #[test]
+    fn lists_only_visible_folders_and_designs() {
+        let folder = tempfile::tempdir().unwrap();
+        for name in ["b.pes", "A.PES", "notes.txt", ".hidden.pes", "no-extension"] {
+            std::fs::write(folder.path().join(name), "x").unwrap();
+        }
+        for name in ["Flowers", "Animals", ".git"] {
+            std::fs::create_dir(folder.path().join(name)).unwrap();
+        }
+        let contents = list(folder.path()).unwrap();
+
+        let folders: Vec<_> = contents.folders.iter().map(|f| f.name.as_str()).collect();
+        assert_eq!(folders, ["Animals", "Flowers"]);
+        let designs: Vec<_> = contents
+            .designs
+            .iter()
+            .map(|d| file_name(&d.path))
+            .collect();
+        assert_eq!(designs, ["A.PES", "b.pes"]);
+        assert_eq!(contents.designs[0].size, 1);
+    }
+
+    #[test]
+    fn a_missing_folder_is_an_error() {
+        assert!(list(Path::new("/no/such/folder")).is_err());
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn trail_starts_at_the_top() {
+        let names: Vec<_> = trail(Path::new("/designs/animals"))
+            .into_iter()
+            .map(|folder| folder.name)
+            .collect();
+        assert_eq!(names, ["/", "designs", "animals"]);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn trail_starts_at_the_drive() {
+        let names: Vec<_> = trail(Path::new(r"E:\designs\animals"))
+            .into_iter()
+            .map(|folder| folder.name)
+            .collect();
+        assert_eq!(names, ["E:", "designs", "animals"]);
+    }
+}

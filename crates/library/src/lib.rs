@@ -2,9 +2,11 @@
 //!
 //! This library must not depend on Tauri, so it can be tested without the app.
 
+mod browse;
 mod cache;
 mod examine;
 
+pub use browse::{Contents, Folder, list, trail};
 pub use cache::Cache;
 pub use examine::{Colour, Examined, Outcome, Summary, examine, picture};
 
