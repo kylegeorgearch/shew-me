@@ -43,6 +43,27 @@ export interface Colour {
   code: string | null;
 }
 
+export interface Move {
+  from: string;
+  to: string;
+}
+
+export interface Failure {
+  path: string;
+  message: string;
+}
+
+export interface Report {
+  moved: Move[];
+  failed: Failure[];
+}
+
+export type OnClash = 'skip' | 'keepBoth';
+
+export type MoveResult =
+  /** Nothing has moved, because these names are already taken. */
+  { result: 'clash'; names: string[] } | ({ result: 'done' } & Report);
+
 export interface DesignRead {
   path: string;
   outcome: Outcome;
@@ -83,6 +104,11 @@ export const api = {
     }),
   /** Reads these designs before the rest of the folder. */
   prioritise: (paths: string[]) => invoke<void>('prioritise', { paths }),
+  /** Without `onClash`, nothing moves if any names are already taken. */
+  moveDesigns: (paths: string[], folder: string, onClash?: OnClash) =>
+    invoke<MoveResult>('move_designs', { paths, folder, onClash }),
+  /** Puts files back where they came from. */
+  undoMove: (moved: Move[]) => invoke<Report>('undo_move', { moved }),
   /** The address of a small picture, for the grid. */
   thumbnail: (design: DesignFile) => pictureAddress(design, 'small'),
   /** The address of a large picture, for the details pane. */

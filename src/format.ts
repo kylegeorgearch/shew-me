@@ -16,3 +16,8 @@ export function fileSize(bytes: number) {
 export function designSize({ width, height }: Summary) {
   return `${Math.round(width / 10)} × ${Math.round(height / 10)} mm`;
 }
+
+/** The last part of a path. */
+export function fileName(path: string) {
+  return path.split(/[\\/]/).at(-1)!;
+}

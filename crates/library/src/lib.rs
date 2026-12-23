@@ -6,11 +6,13 @@ mod browse;
 mod cache;
 mod examine;
 mod library;
+mod moving;
 
 pub use browse::{Contents, Folder, list, trail};
 pub use cache::Cache;
 pub use examine::{Colour, Examined, Outcome, Summary, examine, picture};
 pub use library::Library;
+pub use moving::{Failure, Move, MoveReport, OnClash, clashes, plan};
 
 use std::fs::Metadata;
 use std::path::PathBuf;

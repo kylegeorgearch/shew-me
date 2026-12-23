@@ -148,6 +148,18 @@ impl Cache {
             });
     }
 
+    /// Keeps what is known about a design when its file moves.
+    pub fn file_moved(&self, from: &Path, to: &Path) {
+        if let (Some(from), Some(to)) = (split(from), split(to)) {
+            // If this fails, the design is simply read again.
+            let _ = self.connection.execute(
+                "UPDATE OR REPLACE design SET folder = ?3, file = ?4
+                 WHERE folder = ?1 AND file = ?2",
+                [from.0, from.1, to.0, to.1],
+            );
+        }
+    }
+
     fn trim_thumbnails(&self, limit: i64) -> rusqlite::Result<()> {
         self.connection.execute(
             "UPDATE design SET thumbnail = NULL, thumbnail_size = 0 WHERE rowid IN (

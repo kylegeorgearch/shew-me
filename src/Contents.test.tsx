@@ -1,17 +1,27 @@
-import { render, screen, within } from '@testing-library/react';
+import {
+  createEvent,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { api, type DesignFile, type Outcome } from './api';
 import { Contents } from './Contents';
+import type { DropDesigns } from './dragging';
+import { NOTHING_SELECTED } from './selection';
 import { design, ready } from './testData';
 
 vi.mock('./api');
 
 const onOpenFolder = vi.fn<(path: string) => void>();
+const onDropDesigns = vi.fn<DropDesigns>();
 
 beforeEach(() => {
   onOpenFolder.mockClear();
+  onDropDesigns.mockClear();
   vi.mocked(api.prioritise).mockReset().mockResolvedValue();
 });
 
@@ -19,7 +29,7 @@ function Example(props: {
   designs: DesignFile[];
   outcomes?: Map<string, Outcome>;
 }) {
-  const [selected, setSelected] = useState<string>();
+  const [selection, setSelection] = useState(NOTHING_SELECTED);
   return (
     <Contents
       folder={{
@@ -29,9 +39,11 @@ function Example(props: {
         designs: props.designs,
       }}
       outcomes={props.outcomes ?? new Map()}
-      selected={selected}
-      onSelect={setSelected}
+      selection={selection}
+      cutPaths={new Set()}
+      onSelectionChange={setSelection}
       onOpenFolder={onOpenFolder}
+      onDropDesigns={onDropDesigns}
     />
   );
 }
@@ -107,4 +119,43 @@ test('works with the keyboard', async () => {
   );
   await user.keyboard('{Home}{Enter}');
   expect(onOpenFolder).toHaveBeenCalledExactlyOnceWith('/a/More');
+});
+
+const dataTransfer = { setData() {}, setDragImage() {} };
+const drag = (type: 'dragStart' | 'dragOver' | 'drop', element: Element) => {
+  const event = createEvent[type](element, { dataTransfer });
+  fireEvent(element, event);
+  return event;
+};
+
+const tile = (name: string) =>
+  grid().getByRole('option', { name: new RegExp(name) });
+
+test('drags every selected design, or just the one if not selected', async () => {
+  const user = userEvent.setup();
+  render(
+    <Example
+      designs={['1', '2', '3'].map((name) => design(`/a/${name}.pes`, ready()))}
+    />,
+  );
+  await user.click(tile('1.pes'));
+  await user.keyboard('{Control>}');
+  await user.click(tile('3.pes'));
+  await user.keyboard('{/Control}');
+  expect(screen.getByText(/2 selected/)).toBeVisible();
+
+  drag('dragStart', tile('3.pes'));
+  // Only a folder accepts them.
+  expect(drag('dragOver', tile('2.pes')).defaultPrevented).toBe(false);
+  expect(drag('dragOver', tile('More')).defaultPrevented).toBe(true);
+  drag('drop', tile('More'));
+  const more = { name: 'More', path: '/a/More' };
+  expect(onDropDesigns).toHaveBeenLastCalledWith(
+    ['/a/1.pes', '/a/3.pes'],
+    more,
+  );
+
+  drag('dragStart', tile('2.pes'));
+  drag('drop', tile('More'));
+  expect(onDropDesigns).toHaveBeenLastCalledWith(['/a/2.pes'], more);
 });

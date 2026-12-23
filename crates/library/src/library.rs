@@ -5,7 +5,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 
-use crate::{Cache, Contents, FileStamp, Outcome, examine, list};
+use crate::moving::move_files;
+use crate::{Cache, Contents, FileStamp, Move, MoveReport, OnClash, Outcome, examine, list};
 
 /// Reading more at once than this mostly makes the drive the bottleneck.
 const MAX_THREADS: usize = 8;
@@ -90,6 +91,13 @@ impl Library {
             .partition(|file| paths.contains(&file.path));
         first.extend(rest);
         queue.waiting = first;
+    }
+
+    /// Moves files, never overwriting anything.
+    pub fn move_files(&self, moves: Vec<Move>, on_clash: OnClash) -> MoveReport {
+        move_files(moves, on_clash, |item| {
+            lock(&self.shared.cache).file_moved(&item.from, &item.to);
+        })
     }
 
     /// The design's thumbnail as a PNG, or `None` if there is nothing to draw.

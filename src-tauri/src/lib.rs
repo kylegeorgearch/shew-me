@@ -24,10 +24,12 @@ pub fn run() {
         })
         .register_asynchronous_uri_scheme_protocol(previews::SCHEME, previews::respond)
         .invoke_handler(tauri::generate_handler![
+            commands::move_designs,
             commands::open_folder,
             commands::places,
             commands::prioritise,
             commands::subfolders,
+            commands::undo_move,
         ])
         .run(tauri::generate_context!())
         .expect("could not start Shew Me");

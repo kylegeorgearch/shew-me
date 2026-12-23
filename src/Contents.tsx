@@ -1,20 +1,24 @@
 import { useMemo, useState } from 'react';
 import type { OpenFolder, Outcome } from './api';
 import { DesignGrid } from './DesignGrid';
+import type { DropDesigns } from './dragging';
 import { plural } from './format';
 import { arrange, type SortKey } from './items';
+import { NOTHING_SELECTED, select, type Selection } from './selection';
 
 interface ContentsProps {
   folder: OpenFolder;
   outcomes: ReadonlyMap<string, Outcome>;
-  selected: string | undefined;
-  onSelect: (path: string) => void;
+  selection: Selection;
+  cutPaths: ReadonlySet<string>;
+  onSelectionChange: (change: (old: Selection) => Selection) => void;
   onOpenFolder: (path: string) => void;
+  onDropDesigns: DropDesigns;
 }
 
 /** The middle pane: everything in the open folder. */
 export function Contents(props: ContentsProps) {
-  const { folder, outcomes, selected, onSelect, onOpenFolder } = props;
+  const { folder, outcomes, selection, onSelectionChange } = props;
   const [sortBy, setSortBy] = useState<SortKey>('name');
   const [isReversed, setReversed] = useState(false);
   const items = useMemo(
@@ -25,12 +29,14 @@ export function Contents(props: ContentsProps) {
   const waiting = items.filter(
     (item) => item.kind === 'design' && item.outcome === null,
   ).length;
+  const chosen = items.filter((item) => selection.paths.has(item.path)).length;
 
   return (
     <>
       <div className="contents-bar">
         <span>
           {plural(total, 'design')}
+          {chosen > 1 && `, ${chosen.toLocaleString('en-GB')} selected`}
           {waiting > 0 && ` (${waiting.toLocaleString('en-GB')} still to read)`}
         </span>
         <label>
@@ -55,10 +61,17 @@ export function Contents(props: ContentsProps) {
         <DesignGrid
           // Start at the top of each folder.
           key={folder.path}
+          folderPath={folder.path}
           items={items}
-          selected={selected}
-          onSelect={onSelect}
-          onOpenFolder={onOpenFolder}
+          selection={selection}
+          cutPaths={props.cutPaths}
+          onSelect={(path, options) => {
+            const order = items.map((item) => item.path);
+            onSelectionChange((old) => select(old, order, path, options));
+          }}
+          onSelectNone={() => onSelectionChange(() => NOTHING_SELECTED)}
+          onOpenFolder={props.onOpenFolder}
+          onDropDesigns={props.onDropDesigns}
         />
       )}
     </>

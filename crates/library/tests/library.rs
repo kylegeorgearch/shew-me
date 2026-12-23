@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::time::Duration;
 
-use shew_library::{Cache, Library, Outcome};
+use shew_library::{Cache, Library, OnClash, Outcome, plan};
 use support::PesBuilder;
 
 fn write_designs(folder: &Path, count: usize) {
@@ -108,4 +108,17 @@ fn draws_thumbnails_that_are_not_remembered() {
     assert!(thumbnail.unwrap().starts_with(b"\x89PNG"));
     assert_eq!(open(&library, folder.path(), 1).0, 1);
     assert!(library.thumbnail(&folder.path().join("gone.pes")).is_err());
+}
+
+#[test]
+fn moved_designs_do_not_need_reading_again() {
+    let (from, to) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    write_designs(from.path(), 3);
+    let library = Library::new(Cache::in_memory());
+    let (_, paths) = open(&library, from.path(), 1);
+
+    let report = library.move_files(plan(&paths, to.path()), OnClash::Refuse);
+    assert_eq!(report.moved.len(), 3);
+    assert_eq!(open(&library, to.path(), 2), (3, vec![]));
+    assert_eq!(open(&library, from.path(), 3), (0, vec![]));
 }

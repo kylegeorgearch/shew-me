@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, type Folder } from './api';
+import { useDropTarget, type DropDesigns } from './dragging';
 
 interface TreeProps {
   places: Folder[];
@@ -8,10 +9,11 @@ interface TreeProps {
   /** Changes when the folders should be read again. */
   refreshes: number;
   onOpen: (path: string) => void;
+  onDropDesigns: DropDesigns;
 }
 
 export function FolderTree(props: TreeProps) {
-  const { places, trail, refreshes, onOpen } = props;
+  const { places, trail, refreshes, onOpen, onDropDesigns } = props;
   // A folder can be under several places, such as Documents and Home. Only
   // show it under the closest one.
   const position = (place: Folder) =>
@@ -28,6 +30,7 @@ export function FolderTree(props: TreeProps) {
             trail={closest >= 0 && position(place) === closest ? trail : []}
             refreshes={refreshes}
             onOpen={onOpen}
+            onDropDesigns={onDropDesigns}
           />
         ))}
       </ul>
@@ -40,15 +43,25 @@ interface BranchProps {
   trail: Folder[];
   refreshes: number;
   onOpen: (path: string) => void;
+  onDropDesigns: DropDesigns;
 }
 
-function Branch({ folder, trail, refreshes, onOpen }: BranchProps) {
+function Branch(props: BranchProps) {
+  const { folder, trail, refreshes, onOpen, onDropDesigns } = props;
   const isCurrent = trail.at(-1)?.path === folder.path;
   const isAbove = !isCurrent && trail.some((item) => item.path === folder.path);
   const [isExpanded, setExpanded] = useState(isAbove);
   const [wasAbove, setWasAbove] = useState(isAbove);
   const [children, setChildren] = useState<Folder[]>();
   const [problem, setProblem] = useState<string>();
+  const { isOver, handlers } = useDropTarget(folder, onDropDesigns);
+
+  // Hold designs over a closed folder to reach the ones inside.
+  useEffect(() => {
+    if (!isOver) return undefined;
+    const timer = setTimeout(() => setExpanded(true), 800);
+    return () => clearTimeout(timer);
+  }, [isOver]);
 
   // Reveal the open folder, however it was opened.
   if (isAbove !== wasAbove) {
@@ -77,7 +90,12 @@ function Branch({ folder, trail, refreshes, onOpen }: BranchProps) {
 
   return (
     <li>
-      <div className={isCurrent ? 'branch current' : 'branch'}>
+      <div
+        {...handlers}
+        className={['branch', isCurrent && 'current', isOver && 'drop-here']
+          .filter(Boolean)
+          .join(' ')}
+      >
         <button
           type="button"
           className="chevron"
@@ -108,6 +126,7 @@ function Branch({ folder, trail, refreshes, onOpen }: BranchProps) {
               trail={trail}
               refreshes={refreshes}
               onOpen={onOpen}
+              onDropDesigns={onDropDesigns}
             />
           ))}
         </ul>
