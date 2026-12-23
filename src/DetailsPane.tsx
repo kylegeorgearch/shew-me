@@ -11,11 +11,13 @@ import { fileSize, plural } from './format';
 interface DetailsProps {
   design: DesignFile;
   outcome: Outcome | null;
+  onOpen: () => void;
   onClose: () => void;
 }
 
 /** The right-hand pane, about the design that was clicked. */
-export function DetailsPane({ design, outcome, onClose }: DetailsProps) {
+export function DetailsPane(props: DetailsProps) {
+  const { design, outcome, onOpen, onClose } = props;
   return (
     <aside className="details" aria-label="Design details">
       <div className="details-top">
@@ -31,6 +33,9 @@ export function DetailsPane({ design, outcome, onClose }: DetailsProps) {
       {outcome?.status === 'ready' && (
         <Design design={design} summary={outcome.summary} />
       )}
+      <button type="button" onClick={onOpen}>
+        Open in its usual program
+      </button>
       <h3>File</h3>
       <dl>
         <Fact name="File size">{fileSize(design.size)}</Fact>

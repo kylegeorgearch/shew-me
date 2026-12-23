@@ -34,13 +34,16 @@ interface GridProps {
   onSelect: (path: string, options?: SelectOptions) => void;
   onSelectNone: () => void;
   onOpenFolder: (path: string) => void;
+  onOpenDesign: (path: string) => void;
   onDropItems: DropItems;
 }
 
 const optionId = (index: number) => `item-${index}`;
 
 export function DesignGrid(props: GridProps) {
-  const { items, selection, cutPaths, onSelect, onOpenFolder } = props;
+  const { items, selection, cutPaths, onSelect } = props;
+  const { onOpenFolder, onOpenDesign } = props;
+  const firstClick = useDoubleClick(onOpenDesign);
   const scroller = useRef<HTMLDivElement>(null);
   const [{ width, height }, setSize] = useState({ width: 0, height: 0 });
   const [scrollTop, setScrollTop] = useState(0);
@@ -112,6 +115,10 @@ export function DesignGrid(props: GridProps) {
       onOpenFolder(item.path);
       return;
     }
+    if (event.key === 'Enter' && item) {
+      onOpenDesign(item.path);
+      return;
+    }
     const next = moveSelection(event.key, selectedIndex, columns, items.length);
     if (next === undefined) return;
     event.preventDefault();
@@ -157,11 +164,14 @@ export function DesignGrid(props: GridProps) {
               height: TILE_HEIGHT,
               transform: `translate(${(index % columns) * layout.columnWidth}px, ${Math.floor(index / columns) * TILE_HEIGHT}px)`,
             },
-            onClick: (event: MouseEvent) =>
-              onSelect(item.path, {
-                toggle: event.ctrlKey || event.metaKey,
-                extend: event.shiftKey,
-              }),
+            onClick: (event: MouseEvent) => {
+              const toggle = event.ctrlKey || event.metaKey;
+              const extend = event.shiftKey;
+              if (item.kind === 'design' && !toggle && !extend) {
+                firstClick.current = item.path;
+              }
+              onSelect(item.path, { toggle, extend });
+            },
           };
           const dragging = {
             draggable: true,
@@ -201,6 +211,30 @@ export function DesignGrid(props: GridProps) {
       </div>
     </div>
   );
+}
+
+/**
+ * Opens whatever was under the first click of a double click. That click can
+ * open the details pane, which moves something else under the second one.
+ */
+function useDoubleClick(onOpen: (path: string) => void) {
+  const first = useRef<string>(undefined);
+  useEffect(() => {
+    const onClick = (event: globalThis.MouseEvent) => {
+      if (event.detail <= 1) {
+        // Set again if this turns out to be a click on a design.
+        first.current = undefined;
+        return;
+      }
+      if (first.current === undefined) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.detail === 2) onOpen(first.current);
+    };
+    window.addEventListener('click', onClick, true);
+    return () => window.removeEventListener('click', onClick, true);
+  }, [onOpen, first]);
+  return first;
 }
 
 interface FolderTileProps {

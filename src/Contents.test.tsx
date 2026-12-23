@@ -43,6 +43,7 @@ function Example(props: {
       cutPaths={new Set()}
       onSelectionChange={setSelection}
       onOpenFolder={onOpenFolder}
+      onOpenDesign={() => {}}
       onDropItems={onDropItems}
     />
   );

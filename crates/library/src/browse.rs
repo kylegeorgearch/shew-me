@@ -129,7 +129,8 @@ fn stem(path: &Path) -> String {
         .to_lowercase()
 }
 
-fn is_design(path: &Path) -> bool {
+/// Whether a file's name says that it's a design.
+pub fn is_design(path: &Path) -> bool {
     path.extension()
         .and_then(|extension| extension.to_str())
         .is_some_and(|extension| {

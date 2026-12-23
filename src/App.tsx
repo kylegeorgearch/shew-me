@@ -225,6 +225,7 @@ export function App() {
             cutPaths={cutPaths}
             onSelectionChange={setSelection}
             onOpenFolder={history.visit}
+            onOpenDesign={(path) => void files.openDesign(path)}
             onDropItems={dropItems}
           />
         )}
@@ -243,6 +244,7 @@ export function App() {
         <DetailsPane
           design={design}
           outcome={outcomes.get(design.path) ?? design.outcome}
+          onOpen={() => void files.openDesign(design.path)}
           onClose={() => setSelection(NOTHING_SELECTED)}
         />
       )}

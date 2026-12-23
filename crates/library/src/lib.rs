@@ -12,7 +12,7 @@ mod moving;
 mod naming;
 mod recycling;
 
-pub use browse::{Contents, Folder, has_subfolders, list, trail};
+pub use browse::{Contents, Folder, has_subfolders, is_design, list, trail};
 pub use cache::Cache;
 pub use drives::{find_elsewhere, is_unplugged};
 pub use examine::{Colour, Examined, Outcome, Summary, examine, picture};

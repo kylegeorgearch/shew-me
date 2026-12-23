@@ -145,6 +145,8 @@ export const api = {
       folder,
       onClash,
     }),
+  /** Opens a design in the program that normally opens it. */
+  openDesign: (path: string) => invoke<void>('open_design', { path }),
   /** Moves designs and folders to the bin. Resolves to any that are still there. */
   delete: (paths: string[]) => invoke<Failure[]>('delete', { paths }),
   /** How the current copy or move is getting on. */
