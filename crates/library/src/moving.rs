@@ -124,19 +124,25 @@ pub fn plan_copy(files: &[PathBuf], folder: &Path) -> Vec<Move> {
 /// The names that are already taken at the destination, or wanted by more than
 /// one of the files. Copies of files that are already there don't count.
 pub fn clashes(moves: &[Move]) -> Vec<String> {
-    let mut wanted = std::collections::HashSet::new();
+    let mut wanted = std::collections::HashMap::new();
     moves
         .iter()
         .filter(|item| item.from != item.to)
         .filter_map(|item| {
             // Only the first, as the user makes one choice for all of them.
-            item.all().map(|item| &item.to).find(|to| {
+            item.all().enumerate().find(|(index, item)| {
                 // Windows treats "Rose.pes" and "rose.PES" as the same name.
-                let is_repeated = !wanted.insert(to.to_string_lossy().to_lowercase());
-                is_repeated || is_taken(to)
+                let name = item.to.to_string_lossy().to_lowercase();
+                let other = wanted.insert(name, &item.from);
+                if *index == 0 {
+                    return other.is_some() || is_taken(&item.to);
+                }
+                // Designs can share a colour list.
+                other.is_some_and(|other| *other != item.from)
+                    || (is_taken(&item.to) && !is_already_there(item, &item.to))
             })
         })
-        .filter_map(|to| Some(to.file_name()?.to_string_lossy().into_owned()))
+        .filter_map(|(_, item)| Some(item.to.file_name()?.to_string_lossy().into_owned()))
         .collect()
 }
 
@@ -208,7 +214,8 @@ pub fn copy_files(
 }
 
 /// Does something to every item, unless cancelled first. Files are shared
-/// between threads. Folders take turns, as each one shares out its own files.
+/// between threads. Folders take turns, as each one shares out its own files. So
+/// do designs that share a colour list, as the last one to go takes it.
 fn for_items<T: Send>(
     items: &[Move],
     task: &Task,
@@ -216,13 +223,15 @@ fn for_items<T: Send>(
 ) -> Vec<io::Result<T>> {
     let work = |item: &Move| task.check().and_then(|()| work(item));
     let mut results: Vec<Option<io::Result<T>>> = items.iter().map(|_| None).collect();
-    let (folders, files): (Vec<usize>, Vec<usize>) = (0..items.len()).partition(|&index| {
-        fs::symlink_metadata(&items[index].from).is_ok_and(|metadata| metadata.is_dir())
+    let (in_turn, files): (Vec<usize>, Vec<usize>) = (0..items.len()).partition(|&index| {
+        let item = &items[index];
+        (!item.with.is_empty() && colour_lists::is_shared(&item.from))
+            || fs::symlink_metadata(&item.from).is_ok_and(|metadata| metadata.is_dir())
     });
     for (&index, result) in files.iter().zip(each(&files, |&index| work(&items[index]))) {
         results[index] = Some(result);
     }
-    for index in folders {
+    for index in in_turn {
         results[index] = Some(work(&items[index]));
     }
     results.into_iter().flatten().collect()
@@ -328,7 +337,9 @@ fn move_file(item: &Move, on_clash: OnClash) -> io::Result<Outcome> {
         let Some(places) = claim(item, on_clash)? else {
             return Ok(Outcome::Skipped);
         };
-        fill(item, places, |from, to| fs::rename(from, to))
+        fill(item, places, Transfer::Move, |from, to| {
+            fs::rename(from, to)
+        })
     };
     match moved {
         Err(error) if error.kind() == io::ErrorKind::CrossesDevices => Ok(Outcome::OtherDrive),
@@ -348,7 +359,7 @@ fn move_to_other_drive(item: &Move, on_clash: OnClash, task: &Task) -> io::Resul
     let Some(places) = claim(item, on_clash)? else {
         return Ok(Outcome::Skipped);
     };
-    let finished = fill(item, places, move_between_drives)?;
+    let finished = fill(item, places, Transfer::Move, move_between_drives)?;
     task.finished_file();
     Ok(Outcome::Done(finished))
 }
@@ -375,7 +386,7 @@ fn copy_file(item: &Move, on_clash: OnClash, task: &Task) -> io::Result<Outcome>
     let Some(places) = claim(item, on_clash)? else {
         return Ok(Outcome::Skipped);
     };
-    let finished = fill(item, places, copy_into_place)?;
+    let finished = fill(item, places, Transfer::Copy, copy_into_place)?;
     task.finished_file();
     Ok(Outcome::Done(finished))
 }
@@ -394,7 +405,9 @@ pub fn undo_copies(copies: Vec<Move>, task: &Task) -> MoveReport {
             report.fail(item.to, &error);
             continue;
         }
-        for list in &item.with {
+        // Another design that was copied later may still need them.
+        let is_shared = colour_lists::is_shared(&item.to);
+        for list in item.with.iter().filter(|_| !is_shared) {
             if let Err(error) = remove_copy(&list.from, &list.to, &Task::default()) {
                 report.fail(list.to.clone(), &error);
             }
@@ -454,15 +467,28 @@ fn folder_name(from: &Path, to: &Path, on_clash: OnClash) -> io::Result<Option<P
 /// Claims names for a file and everything that goes with it, or others like them
 /// if both are being kept. They all get the same number, so they still match.
 /// `None` means the file should be skipped.
-fn claim(item: &Move, on_clash: OnClash) -> io::Result<Option<Vec<Placeholder>>> {
+fn claim(item: &Move, on_clash: OnClash) -> io::Result<Option<Places>> {
     let mut number = 1;
     loop {
         // If one is taken, the rest are given up again.
-        let places = item.all().map(|item| match number {
-            1 => Placeholder::new(&item.to),
-            _ => Placeholder::new(&numbered(&item.to, number)),
+        let name = |item: &Move| match number {
+            1 => item.to.clone(),
+            _ => numbered(&item.to, number),
+        };
+        let places = Placeholder::new(&name(item)).and_then(|design| {
+            let lists = item.with.iter().map(|list| {
+                let to = name(list);
+                if is_already_there(list, &to) {
+                    return Ok(Place::Filled(to));
+                }
+                Placeholder::new(&to).map(Place::Claimed)
+            });
+            Ok(Places {
+                design,
+                lists: lists.collect::<io::Result<_>>()?,
+            })
         });
-        match places.collect::<io::Result<Vec<_>>>() {
+        match places {
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => match on_clash {
                 OnClash::Refuse => return Err(error),
                 OnClash::Skip => return Ok(None),
@@ -473,25 +499,64 @@ fn claim(item: &Move, on_clash: OnClash) -> io::Result<Option<Vec<Placeholder>>>
     }
 }
 
-/// Puts a file in the place claimed for it, then the files that go with it. Only
-/// the first has to work.
+/// Whether a colour list is already where it's going, because another design
+/// there uses the same one.
+fn is_already_there(list: &Move, to: &Path) -> bool {
+    to.is_file()
+        && !is_same_file(&list.from, to)
+        && has_same_contents(&list.from, to).unwrap_or(false)
+}
+
+/// Where a file and everything that goes with it will be put.
+struct Places {
+    design: Placeholder,
+    lists: Vec<Place>,
+}
+
+enum Place {
+    Claimed(Placeholder),
+    /// The same colour list is already there.
+    Filled(PathBuf),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Transfer {
+    Copy,
+    Move,
+}
+
+/// Puts a design in the place claimed for it, then its colour lists. Only the
+/// design has to work. A list stays behind too if another design there needs it.
 fn fill(
     item: &Move,
-    places: Vec<Placeholder>,
+    places: Places,
+    kind: Transfer,
     put: impl Fn(&Path, &Path) -> io::Result<()>,
 ) -> io::Result<Finished> {
-    let mut finished = Finished::alone(PathBuf::new());
-    for (index, (item, place)) in item.all().zip(places).enumerate() {
-        let result = put(&item.from, &place.path);
-        match (index, result) {
-            (0, result) => {
-                result?;
-                finished.to = place.keep();
+    put(&item.from, &places.design.path)?;
+    let mut finished = Finished::alone(places.design.keep());
+    let is_leaving = kind == Transfer::Move && !colour_lists::is_shared(&item.from);
+    for (list, place) in item.with.iter().zip(places.lists) {
+        let result = match place {
+            Place::Claimed(place) => {
+                let result = if is_leaving {
+                    put(&list.from, &place.path)
+                } else {
+                    copy_into_place(&list.from, &place.path)
+                };
+                result.map(|()| place.keep())
             }
-            (_, Ok(())) => finished
-                .with
-                .push(Move::alone(item.from.clone(), place.keep())),
-            (_, Err(error)) => finished.left_behind.push((item.from.clone(), error)),
+            // Only removed once checked against the one that's staying.
+            Place::Filled(to) if is_leaving => {
+                remove_copy(&to, &list.from, &Task::default()).map(|()| to)
+            }
+            // Not ours, so undoing a copy must leave it there.
+            Place::Filled(_) if kind == Transfer::Copy => continue,
+            Place::Filled(to) => Ok(to),
+        };
+        match result {
+            Ok(to) => finished.with.push(Move::alone(&list.from, to)),
+            Err(error) => finished.left_behind.push((list.from.clone(), error)),
         }
     }
     Ok(finished)
@@ -934,6 +999,77 @@ mod tests {
         assert!(matches!(outcome, Outcome::Done(done) if done.with.len() == 2));
         assert_eq!(names(&a), ["Tulip.rgb"]);
         assert_eq!(names(&b), ROSE);
+    }
+
+    #[test]
+    fn designs_can_share_a_colour_list() {
+        let (_root, a, b) = folders();
+        let designs = [write(&a, "Rose.dst", "one"), write(&a, "Rose.exp", "two")];
+        write(&a, "Rose.rgb", "colours");
+        let all = ["Rose.dst", "Rose.exp", "Rose.rgb"];
+        let go = |moves| {
+            let report = move_files(moves, OnClash::Refuse, &Task::default(), |_| {});
+            assert!(report.failed.is_empty());
+            report.moved
+        };
+        let back = |moved: Vec<Move>| moved.into_iter().rev().map(Move::reversed).collect();
+
+        // One at a time. The first leaves the colours for the other.
+        let first = go(plan(&designs[..1], &b));
+        assert_eq!(names(&a), ["Rose.exp", "Rose.rgb"]);
+        assert_eq!(names(&b), ["Rose.dst", "Rose.rgb"]);
+        let moves = plan(&designs[1..], &b);
+        assert!(clashes(&moves).is_empty());
+        let second = go(moves);
+        assert_eq!(
+            (names(&a), names(&b).as_slice()),
+            (vec![], &all.map(String::from)[..])
+        );
+        go(back(second));
+        assert_eq!(names(&a), ["Rose.exp", "Rose.rgb"]);
+        assert_eq!(names(&b), ["Rose.dst", "Rose.rgb"]);
+        go(back(first));
+        assert_eq!(
+            (names(&a).as_slice(), names(&b)),
+            (&all.map(String::from)[..], vec![])
+        );
+
+        // Both together.
+        let moves = plan(&designs, &b);
+        assert!(clashes(&moves).is_empty());
+        let both = go(moves);
+        assert_eq!((names(&a).len(), names(&b).len()), (0, 3));
+        go(back(both));
+        assert_eq!((names(&a).len(), names(&b).len()), (3, 0));
+        assert_eq!(read(&a.join("Rose.rgb")), "colours");
+
+        // Copies, including into the same folder.
+        for (folder, expected) in [(&b, 3), (&a, 6)] {
+            let copies = plan_copy(&designs, folder);
+            assert!(clashes(&copies).is_empty());
+            let report = copy_files(copies, OnClash::Refuse, &Task::default(), |_| {});
+            assert!(report.failed.is_empty());
+            assert_eq!(names(folder).len(), expected);
+            assert!(
+                undo_copies(report.moved, &Task::default())
+                    .failed
+                    .is_empty()
+            );
+            assert_eq!((names(&a).len(), names(&b).len()), (3, 0));
+        }
+    }
+
+    #[test]
+    fn undoing_a_copy_leaves_a_colour_list_that_was_already_there() {
+        let (_root, a, b) = folders();
+        let design = write(&a, "Rose.dst", "design");
+        write(&a, "Rose.rgb", "colours");
+        write(&b, "Rose.rgb", "colours");
+        let copies = plan_copy(&[design], &b);
+        let report = copy_files(copies, OnClash::Refuse, &Task::default(), |_| {});
+        assert!(report.failed.is_empty());
+        undo_copies(report.moved, &Task::default());
+        assert_eq!(names(&b), ["Rose.rgb"]);
     }
 
     #[test]

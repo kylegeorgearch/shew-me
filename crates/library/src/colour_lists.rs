@@ -48,6 +48,16 @@ pub(crate) fn files_beside(design: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
+/// Whether a different kind of design uses the same colour lists, such as
+/// "Rose.exp" for "Rose.dst".
+pub(crate) fn is_shared(design: &Path) -> bool {
+    let own = known_extension(design, &WITHOUT_COLOURS);
+    WITHOUT_COLOURS
+        .iter()
+        .filter(|&&extension| Some(extension) != own)
+        .any(|extension| design.with_extension(extension).is_file())
+}
+
 /// We looked for "Rose.rgb", but the file may be called "ROSE.RGB".
 fn with_real_capitals(path: PathBuf) -> PathBuf {
     let real = path.canonicalize().ok();

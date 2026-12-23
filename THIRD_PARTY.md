@@ -2,7 +2,7 @@
 
 ## pyembroidery
 
-The Brother and Husqvarna Viking colour palettes, and our knowledge of the PES, DST and HUS layouts, come from [pyembroidery](https://github.com/EmbroidePy/pyembroidery), used under this licence:
+The Brother, Husqvarna Viking and Janome colour palettes, and our knowledge of the PES, DST, HUS, JEF, JPX, SEW, EXP, XXX and VP3 layouts, come from [pyembroidery](https://github.com/EmbroidePy/pyembroidery), used under this licence:
 
 ```text
 MIT License

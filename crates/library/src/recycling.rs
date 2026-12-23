@@ -30,9 +30,11 @@ fn recycle_with(
         .into_iter()
         .flat_map(|path| {
             let lists = colour_lists::files_beside(&path);
+            let is_shared = colour_lists::is_shared(&path);
             match recycle_one(path) {
-                // The design still needs its colours.
+                // The design still needs its colours, or another one does.
                 Some(failure) => vec![failure],
+                None if is_shared => Vec::new(),
                 None => lists.into_iter().filter_map(recycle_one).collect(),
             }
         })
@@ -120,6 +122,17 @@ mod tests {
             fs::remove_file(path).map_err(|error| error.to_string())
         });
         assert_eq!(failed.len(), 1);
+        // Another design uses these colours, until it goes too.
+        for name in ["Fern.dst", "Fern.exp", "Fern.rgb"] {
+            fs::write(file(name), "x").unwrap();
+        }
+        let delete = |name| {
+            recycle_with(vec![file(name)], |path| {
+                fs::remove_file(path).map_err(|error| error.to_string())
+            })
+        };
+        assert!(delete("Fern.dst").is_empty() && file("Fern.rgb").exists());
+        assert!(delete("Fern.exp").is_empty() && !file("Fern.rgb").exists());
         assert!(!file("Rose.dst").exists() && !file("Rose.rgb").exists());
         assert!(file("Tulip.dst").exists() && file("Tulip.rgb").exists());
     }
