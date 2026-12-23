@@ -160,6 +160,18 @@ impl Cache {
         }
     }
 
+    /// Keeps what is known about the designs in a folder, and in any folders
+    /// inside it, when it is renamed.
+    pub fn folder_renamed(&self, from: &Path, to: &Path) {
+        if let (Some(from), Some(to)) = (from.to_str(), to.to_str()) {
+            let _ = self.connection.execute(
+                "UPDATE OR REPLACE design SET folder = ?2 || substr(folder, length(?1) + 1)
+                 WHERE folder = ?1 OR substr(folder, 1, length(?1) + 1) = ?1 || ?3",
+                [from, to, std::path::MAIN_SEPARATOR_STR],
+            );
+        }
+    }
+
     fn trim_thumbnails(&self, limit: i64) -> rusqlite::Result<()> {
         self.connection.execute(
             "UPDATE design SET thumbnail = NULL, thumbnail_size = 0 WHERE rowid IN (

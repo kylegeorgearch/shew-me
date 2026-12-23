@@ -122,3 +122,49 @@ fn moved_designs_do_not_need_reading_again() {
     assert_eq!(open(&library, to.path(), 2), (3, vec![]));
     assert_eq!(open(&library, from.path(), 3), (0, vec![]));
 }
+
+#[test]
+fn renames_designs_and_keeps_their_details() {
+    let folder = tempfile::tempdir().unwrap();
+    write_designs(folder.path(), 2);
+    let library = Library::new(Cache::in_memory());
+    open(&library, folder.path(), 1);
+
+    let old = folder.path().join("0.pes");
+    let renamed = library.rename(&old, "Rose").unwrap();
+    assert_eq!(renamed.to, folder.path().join("Rose.pes"));
+    assert!(!old.exists());
+    assert_eq!(open(&library, folder.path(), 2), (2, vec![]));
+
+    let taken = library.rename(&renamed.to, "1");
+    assert_eq!(
+        taken,
+        Err("There is already something with this name.".to_owned())
+    );
+    assert!(library.rename(&renamed.to, "a/b").is_err());
+    assert!(renamed.to.exists());
+}
+
+#[test]
+fn renames_folders_and_keeps_details_of_everything_inside() {
+    let root = tempfile::tempdir().unwrap();
+    // The second name starts the same way, but isn't inside the first.
+    let (old, other) = (root.path().join("Old"), root.path().join("Older"));
+    let inner = old.join("inner");
+    for folder in [&old, &other, &inner] {
+        std::fs::create_dir(folder).unwrap();
+        write_designs(folder, 2);
+    }
+    let library = Library::new(Cache::in_memory());
+    for (visit, folder) in [&old, &other, &inner].into_iter().enumerate() {
+        open(&library, folder, visit as u64 + 1);
+    }
+    assert!(library.rename(&old, "Older").is_err());
+
+    // Folder names can have dots, which aren't extensions.
+    let new = library.rename(&old, "New v1.5").unwrap().to;
+    assert_eq!(new, root.path().join("New v1.5"));
+    assert_eq!(open(&library, &new, 10), (2, vec![]));
+    assert_eq!(open(&library, &new.join("inner"), 11), (2, vec![]));
+    assert_eq!(open(&library, &other, 12), (2, vec![]));
+}

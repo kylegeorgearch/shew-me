@@ -472,3 +472,32 @@ dialog h2 {
   color: light-dark(#ffffff, #2a2327);
   background: var(--accent);
 }
+
+.name-form label {
+  display: block;
+  margin-bottom: 4px;
+}
+
+.name-form input {
+  width: 100%;
+  padding: 8px 10px;
+  font: inherit;
+  color: var(--text);
+  background: var(--background);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.name-form [role='alert'] {
+  min-height: 1.4em;
+  margin: 6px 0 12px;
+  color: light-dark(#a3182f, #ff9aa8);
+}
+
+.name-form .choices {
+  flex-direction: row;
+}
+
+.name-form .choices button {
+  flex: 1;
+}

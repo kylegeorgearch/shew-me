@@ -5,11 +5,26 @@ import { ClashDialog } from './ClashDialog';
 import { Contents } from './Contents';
 import { DetailsPane } from './DetailsPane';
 import { FolderTree } from './FolderTree';
+import { NameDialog } from './NameDialog';
 import { NOTHING_SELECTED, type Selection } from './selection';
 import { Toolbar } from './Toolbar';
 import { useFileActions } from './useFileActions';
 import { useFolder } from './useFolder';
 import { useHistory } from './useHistory';
+
+/** What the user is choosing a name for. */
+interface Naming {
+  kind: 'new' | 'folder' | 'design';
+  /** The item to rename, or where to put the new folder. */
+  path: string;
+  name: string;
+}
+
+const titles = {
+  new: 'New folder',
+  folder: 'Rename folder',
+  design: 'Rename design',
+};
 
 export function App() {
   const history = useHistory();
@@ -35,6 +50,20 @@ export function App() {
   const chosen = designs.filter((item) => selection.paths.has(item.path));
   // Details are about one design, so not when a folder is selected as well.
   const design = selection.paths.size === 1 ? chosen[0] : undefined;
+
+  const [naming, setNaming] = useState<Naming>();
+  const chosenFolder =
+    selection.paths.size === 1 && !problem
+      ? folder?.folders.find((item) => selection.paths.has(item.path))
+      : undefined;
+  const canRename = (design ?? chosenFolder) !== undefined && !files.isBusy;
+  const rename = () => {
+    if (!canRename) return;
+    if (design) {
+      const name = design.name.replace(/\.[^.]+$/, '');
+      setNaming({ kind: 'design', path: design.path, name });
+    } else setNaming({ kind: 'folder', ...chosenFolder! });
+  };
 
   const { cut } = files;
   const canCut = chosen.length > 0 && !files.isBusy;
@@ -68,6 +97,7 @@ export function App() {
     const shortcuts: Record<string, () => void> = {
       'Alt+ArrowLeft': back,
       'Alt+ArrowRight': forward,
+      F2: rename,
       F5: refresh,
       Escape: deselect,
       'Ctrl+a': selectAll,
@@ -124,9 +154,15 @@ export function App() {
           canCut={canCut}
           canPaste={canPaste}
           canUndo={files.canUndo}
+          canCreate={here !== undefined && !problem && !files.isBusy}
+          canRename={canRename}
           onCut={cutChosen}
           onPaste={paste}
           onUndo={undo}
+          onCreate={() =>
+            setNaming({ kind: 'new', path: here!.path, name: '' })
+          }
+          onRename={rename}
         />
         {problem && (
           <p className="problem" role="alert">
@@ -158,6 +194,19 @@ export function App() {
           design={design}
           outcome={outcomes.get(design.path) ?? design.outcome}
           onClose={() => setSelection(NOTHING_SELECTED)}
+        />
+      )}
+      {naming && (
+        <NameDialog
+          title={titles[naming.kind]}
+          name={naming.name}
+          onSubmit={async (name) => {
+            if (naming.kind === 'new') {
+              await files.createFolder(naming.path, name);
+            } else await files.rename(naming.path, name);
+            setNaming(undefined);
+          }}
+          onCancel={() => setNaming(undefined)}
         />
       )}
       {clash && (

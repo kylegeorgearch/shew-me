@@ -75,6 +75,21 @@ export function DesignGrid(props: GridProps) {
     );
   }, [columns, scrollTop, height, selectedIndex, lastColumns]);
 
+  // Show what was just selected, whether with the keyboard or because it was
+  // created, renamed or moved here. Sorting doesn't scroll to it again.
+  const lastShown = useRef<string>(undefined);
+  useLayoutEffect(() => {
+    if (selection.focus === lastShown.current) return;
+    if (selectedIndex < 0 || height === 0) return;
+    lastShown.current = selection.focus;
+    const top = Math.floor(selectedIndex / columns) * TILE_HEIGHT;
+    const element = scroller.current!;
+    if (top < element.scrollTop) element.scrollTop = top;
+    else if (top + TILE_HEIGHT > element.scrollTop + height) {
+      element.scrollTop = top + TILE_HEIGHT - height;
+    }
+  }, [selection.focus, selectedIndex, columns, height, lastShown]);
+
   const unread = items
     .slice(start, end)
     .filter((item) => item.kind === 'design' && item.outcome === null)
@@ -100,12 +115,6 @@ export function DesignGrid(props: GridProps) {
     if (next === undefined) return;
     event.preventDefault();
     onSelect(items[next]!.path, { extend: event.shiftKey });
-    const top = Math.floor(next / columns) * TILE_HEIGHT;
-    const element = scroller.current!;
-    if (top < element.scrollTop) element.scrollTop = top;
-    else if (top + TILE_HEIGHT > element.scrollTop + height) {
-      element.scrollTop = top + TILE_HEIGHT - height;
-    }
   };
 
   const isSelectedDrawn = selectedIndex >= start && selectedIndex < end;

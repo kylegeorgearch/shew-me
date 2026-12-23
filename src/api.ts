@@ -107,7 +107,13 @@ export const api = {
   /** Without `onClash`, nothing moves if any names are already taken. */
   moveDesigns: (paths: string[], folder: string, onClash?: OnClash) =>
     invoke<MoveResult>('move_designs', { paths, folder, onClash }),
-  /** Puts files back where they came from. */
+  /** Resolves to where the new folder is. */
+  createFolder: (parent: string, name: string) =>
+    invoke<string>('create_folder', { parent, name }),
+  /** Designs keep their extension, so `name` shouldn't include it. */
+  rename: (path: string, name: string) =>
+    invoke<Move>('rename', { path, name }),
+  /** Puts files back where they came from, or restores their old names. */
   undoMove: (moved: Move[]) => invoke<Report>('undo_move', { moved }),
   /** The address of a small picture, for the grid. */
   thumbnail: (design: DesignFile) => pictureAddress(design, 'small'),
