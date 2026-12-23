@@ -172,7 +172,9 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
     run(async () => {
       setNotice('Deleting…');
       const failed = await api.delete(paths);
-      const count = paths.length - failed.length;
+      // A design's colour list can fail on its own.
+      const stayed = new Set(failed.map((item) => item.path));
+      const count = paths.filter((path) => !stayed.has(path)).length;
       if (count > 0) setDone([...done, { kind: 'deleted', noun }]);
       const success = `Moved ${plural(count, noun)} to the ${BIN}.`;
       finish(

@@ -5,7 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use dst::DstBuilder;
-use shew_library::{Cache, FileStamp, Outcome, Summary, examine, list, picture};
+use shew_library::{Cache, FileStamp, Library, Outcome, Summary, examine, list, picture};
 
 const RED: [u8; 8] = [255, 0, 0, 0, 255, 0, 0, 0];
 const BLUE: [u8; 8] = [0, 0, 255, 0, 0, 0, 255, 0];
@@ -100,4 +100,25 @@ fn colour_lists_are_not_listed_as_designs() {
     let contents = list(folder.path()).unwrap();
     assert_eq!(contents.designs.len(), 1);
     assert!(contents.folders.is_empty());
+}
+
+#[test]
+fn colour_lists_are_renamed_with_their_design() {
+    let folder = tempfile::tempdir().unwrap();
+    let design = write_design(folder.path(), "Rose.dst");
+    fs::write(folder.path().join("Rose.rgb"), RED).unwrap();
+    let library = Library::new(Cache::in_memory());
+
+    let renamed = library.rename(&design, "Mrs. Tulip").unwrap();
+    assert_eq!(
+        summary(&renamed.to).colours_from.as_deref(),
+        Some("Mrs. Tulip.rgb")
+    );
+    // Only the capitals change, which finds the files themselves in the way.
+    let renamed = library.rename(&renamed.to, "mrs. tulip").unwrap();
+    assert_eq!(renamed.with.len(), 1);
+    assert_eq!(
+        summary(&renamed.to).colours_from.as_deref(),
+        Some("mrs. tulip.rgb")
+    );
 }

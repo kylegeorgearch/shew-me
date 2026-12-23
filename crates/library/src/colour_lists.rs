@@ -34,6 +34,29 @@ pub(crate) fn beside(design: &Path) -> Vec<(PathBuf, Metadata)> {
         .collect()
 }
 
+/// The colour lists to move, copy or delete along with a design.
+pub(crate) fn files_beside(design: &Path) -> Vec<PathBuf> {
+    // Anything can have a name ending in ".dst", even a folder.
+    if !may_have_one(design) || !design.is_file() {
+        return Vec::new();
+    }
+    beside(design)
+        .into_iter()
+        // A link could lead anywhere, so it's left alone.
+        .filter(|(path, _)| fs::symlink_metadata(path).is_ok_and(|file| file.is_file()))
+        .map(|(path, _)| with_real_capitals(path))
+        .collect()
+}
+
+/// We looked for "Rose.rgb", but the file may be called "ROSE.RGB".
+fn with_real_capitals(path: PathBuf) -> PathBuf {
+    let real = path.canonicalize().ok();
+    match real.as_deref().and_then(Path::file_name) {
+        Some(name) if path.file_name() != Some(name) => path.with_file_name(name),
+        _ => path,
+    }
+}
+
 /// Changes whenever the lists do. The best must come first.
 pub(crate) fn stamp<'a>(lists: impl IntoIterator<Item = &'a FileStamp>) -> String {
     lists
