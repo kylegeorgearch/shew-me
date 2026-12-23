@@ -1,0 +1,45 @@
+//! Finds designs on disk and remembers what is in them.
+//!
+//! This library must not depend on Tauri, so it can be tested without the app.
+
+mod cache;
+mod examine;
+
+pub use cache::Cache;
+pub use examine::{Colour, Examined, Outcome, Summary, examine, picture};
+
+use std::fs::Metadata;
+use std::path::PathBuf;
+use std::time::UNIX_EPOCH;
+
+/// A file as it was when we looked. If the size or time differ later, the file
+/// has changed and must be read again.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileStamp {
+    pub path: PathBuf,
+    pub size: u64,
+    /// Milliseconds since 1970.
+    pub modified: i64,
+}
+
+impl FileStamp {
+    pub fn new(path: PathBuf, metadata: &Metadata) -> Self {
+        let modified = metadata
+            .modified()
+            .ok()
+            .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+            .and_then(|age| i64::try_from(age.as_millis()).ok())
+            .unwrap_or(0);
+        Self {
+            path,
+            size: metadata.len(),
+            modified,
+        }
+    }
+
+    pub fn of(path: impl Into<PathBuf>) -> std::io::Result<Self> {
+        let path = path.into();
+        let metadata = std::fs::metadata(&path)?;
+        Ok(Self::new(path, &metadata))
+    }
+}

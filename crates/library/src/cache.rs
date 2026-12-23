@@ -1,0 +1,229 @@
+//! Remembers what was in each design, so folders open quickly next time.
+//!
+//! Everything here can be worked out again from the designs, so problems with
+//! the cache are never shown to the user. The worst outcome is a slower visit.
+
+use std::collections::HashMap;
+use std::path::Path;
+
+use rusqlite::{Connection, OptionalExtension, params};
+
+use crate::{Examined, FileStamp, Outcome};
+
+/// Increase this whenever designs would be read or drawn differently, or the
+/// table changes. Older caches are then thrown away.
+const VERSION: i32 = 1;
+
+/// Past this, the oldest thumbnails are dropped and drawn again when needed.
+const MAX_THUMBNAIL_BYTES: i64 = 1024 * 1024 * 1024;
+
+pub struct Cache {
+    connection: Connection,
+}
+
+impl Cache {
+    /// Opens the cache, starting again if it is damaged or out of date. If the
+    /// disk can't be used at all, the cache only lasts until the app closes.
+    pub fn open(path: &Path) -> Self {
+        Self::try_open(path)
+            .or_else(|_| {
+                remove(path);
+                Self::try_open(path)
+            })
+            .unwrap_or_else(|_| Self::in_memory())
+    }
+
+    pub fn in_memory() -> Self {
+        Connection::open_in_memory()
+            .and_then(Self::prepare)
+            .expect("SQLite can always make a database in memory")
+    }
+
+    fn try_open(path: &Path) -> rusqlite::Result<Self> {
+        let cache = Self::prepare(Connection::open(path)?)?;
+        cache.trim_thumbnails(MAX_THUMBNAIL_BYTES)?;
+        Ok(cache)
+    }
+
+    fn prepare(connection: Connection) -> rusqlite::Result<Self> {
+        connection.busy_timeout(std::time::Duration::from_secs(5))?;
+        connection.pragma_update(None, "journal_mode", "WAL")?;
+        // Losing the last few entries in a power cut does no harm.
+        connection.pragma_update(None, "synchronous", "NORMAL")?;
+        let version: i32 = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
+        if version != VERSION {
+            connection.execute_batch(
+                "DROP TABLE IF EXISTS design;
+                 CREATE TABLE design (
+                     folder TEXT NOT NULL,
+                     file TEXT NOT NULL,
+                     size INTEGER NOT NULL,
+                     modified INTEGER NOT NULL,
+                     outcome TEXT NOT NULL,
+                     fingerprint BLOB,
+                     thumbnail_size INTEGER NOT NULL,
+                     thumbnail BLOB,
+                     UNIQUE (folder, file)
+                 );",
+            )?;
+            connection.pragma_update(None, "user_version", VERSION)?;
+        }
+        // Fails here, not later, if the table is damaged.
+        connection.query_row("SELECT count(*) FROM design", [], |_| Ok(()))?;
+        Ok(Self { connection })
+    }
+
+    /// Finds the designs that are remembered and haven't changed. All of them
+    /// must be in `folder`. The results are in the same order as `files`.
+    pub fn outcomes(&self, folder: &Path, files: &[FileStamp]) -> Vec<Option<Outcome>> {
+        let known = self.folder(folder).unwrap_or_default();
+        files
+            .iter()
+            .map(|file| {
+                let (size, modified, outcome) = known.get(file.path.file_name()?.to_str()?)?;
+                if (*size, *modified) != (file.size as i64, file.modified) {
+                    return None;
+                }
+                serde_json::from_str(outcome).ok()
+            })
+            .collect()
+    }
+
+    fn folder(&self, folder: &Path) -> rusqlite::Result<HashMap<String, (i64, i64, String)>> {
+        let mut statement = self
+            .connection
+            .prepare_cached("SELECT file, size, modified, outcome FROM design WHERE folder = ?1")?;
+        let rows = statement.query_map([folder.to_str()], |row| {
+            Ok((row.get(0)?, (row.get(1)?, row.get(2)?, row.get(3)?)))
+        })?;
+        rows.collect()
+    }
+
+    pub fn thumbnail(&self, file: &FileStamp) -> Option<Vec<u8>> {
+        let (folder, name) = split(&file.path)?;
+        self.connection
+            .prepare_cached(
+                "SELECT thumbnail FROM design
+                 WHERE folder = ?1 AND file = ?2 AND size = ?3 AND modified = ?4",
+            )
+            .and_then(|mut statement| {
+                statement
+                    .query_row(
+                        params![folder, name, file.size as i64, file.modified],
+                        |row| row.get(0),
+                    )
+                    .optional()
+            })
+            .ok()
+            .flatten()
+            .flatten()
+    }
+
+    pub fn remember(&self, file: &FileStamp, examined: &Examined) {
+        let Some((folder, name)) = split(&file.path) else {
+            return;
+        };
+        let Ok(outcome) = serde_json::to_string(&examined.outcome) else {
+            return;
+        };
+        // If this fails, the design is simply read again next time.
+        let _ = self
+            .connection
+            .prepare_cached(
+                "INSERT OR REPLACE INTO design
+                 (folder, file, size, modified, outcome, fingerprint, thumbnail_size, thumbnail)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            )
+            .and_then(|mut statement| {
+                statement.execute(params![
+                    folder,
+                    name,
+                    file.size as i64,
+                    file.modified,
+                    outcome,
+                    examined.fingerprint.as_ref().map(|f| f.as_bytes()),
+                    examined.thumbnail.as_ref().map_or(0, Vec::len) as i64,
+                    examined.thumbnail,
+                ])
+            });
+    }
+
+    fn trim_thumbnails(&self, limit: i64) -> rusqlite::Result<()> {
+        self.connection.execute(
+            "UPDATE design SET thumbnail = NULL, thumbnail_size = 0 WHERE rowid IN (
+                 SELECT rowid FROM (
+                     SELECT rowid, sum(thumbnail_size) OVER (ORDER BY rowid DESC) AS newer
+                     FROM design
+                 ) WHERE newer > ?1
+             ) AND thumbnail_size > 0",
+            [limit],
+        )?;
+        Ok(())
+    }
+}
+
+fn split(path: &Path) -> Option<(&str, &str)> {
+    Some((path.parent()?.to_str()?, path.file_name()?.to_str()?))
+}
+
+fn remove(path: &Path) {
+    for suffix in ["", "-wal", "-shm"] {
+        let mut name = path.as_os_str().to_owned();
+        name.push(suffix);
+        let _ = std::fs::remove_file(name);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn stamp(name: &str) -> FileStamp {
+        FileStamp {
+            path: Path::new("/designs").join(name),
+            size: 10,
+            modified: 20,
+        }
+    }
+
+    fn examined(thumbnail: Option<Vec<u8>>) -> Examined {
+        Examined {
+            outcome: Outcome::Failed {
+                message: "example".into(),
+            },
+            thumbnail,
+            fingerprint: None,
+        }
+    }
+
+    #[test]
+    fn drops_the_oldest_thumbnails_but_keeps_their_details() {
+        let cache = Cache::in_memory();
+        for name in ["old.pes", "middle.pes", "new.pes"] {
+            cache.remember(&stamp(name), &examined(Some(vec![0; 100])));
+        }
+        cache.trim_thumbnails(250).unwrap();
+
+        assert_eq!(cache.thumbnail(&stamp("old.pes")), None);
+        assert!(cache.thumbnail(&stamp("middle.pes")).is_some());
+        assert!(cache.thumbnail(&stamp("new.pes")).is_some());
+        let outcomes = cache.outcomes(Path::new("/designs"), &[stamp("old.pes")]);
+        assert!(outcomes[0].is_some());
+    }
+
+    #[test]
+    fn ignores_caches_from_other_versions() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("cache.db");
+        let cache = Cache::open(&path);
+        cache.remember(&stamp("a.pes"), &examined(None));
+        cache
+            .connection
+            .pragma_update(None, "user_version", VERSION + 1)
+            .unwrap();
+        drop(cache);
+
+        let outcomes = Cache::open(&path).outcomes(Path::new("/designs"), &[stamp("a.pes")]);
+        assert_eq!(outcomes, [None]);
+    }
+}

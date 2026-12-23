@@ -29,6 +29,7 @@ npm start          # run the app in development
 | Folder | Contains |
 | ------ | -------- |
 | `crates/design/` | Reads design files. Doesn't depend on Tauri. |
+| `crates/library/` | Finds designs on disk and remembers what is in them. Doesn't depend on Tauri. |
 | `src-tauri/` | The desktop app: window, file access and commands. |
 | `src/` | The React interface. |
 
