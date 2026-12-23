@@ -19,18 +19,38 @@ const STEPS_TO_RECOGNISE: usize = 16;
 /// There is nothing in a DST file that says what it is. But every step ends with
 /// the same two bits, which is unlikely to happen by chance.
 pub(crate) fn matches(data: &[u8]) -> bool {
-    let (steps, _) = data.get(HEADER..).unwrap_or_default().as_chunks::<3>();
+    let steps = data.get(HEADER..).unwrap_or_default();
     let wanted = if data.starts_with(b"LA:") {
         1
     } else {
         STEPS_TO_RECOGNISE
     };
+    are_steps(steps, wanted)
+}
+
+fn are_steps(data: &[u8], wanted: usize) -> bool {
+    let (steps, _) = data.as_chunks::<3>();
     steps.len() >= wanted
         && steps
             .iter()
             .take(STEPS_TO_RECOGNISE)
             .take_while(|step| !is_end(step[2]))
             .all(|step| step[2] & 0b11 == 0b11)
+}
+
+/// TAP, the Happy format, and T01, an older Tajima one. They have the same steps
+/// as DST, but no header.
+pub(crate) fn read_without_header(format: &str, data: &[u8]) -> Result<Design, Error> {
+    if matches(data) {
+        let mut design = read(data)?;
+        design.format = format.to_owned();
+        return Ok(design);
+    }
+    if !are_steps(data, 1) {
+        return Err(Error::UnknownFormat);
+    }
+    let steps = read_steps(data);
+    steps.sewing.into_design(format, &[], !steps.has_end)
 }
 
 pub(crate) fn read(data: &[u8]) -> Result<Design, Error> {
@@ -91,13 +111,13 @@ fn read_thread(text: &str) -> Option<Thread> {
     })
 }
 
-pub(crate) struct Steps {
-    pub sewing: Sewing,
-    pub count: usize,
-    pub has_end: bool,
+struct Steps {
+    sewing: Sewing,
+    count: usize,
+    has_end: bool,
 }
 
-pub(crate) fn read_steps(data: &[u8]) -> Steps {
+fn read_steps(data: &[u8]) -> Steps {
     let mut sewing = Sewing::new(Trims::FromJumps);
     let mut count = 0;
     let mut has_end = false;

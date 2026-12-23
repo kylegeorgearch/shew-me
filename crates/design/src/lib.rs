@@ -5,14 +5,18 @@
 mod brother;
 mod colour_list;
 mod dst;
+mod emd;
 mod exp;
 mod fingerprint;
 mod hus;
+mod industrial;
 mod janome;
+mod pcs;
 mod pes;
 mod reader;
 mod render;
 mod sewing;
+mod shv;
 mod unpack;
 mod vp3;
 mod xxx;
@@ -186,13 +190,14 @@ impl fmt::Display for Error {
 impl std::error::Error for Error {}
 
 /// The file extensions this library can read, in lower case.
-pub const EXTENSIONS: [&str; 12] = [
-    "pes", "pec", "dst", "hus", "vip", "jef", "jef+", "jpx", "sew", "exp", "vp3", "xxx",
+pub const EXTENSIONS: [&str; 20] = [
+    "pes", "pec", "dst", "hus", "vip", "jef", "jef+", "jpx", "sew", "exp", "vp3", "xxx", "pcs",
+    "shv", "emd", "phc", "tap", "t01", "10o", "fxy",
 ];
 
 /// Those that don't normally store colours, so may have a colour list beside
 /// them.
-pub const WITHOUT_COLOURS: [&str; 3] = ["dst", "exp", "jpx"];
+pub const WITHOUT_COLOURS: [&str; 8] = ["dst", "exp", "jpx", "emd", "tap", "t01", "10o", "fxy"];
 
 /// Reads a design, using its file extension if there's nothing inside to say
 /// what kind it is.
@@ -212,6 +217,14 @@ pub fn read_as(extension: &str, data: &[u8]) -> Result<Design, Error> {
         "sew" => janome::read_sew(data),
         "exp" => exp::read(data),
         "xxx" => xxx::read(data),
+        "pcs" => pcs::read(data),
+        "shv" => shv::read(data),
+        "emd" => emd::read(data),
+        "phc" => pes::read_phc(data),
+        "tap" => dst::read_without_header("TAP", data),
+        "t01" => dst::read_without_header("T01", data),
+        "10o" => industrial::read_10o(data),
+        "fxy" => industrial::read_fxy(data),
         _ if dst::matches(data) => dst::read(data),
         _ => Err(Error::UnknownFormat),
     }

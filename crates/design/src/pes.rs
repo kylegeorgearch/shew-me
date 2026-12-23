@@ -20,6 +20,8 @@ const COLOUR_COUNT: usize = 48;
 const SIZE: usize = 520;
 const STITCHES: usize = 528;
 
+const PHC_COLOURS: usize = 0x4D;
+
 const LONG: u8 = 0x80;
 const TRIM: u8 = 0x20;
 const JUMP: u8 = 0x10;
@@ -132,20 +134,7 @@ fn read_pec(data: &[u8], start: usize, format: String, header: Header) -> Result
     let threads = assign_threads(palette, header.threads);
     let stitches = read_stitches(&pec[STITCHES..]);
 
-    // Blocks can outnumber the listed colours in a damaged file.
-    let mut blocks: Vec<Block> = stitches
-        .blocks
-        .into_iter()
-        .enumerate()
-        .map(|(index, runs)| Block {
-            thread: threads
-                .get(index)
-                .cloned()
-                .unwrap_or_else(|| brother::thread(0)),
-            runs,
-        })
-        .filter(|block| !block.runs.is_empty())
-        .collect();
+    let mut blocks = colour_blocks(stitches.blocks, &threads);
 
     let mut size = Reader::at(pec, SIZE);
     if let (Some(width), Some(height)) = (size.u16(), size.u16()) {
@@ -167,6 +156,59 @@ fn read_pec(data: &[u8], start: usize, format: String, header: Header) -> Result
         truncated: stitches.truncated,
         has_colours: true,
     })
+}
+
+fn colour_blocks(blocks: Vec<Vec<Vec<Point>>>, threads: &[Thread]) -> Vec<Block> {
+    blocks
+        .into_iter()
+        .enumerate()
+        .map(|(index, runs)| Block {
+            // Blocks can outnumber the listed colours in a damaged file.
+            thread: threads
+                .get(index)
+                .cloned()
+                .unwrap_or_else(|| brother::thread(0)),
+            runs,
+        })
+        .filter(|block| !block.runs.is_empty())
+        .collect()
+}
+
+/// PHC, another Brother format, with the same stitches in a different wrapper.
+/// It's only recognised by its file extension.
+pub(crate) fn read_phc(data: &[u8]) -> Result<Design, Error> {
+    let mut reader = Reader::at(data, PHC_COLOURS);
+    let threads: Vec<Thread> = reader
+        .u16()
+        .filter(|&count| count <= 256)
+        .and_then(|count| reader.bytes(usize::from(count)))
+        .ok_or(Error::UnknownFormat)?
+        .iter()
+        .map(|&number| brother::thread(number))
+        .collect();
+    let start = find_phc_stitches(data).ok_or(Error::Damaged("the stitches are missing"))?;
+    let stitches = read_stitches(data.get(start..).unwrap_or_default());
+    Ok(Design {
+        format: "PHC".to_owned(),
+        name: None,
+        blocks: colour_blocks(stitches.blocks, &threads),
+        jumps: stitches.jumps,
+        trims: stitches.trims,
+        truncated: stitches.truncated,
+        has_colours: true,
+    })
+}
+
+/// Several sections come first, each starting with its length.
+fn find_phc_stitches(data: &[u8]) -> Option<usize> {
+    let extra = Reader::at(data, 0x2B).u8()?;
+    let offset = Reader::at(data, 0x30).u16()?;
+    let mut place = usize::from(offset) + usize::from(extra);
+    place += 2 + usize::from(Reader::at(data, place).u16()?);
+    let length = usize::try_from(Reader::at(data, place).u32()?).ok()?;
+    place = place.checked_add(4)?.checked_add(length)?.checked_add(10)?;
+    let colours = usize::from(Reader::at(data, place).u8()?);
+    Some(place + 1 + colours + 0x1D)
 }
 
 /// The palette number of each block. The count is stored as one less than the

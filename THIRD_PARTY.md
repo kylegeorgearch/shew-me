@@ -2,7 +2,7 @@
 
 ## pyembroidery
 
-The Brother, Husqvarna Viking and Janome colour palettes, and our knowledge of the PES, DST, HUS, JEF, JPX, SEW, EXP, XXX and VP3 layouts, come from [pyembroidery](https://github.com/EmbroidePy/pyembroidery), used under this licence:
+The Brother, Husqvarna Viking and Janome colour palettes, and our knowledge of the PES, DST, HUS, JEF, JPX, SEW, EXP, XXX, VP3, PCS, SHV, EMD, PHC, TAP, 10O and FXY layouts, come from [pyembroidery](https://github.com/EmbroidePy/pyembroidery), used under this licence:
 
 ```text
 MIT License
@@ -31,7 +31,7 @@ SOFTWARE.
 
 ## libembroidery
 
-Our knowledge of the VIP layout, and the table that unscrambles its colours, come from libembroidery, part of [Embroidermodder](https://github.com/Embroidermodder/Embroidermodder). The table is unchanged, but the code that uses it is our own. libembroidery is used under this licence:
+Our knowledge of the VIP and T01 layouts, and the table that unscrambles its colours, come from libembroidery, part of [Embroidermodder](https://github.com/Embroidermodder/Embroidermodder). The table is unchanged, but the code that uses it is our own. libembroidery is used under this licence:
 
 ```text
 zlib/libpng License

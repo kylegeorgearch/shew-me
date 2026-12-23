@@ -1,9 +1,12 @@
 #[path = "support/formats.rs"]
 mod support;
+#[path = "support/dst.rs"]
+mod support_dst;
 
-use shew_design::{Design, Error, Point, Rgb, WITHOUT_COLOURS, read_as};
+use shew_design::{Design, EXTENSIONS, Error, Point, Rgb, WITHOUT_COLOURS, read_as};
 use support::Step::{self, Change, Jump, Stitch, Trim};
 use support::*;
+use support_dst::DstBuilder;
 
 const STEPS: [Step; 11] = [
     Jump(50, 60),
@@ -30,6 +33,41 @@ fn every_format() -> Vec<(&'static str, Vec<u8>)> {
         ("exp", exp(&STEPS)),
         ("xxx", xxx(&colours, &STEPS)),
         ("vp3", vp3(&colours, &STEPS)),
+        ("emd", emd(&STEPS)),
+        ("10o", toyota(&STEPS)),
+        ("fxy", fxy(&STEPS)),
+        ("tap", tajima(&STEPS)),
+        ("t01", tajima(&STEPS)),
+    ]
+}
+
+/// DST without its header.
+fn tajima(steps: &[Step]) -> Vec<u8> {
+    let design = DstBuilder::new("");
+    let design = steps.iter().fold(design, |design, step| match *step {
+        Stitch(dx, dy) => design.stitch(dx.into(), dy.into()),
+        Jump(dx, dy) => design.jump(dx.into(), dy.into()),
+        Trim => design.jump(9, 0).jump(-9, 0).jump(0, 0),
+        Change => design.colour_change(),
+    });
+    design.build().split_off(512)
+}
+
+/// These can't store the usual steps, or draw them differently.
+fn special_formats() -> Vec<(&'static str, Vec<u8>)> {
+    let steps = [
+        Jump(50, 60),
+        Stitch(10, 0),
+        Stitch(-20, 5),
+        Change,
+        Jump(5, 5),
+        Stitch(5, -10),
+    ];
+    let colours = [[255, 0, 0], [255, 255, 0]];
+    vec![
+        ("pcs", pcs(&colours, &steps)),
+        ("shv", shv("Rose", &[3, 5], &steps)),
+        ("phc", phc(&[5, 13], &steps)),
     ]
 }
 
@@ -72,6 +110,38 @@ fn every_format_gives_the_same_design() {
 }
 
 #[test]
+fn special_formats_give_the_same_design() {
+    for (extension, data) in special_formats() {
+        let design = read_as(extension, &data).expect(extension);
+        let ends = [(60, 60), (40, 65), (50, 60)].map(|(x, y)| Point { x, y });
+        let runs = design.blocks.iter().flat_map(|block| &block.runs);
+        let places: Vec<_> = runs.flat_map(|run| &run[1..]).copied().collect();
+        assert_eq!(places, ends, "{extension}");
+        assert_eq!(design.blocks.len(), 2, "{extension}");
+        assert_eq!((design.jumps, design.trims), (2, 0), "{extension}");
+        assert!(design.has_colours && !design.truncated, "{extension}");
+        let colours: Vec<_> = design.colours().iter().map(|t| t.colour).collect();
+        assert!(colours[0].r > 200 && colours[0].g < 50, "{extension}");
+        assert!(colours[1].r > 200 && colours[1].g > 200, "{extension}");
+    }
+    let design = read_as("shv", &shv("Rose", &[3], &[Stitch(1, 1)])).unwrap();
+    assert_eq!(design.name.as_deref(), Some("Rose"));
+}
+
+#[test]
+fn every_extension_is_tested_and_can_be_read() {
+    let tested: Vec<_> = every_format()
+        .into_iter()
+        .chain(special_formats())
+        .collect();
+    for extension in EXTENSIONS {
+        // These have tests of their own.
+        let has_own = ["pes", "pec", "dst", "hus", "vip"].contains(&extension);
+        assert!(has_own || tested.iter().any(|(name, _)| *name == extension));
+    }
+}
+
+#[test]
 fn reads_thread_names() {
     let design = read_as("", &vp3(&[[1, 2, 3]], &[Stitch(1, 1)])).unwrap();
     let thread = &design.blocks[0].thread;
@@ -110,7 +180,7 @@ fn other_files_are_not_mistaken_for_designs() {
     let picture = [b"\0\0\0\x0CjP  \r\n\x87\n".as_slice(), &noise[..]].concat();
     for data in [text, picture, noise, vec![], vec![0]] {
         for (extension, _) in every_format() {
-            if extension != "xxx" && extension != "sew" {
+            if !["xxx", "sew", "emd", "fxy"].contains(&extension) {
                 assert!(read_as(extension, &data).is_err(), "{extension}");
             }
         }
@@ -123,7 +193,7 @@ fn other_files_are_not_mistaken_for_designs() {
 fn notices_missing_stitches() {
     for (extension, data) in every_format() {
         // Nothing marks the end of these.
-        if ["exp", "sew"].contains(&extension) {
+        if ["exp", "sew", "fxy"].contains(&extension) {
             continue;
         }
         let end = data.len() - if extension == "xxx" { 20 } else { 6 };
@@ -134,7 +204,7 @@ fn notices_missing_stitches() {
 
 #[test]
 fn damaged_files_never_panic() {
-    for (extension, good) in every_format() {
+    for (extension, good) in every_format().into_iter().chain(special_formats()) {
         for length in 0..good.len() {
             let _ = read_as(extension, &good[..length]);
         }
