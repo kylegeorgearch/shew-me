@@ -1,21 +1,21 @@
-//! Deletes files by moving them to the Recycle Bin, or the Trash on a Mac.
+//! Deletes files and folders by moving them to the Recycle Bin, or the Trash on a Mac.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::Failure;
 
-/// Moves files to the Recycle Bin. Any that can't go there, such as on a drive
+/// Moves files and whole folders to the Recycle Bin. Any that can't go there, such as on a drive
 /// that doesn't have one, are left alone and returned with the reason.
-pub fn recycle(files: Vec<PathBuf>) -> Vec<Failure> {
-    recycle_with(files, move_to_bin)
+pub fn recycle(paths: Vec<PathBuf>) -> Vec<Failure> {
+    recycle_with(paths, move_to_bin)
 }
 
 fn recycle_with(
-    files: Vec<PathBuf>,
+    paths: Vec<PathBuf>,
     move_to_bin: impl Fn(&Path) -> Result<(), String>,
 ) -> Vec<Failure> {
-    files
+    paths
         .into_iter()
         .filter_map(|path| {
             let result = check(&path).and_then(|()| move_to_bin(&path));
@@ -32,8 +32,8 @@ fn recycle_with(
 
 fn check(path: &Path) -> Result<(), String> {
     match fs::symlink_metadata(path) {
-        Ok(file) if file.is_file() => Ok(()),
-        Ok(_) => Err("only files can be deleted".to_owned()),
+        Ok(item) if item.is_file() || item.is_dir() => Ok(()),
+        Ok(_) => Err("it's a link, which can't be deleted".to_owned()),
         Err(error) => Err(crate::moving::explain(&error)),
     }
 }
@@ -81,6 +81,7 @@ mod tests {
         // Stands in for the real bin, so tests don't fill it up.
         let failed = recycle_with(files, |path| match path.file_name().unwrap().to_str() {
             Some("protected.pes") => Err("there is no bin".to_owned()),
+            Some("folder") => fs::remove_dir(path).map_err(|error| error.to_string()),
             Some("goes.pes") => fs::remove_file(path).map_err(|error| error.to_string()),
             Some("stays.pes") => Ok(()),
             other => panic!("shouldn't try to delete {other:?}"),
@@ -90,11 +91,9 @@ mod tests {
             .iter()
             .map(|item| item.path.file_name().unwrap().to_str().unwrap())
             .collect();
-        assert_eq!(
-            names,
-            ["protected.pes", "missing.pes", "folder", "stays.pes"]
-        );
+        assert_eq!(names, ["protected.pes", "missing.pes", "stays.pes"]);
         assert_eq!(failed[0].message, "there is no bin");
-        assert!(folder.exists() && root.path().join("protected.pes").exists());
+        assert!(!folder.exists());
+        assert!(root.path().join("protected.pes").exists());
     }
 }

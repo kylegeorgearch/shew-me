@@ -30,6 +30,12 @@ interface Picking {
   chosen: Chosen;
 }
 
+/** What the user is being asked about deleting. */
+interface Deleting {
+  chosen: Chosen;
+  hasFolders: boolean;
+}
+
 const titles = {
   new: 'New folder',
   folder: 'Rename folder',
@@ -82,11 +88,10 @@ export function App() {
     ...chosenDesigns.map(({ path }) => ({ kind: 'design' as const, path })),
   ]);
   const canTransfer = chosen.paths.length > 0 && !files.isBusy;
-  // Folders could hold files that the app doesn't show.
-  const canDelete = canTransfer && chosenFolders.length === 0;
-  const [deleting, setDeleting] = useState<string[]>();
+  const [deleting, setDeleting] = useState<Deleting>();
   const askToDelete = () => {
-    if (canDelete) setDeleting(chosen.paths);
+    if (!canTransfer) return;
+    setDeleting({ chosen, hasFolders: chosenFolders.length > 0 });
   };
   const pickUp = (kind: TransferKind) => {
     if (canTransfer) files.pickUp(kind, chosen, here!.path);
@@ -177,7 +182,6 @@ export function App() {
       <main className="contents">
         <ActionBar
           canTransfer={canTransfer}
-          canDelete={canDelete}
           canUndo={files.canUndo}
           canCreate={here !== undefined && !problem && !files.isBusy}
           canRename={canRename}
@@ -250,10 +254,10 @@ export function App() {
       )}
       {deleting && (
         <DeleteDialog
-          paths={deleting}
+          {...deleting}
           onDelete={() => {
             setDeleting(undefined);
-            void files.deleteDesigns(deleting);
+            void files.deleteChosen(deleting.chosen);
           }}
           onCancel={() => setDeleting(undefined)}
         />

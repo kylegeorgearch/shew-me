@@ -214,7 +214,7 @@ const choose = async (user: ReturnType<typeof userEvent.setup>, name: RegExp) =>
 test.each(['{Delete}', '{Backspace}', '{Meta>}{Backspace}{/Meta}'])(
   'asks before deleting with %s',
   async (keys) => {
-    vi.mocked(api.deleteDesigns).mockReset();
+    vi.mocked(api.delete).mockReset();
     const user = userEvent.setup();
     render(<App />);
     await screen.findByRole('option', { name: /1\.pes/ });
@@ -228,12 +228,12 @@ test.each(['{Delete}', '{Backspace}', '{Meta>}{Backspace}{/Meta}'])(
       screen.getByRole('dialog', { name: 'Delete 1 design?' }),
     ).toBeVisible();
     await user.click(button('Cancel'));
-    expect(api.deleteDesigns).not.toHaveBeenCalled();
+    expect(api.delete).not.toHaveBeenCalled();
   },
 );
 
 test('deletes, and undo explains instead of undoing something older', async () => {
-  vi.mocked(api.deleteDesigns)
+  vi.mocked(api.delete)
     .mockReset()
     .mockImplementation(async (paths) => {
       paths.forEach((path) => files.delete(path));
@@ -265,7 +265,7 @@ test('deletes, and undo explains instead of undoing something older', async () =
 });
 
 test('explains when a design cannot be deleted', async () => {
-  vi.mocked(api.deleteDesigns)
+  vi.mocked(api.delete)
     .mockReset()
     .mockResolvedValue([{ path: '/A/1.pes', message: 'there is no bin' }]);
   const user = userEvent.setup();
@@ -284,10 +284,6 @@ test('moves folders and designs together', async () => {
   const user = userEvent.setup();
   render(<App />);
   await choose(user, /C Folder/);
-  // Folders can't be deleted yet.
-  expect(button('Delete')).toBeDisabled();
-  await user.keyboard('{Delete}');
-  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   await user.keyboard('{Control>}');
   await choose(user, /1\.pes/);
   await user.keyboard('{/Control}');
@@ -324,4 +320,28 @@ test('copies a folder with the usual keys', async () => {
   await vi.waitFor(() =>
     expect(status()).toHaveTextContent('Copied 1 folder to “B”.'),
   );
+});
+
+test('warns that deleting a folder deletes everything in it', async () => {
+  vi.mocked(api.delete).mockReset().mockResolvedValue([]);
+  const warning = /Everything inside a folder will be deleted too/;
+  const user = userEvent.setup();
+  render(<App />);
+  await choose(user, /1\.pes/);
+  await user.click(button('Delete'));
+  expect(screen.queryByText(warning)).not.toBeInTheDocument();
+  await user.click(button('Cancel'));
+
+  await user.keyboard('{Control>}');
+  await choose(user, /C Folder/);
+  await user.keyboard('{/Control}{Delete}');
+  expect(screen.getByRole('dialog', { name: 'Delete 2 items?' })).toBeVisible();
+  expect(screen.getByText(warning)).toBeVisible();
+  await user.keyboard('{Enter}');
+  expect(api.delete).toHaveBeenCalledExactlyOnceWith(['/A/C', '/A/1.pes']);
+  await vi.waitFor(() =>
+    expect(status()).toHaveTextContent('Moved 2 items to the Recycle Bin.'),
+  );
+  await user.click(button('Undo'));
+  expect(status()).toHaveTextContent('To get deleted items back');
 });

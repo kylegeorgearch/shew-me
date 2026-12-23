@@ -25,7 +25,7 @@ pub fn run() {
         .register_asynchronous_uri_scheme_protocol(previews::SCHEME, previews::respond)
         .invoke_handler(tauri::generate_handler![
             commands::create_folder,
-            commands::delete_designs,
+            commands::delete,
             commands::open_folder,
             commands::places,
             commands::prioritise,
