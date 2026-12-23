@@ -6,6 +6,7 @@ export function design(path: string, outcome: Outcome | null): DesignFile {
     path,
     size: 1000,
     modified: 1,
+    colours: '',
     outcome,
   };
 }
@@ -27,6 +28,7 @@ export function ready(changes: Partial<Summary> = {}): Outcome {
         { hex: '#000000', name: 'Black', brand: 'Brother', code: '20' },
       ],
       hasColours: true,
+      coloursFrom: null,
       truncated: false,
       ...changes,
     },

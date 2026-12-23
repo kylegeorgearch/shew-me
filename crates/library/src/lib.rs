@@ -4,6 +4,7 @@
 
 mod browse;
 mod cache;
+mod colour_lists;
 mod examine;
 mod library;
 mod moving;
@@ -30,10 +31,13 @@ pub struct FileStamp {
     pub size: u64,
     /// Milliseconds since 1970.
     pub modified: i64,
+    /// Changes when the design's colour lists do. Empty if it has none.
+    pub colours: String,
 }
 
 impl FileStamp {
-    pub fn new(path: PathBuf, metadata: &Metadata) -> Self {
+    /// Leaves out any colour lists.
+    pub(crate) fn new(path: PathBuf, metadata: &Metadata) -> Self {
         let modified = metadata
             .modified()
             .ok()
@@ -44,12 +48,20 @@ impl FileStamp {
             path,
             size: metadata.len(),
             modified,
+            colours: String::new(),
         }
     }
 
     pub fn of(path: impl Into<PathBuf>) -> std::io::Result<Self> {
         let path = path.into();
         let metadata = std::fs::metadata(&path)?;
-        Ok(Self::new(path, &metadata))
+        let lists: Vec<Self> = colour_lists::beside(&path)
+            .into_iter()
+            .map(|(path, metadata)| Self::new(path, &metadata))
+            .collect();
+        Ok(Self {
+            colours: colour_lists::stamp(&lists),
+            ..Self::new(path, &metadata)
+        })
     }
 }

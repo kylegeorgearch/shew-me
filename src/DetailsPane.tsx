@@ -1,5 +1,11 @@
 import type { ReactNode } from 'react';
-import { api, type Colour, type DesignFile, type Outcome } from './api';
+import {
+  api,
+  type Colour,
+  type DesignFile,
+  type Outcome,
+  type Summary,
+} from './api';
 import { fileSize, plural } from './format';
 
 interface DetailsProps {
@@ -38,10 +44,7 @@ export function DetailsPane({ design, outcome, onClose }: DetailsProps) {
   );
 }
 
-function Design(props: {
-  design: DesignFile;
-  summary: Extract<Outcome, { status: 'ready' }>['summary'];
-}) {
+function Design(props: { design: DesignFile; summary: Summary }) {
   const { design, summary } = props;
   const large = api.largePicture(design);
   return (
@@ -80,12 +83,7 @@ function Design(props: {
         <Fact name="Format">{summary.format}</Fact>
       </dl>
       <h3>{plural(summary.colours.length, 'colour')}</h3>
-      {!summary.hasColours && summary.colours.length > 0 && (
-        <p>
-          This file doesn’t say which colours to use, so the ones shown are only
-          examples. Some of them may be meant to be the same.
-        </p>
-      )}
+      {coloursNote(summary) && <p>{coloursNote(summary)}</p>}
       <ol className="threads">
         {summary.colours.map((colour, index) => (
           // Two threads can look the same, and the order never changes.
@@ -116,6 +114,19 @@ function Fact({ name, children }: { name: string; children: ReactNode }) {
 
 function millimetres(tenths: number) {
   return `${(tenths / 10).toFixed(1)} mm`;
+}
+
+/** Where the colours came from, if it wasn't the design itself. */
+function coloursNote({ colours, coloursFrom, hasColours }: Summary) {
+  if (colours.length === 0) return undefined;
+  if (!coloursFrom) {
+    return hasColours
+      ? undefined
+      : 'This file doesn’t say which colours to use, so the ones shown are only examples. Some of them may be meant to be the same.';
+  }
+  return hasColours
+    ? `These colours come from “${coloursFrom}”.`
+    : `These colours come from “${coloursFrom}”, but it doesn’t have enough for the whole design. The rest are only examples.`;
 }
 
 function threadCode({ brand, code }: Colour) {

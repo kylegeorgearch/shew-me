@@ -1,13 +1,14 @@
 //! Lists what is in a folder.
 
 use std::cmp::Ordering;
+use std::collections::HashMap;
 use std::fs::DirEntry;
 use std::io;
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
-use crate::FileStamp;
+use crate::{FileStamp, colour_lists};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Folder {
@@ -25,6 +26,7 @@ pub struct Contents {
 /// Hidden items, and names that aren't valid text, are left out.
 pub fn list(folder: &Path) -> io::Result<Contents> {
     let mut contents = Contents::default();
+    let mut lists: HashMap<String, Vec<FileStamp>> = HashMap::new();
     for entry in std::fs::read_dir(folder)? {
         // One unreadable item shouldn't hide the rest of the folder.
         let Ok(entry) = entry else { continue };
@@ -32,7 +34,10 @@ pub fn list(folder: &Path) -> io::Result<Contents> {
             continue;
         };
         let path = entry.path();
-        if is_hidden(&name, &entry) {
+        // A hidden colour list still counts.
+        let is_colour_list = colour_lists::is_colour_list(&path);
+        let is_hidden = is_hidden(&name, &entry);
+        if is_hidden && !is_colour_list {
             continue;
         }
         // Follows links, unlike `entry.metadata()`. Only links need it.
@@ -43,10 +48,27 @@ pub fn list(folder: &Path) -> io::Result<Contents> {
             entry.metadata()
         };
         let Ok(metadata) = metadata else { continue };
-        if metadata.is_dir() {
+        if is_colour_list && metadata.is_file() {
+            lists
+                .entry(stem(&path))
+                .or_default()
+                .push(FileStamp::new(path, &metadata));
+        } else if is_hidden {
+            // A folder that only looks like a colour list.
+        } else if metadata.is_dir() {
             contents.folders.push(Folder { name, path });
         } else if is_design(&path) {
             contents.designs.push(FileStamp::new(path, &metadata));
+        }
+    }
+    for lists in lists.values_mut() {
+        lists.sort_by_key(|list| colour_lists::rank(&list.path));
+    }
+    for design in &mut contents.designs {
+        if colour_lists::may_have_one(&design.path)
+            && let Some(lists) = lists.get(&stem(&design.path))
+        {
+            design.colours = colour_lists::stamp(lists);
         }
     }
     contents
@@ -96,6 +118,15 @@ fn file_name(path: &Path) -> String {
         || path.to_string_lossy().trim_end_matches('\\').to_owned(),
         |name| name.to_string_lossy().into_owned(),
     )
+}
+
+/// A name without its extension or capitals, for matching files that belong
+/// together.
+fn stem(path: &Path) -> String {
+    path.file_stem()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .to_lowercase()
 }
 
 fn is_design(path: &Path) -> bool {

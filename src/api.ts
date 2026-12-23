@@ -11,6 +11,8 @@ export interface DesignFile {
   size: number;
   /** Milliseconds since 1970. */
   modified: number;
+  /** Changes when the design's colour lists do. */
+  colours: string;
   /** Null until the design has been read. */
   outcome: Outcome | null;
 }
@@ -33,6 +35,8 @@ export interface Summary {
   colours: Colour[];
   /** False when the colours are only stand-ins, because the file has none. */
   hasColours: boolean;
+  /** The name of the colour list used, if the colours came from one. */
+  coloursFrom: string | null;
   /** Part of the design is missing from the file. */
   truncated: boolean;
 }
@@ -102,7 +106,8 @@ function nextVisit() {
 /** Changes when the file does, so an old picture is never shown. */
 function pictureAddress(design: DesignFile, size: 'small' | 'large') {
   const file = convertFileSrc(design.path, 'preview');
-  return `${file}?size=${size}&v=${design.modified}-${design.size}`;
+  const version = `${design.modified}-${design.size}-${design.colours}`;
+  return `${file}?size=${size}&v=${encodeURIComponent(version)}`;
 }
 
 /** Everything the interface asks of the app. Failures reject with a message. */

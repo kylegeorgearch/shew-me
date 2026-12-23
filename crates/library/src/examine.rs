@@ -5,10 +5,15 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
-use shew_design::{Design, Fingerprint, render};
+use shew_design::{Design, Fingerprint, read_colour_list, render};
+
+use crate::colour_lists;
 
 /// Real designs are far smaller than this.
 const MAX_FILE_SIZE: u64 = 64 * 1024 * 1024;
+
+/// A thousand colours fit easily, even with long names.
+const MAX_COLOUR_LIST_SIZE: u64 = 256 * 1024;
 
 const THUMBNAIL_SIDE: u32 = 256;
 
@@ -28,6 +33,8 @@ pub struct Summary {
     pub colours: Vec<Colour>,
     /// False when the colours are only stand-ins, because the file has none.
     pub has_colours: bool,
+    /// The name of the colour list used, if the colours came from one.
+    pub colours_from: Option<String>,
     /// Part of the design is missing from the file.
     pub truncated: bool,
 }
@@ -61,14 +68,14 @@ pub struct Examined {
 /// An `Err` means the file could not be opened, which may be temporary. A file
 /// that opens but makes no sense is an `Outcome::Failed`.
 pub fn examine(path: &Path) -> io::Result<Examined> {
-    let data = read_file(path)?;
+    let data = read_file(path, MAX_FILE_SIZE)?;
     let examined = protect(|| {
-        let design = parse(&data)?;
+        let (design, colours_from) = parse(path, &data)?;
         Ok(Examined {
             thumbnail: render(&design, THUMBNAIL_SIDE).and_then(|image| image.to_png()),
             fingerprint: Fingerprint::of(&design),
             outcome: Outcome::Ready {
-                summary: summarise(&design),
+                summary: summarise(&design, colours_from),
             },
         })
     });
@@ -82,23 +89,41 @@ pub fn examine(path: &Path) -> io::Result<Examined> {
 /// Draws a design as a PNG with its longest side `side` pixels long. `None`
 /// means it can't be read or has nothing to draw.
 pub fn picture(path: &Path, side: u32) -> io::Result<Option<Vec<u8>>> {
-    let data = read_file(path)?;
-    let picture = protect(|| Ok(render(&parse(&data)?, side).and_then(|image| image.to_png())));
+    let data = read_file(path, MAX_FILE_SIZE)?;
+    let picture =
+        protect(|| Ok(render(&parse(path, &data)?.0, side).and_then(|image| image.to_png())));
     Ok(picture.ok().flatten())
 }
 
-/// Returns `None` if the file is too big to be a design.
-fn read_file(path: &Path) -> io::Result<Option<Vec<u8>>> {
+/// Returns `None` if the file is bigger than `limit`.
+fn read_file(path: &Path, limit: u64) -> io::Result<Option<Vec<u8>>> {
     let mut data = Vec::new();
     std::fs::File::open(path)?
-        .take(MAX_FILE_SIZE + 1)
+        .take(limit + 1)
         .read_to_end(&mut data)?;
-    Ok((data.len() as u64 <= MAX_FILE_SIZE).then_some(data))
+    Ok((data.len() as u64 <= limit).then_some(data))
 }
 
-fn parse(data: &Option<Vec<u8>>) -> Result<Design, String> {
+/// Also returns the name of the colour list used, if there was one.
+fn parse(path: &Path, data: &Option<Vec<u8>>) -> Result<(Design, Option<String>), String> {
     let data = data.as_ref().ok_or("this file is too big to be a design")?;
-    shew_design::read(data).map_err(|error| error.to_string())
+    let mut design = shew_design::read(data).map_err(|error| error.to_string())?;
+    let mut colours_from = None;
+    if !design.has_colours {
+        // Skips any that turn out to be something else.
+        let list = colour_lists::beside(path)
+            .into_iter()
+            .find_map(|(path, _)| {
+                let data = read_file(&path, MAX_COLOUR_LIST_SIZE).ok()??;
+                let threads = read_colour_list(path.extension()?.to_str()?, &data)?;
+                Some((path.file_name()?.to_string_lossy().into_owned(), threads))
+            });
+        if let Some((name, threads)) = list {
+            design.use_colours(&threads);
+            colours_from = Some(name);
+        }
+    }
+    Ok((design, colours_from))
 }
 
 /// The parser should never panic, but if it does, only this design is lost.
@@ -107,7 +132,7 @@ fn protect<T>(work: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
         .unwrap_or_else(|_| Err("something went wrong reading this design".to_owned()))
 }
 
-fn summarise(design: &Design) -> Summary {
+fn summarise(design: &Design, colours_from: Option<String>) -> Summary {
     let (width, height) = design
         .bounds()
         .map_or((0, 0), |bounds| (bounds.width(), bounds.height()));
@@ -135,6 +160,7 @@ fn summarise(design: &Design) -> Summary {
         thread_changes: design.thread_changes(),
         colours,
         has_colours: design.has_colours,
+        colours_from,
         truncated: design.truncated,
     }
 }
