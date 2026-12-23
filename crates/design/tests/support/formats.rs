@@ -138,3 +138,149 @@ pub fn vp3(colours: &[[u8; 3]], steps: &[Step]) -> Vec<u8> {
     }
     data
 }
+
+/// Distances must be multiples of 5, as positions are in sixths of a millimetre.
+pub fn pcs(colours: &[[u8; 3]], steps: &[Step]) -> Vec<u8> {
+    let mut data = vec![b'2', 3];
+    data.extend((colours.len() as u16).to_le_bytes());
+    data.extend(colours.iter().flat_map(|&[r, g, b]| [r, g, b, 0]));
+    data.extend((steps.len() as u16).to_le_bytes());
+    let mut needle = (0, 0);
+    let mut write = |(dx, dy): (i8, i8), kind: u8| {
+        needle = (needle.0 + i32::from(dx), needle.1 + i32::from(dy));
+        for value in [needle.0, -needle.1] {
+            assert_eq!(value % 5, 0);
+            data.push(0);
+            data.extend(&(value * 3 / 5).to_le_bytes()[..3]);
+        }
+        data.push(kind);
+    };
+    for step in steps {
+        match *step {
+            Step::Stitch(dx, dy) => write((dx, dy), 0),
+            Step::Jump(dx, dy) => write((dx, dy), 4),
+            Step::Trim => (0..3).for_each(|_| write((0, 0), 4)),
+            Step::Change => write((0, 0), 1),
+        }
+    }
+    data
+}
+
+pub fn emd(steps: &[Step]) -> Vec<u8> {
+    let mut data = vec![0; 0x30];
+    data.extend([0x80, 0x7D]);
+    for step in steps {
+        match *step {
+            Step::Stitch(dx, dy) => data.extend([dx as u8, -dy as u8]),
+            Step::Jump(dx, dy) => data.extend([0x80, 0x80, dx as u8, -dy as u8]),
+            Step::Trim => data.extend([0x80, 0xAD]),
+            Step::Change => data.extend([0x80, 0x2A]),
+        }
+    }
+    data.extend([0x80, 0x90, 0x80, 0xFD]);
+    data
+}
+
+/// There's no command to trim. Colours are numbers in the palette.
+pub fn shv(name: &str, colours: &[u8], steps: &[Step]) -> Vec<u8> {
+    let mut data = b"Embroidery disk created using software licensed from Viking Sewing \
+        Machines AB, Sweden"
+        .to_vec();
+    assert_eq!(data.len(), 0x56);
+    data.push(name.len() as u8);
+    data.extend(name.bytes());
+    let (width, height) = (4, 5);
+    data.extend([width, height]);
+    data.extend([0; 4 * 3 + 4]);
+    data.push(colours.len() as u8);
+    data.extend([0; 18]);
+    let sections: Vec<Vec<u8>> = steps
+        .split(|step| matches!(step, Step::Change))
+        .map(|steps| steps.iter().flat_map(shv_step).collect())
+        .collect();
+    for (colour, section) in colours.iter().zip(&sections) {
+        data.extend((section.len() as u32 / 2).to_be_bytes());
+        data.push(*colour);
+        data.extend([0; 9]);
+    }
+    data.truncate(data.len() - 2);
+    data.extend(sections.concat());
+    data
+}
+
+fn shv_step(step: &Step) -> Vec<u8> {
+    match *step {
+        Step::Stitch(dx, dy) => vec![dx as u8, dy as u8],
+        Step::Jump(dx, dy) => {
+            let far = |distance: i8| i16::from(distance).to_be_bytes();
+            [&[0x80, 1][..], &far(dx), &far(dy), &[0x80, 2]].concat()
+        }
+        Step::Trim | Step::Change => panic!("SHV can't do this here"),
+    }
+}
+
+/// `y` is the first distance for 10O and FXY, and goes up.
+pub fn toyota(steps: &[Step]) -> Vec<u8> {
+    let far = |kind: u8, dx: i8, dy: i8| {
+        let across = if dx < 0 { 0x20 } else { 0 };
+        let down = if dy > 0 { 0x40 } else { 0 };
+        vec![kind | across | down, dy.unsigned_abs(), dx.unsigned_abs()]
+    };
+    let write = |step: &Step| match *step {
+        Step::Stitch(dx, dy) => far(0x80, dx, dy),
+        Step::Jump(dx, dy) => far(0x90, dx, dy),
+        Step::Trim => vec![0x81, 0, 0],
+        Step::Change => vec![0x85, 0, 0],
+    };
+    let mut data = vec![0x8A, 0, 0];
+    data.extend(steps.iter().flat_map(write));
+    data.extend([0x87, 0, 0]);
+    data
+}
+
+pub fn fxy(steps: &[Step]) -> Vec<u8> {
+    let far = |kind: u8, dx: i8, dy: i8| {
+        let across = if dx < 0 { 0x40 } else { 0 };
+        let down = if dy > 0 { 0x20 } else { 0 };
+        vec![dy.unsigned_abs(), dx.unsigned_abs(), kind | across | down]
+    };
+    let write = |step: &Step| match *step {
+        Step::Stitch(dx, dy) => far(0x80, dx, dy),
+        Step::Jump(dx, dy) => far(0x81, dx, dy),
+        Step::Trim => vec![0, 0, 0x9B],
+        Step::Change => vec![0, 0, 0x83],
+    };
+    let mut data = vec![0; 0x100];
+    data.extend(steps.iter().flat_map(write));
+    data
+}
+
+/// Colours are numbers in the Brother palette.
+pub fn phc(colours: &[u8], steps: &[Step]) -> Vec<u8> {
+    let mut data = vec![0; 0x4D];
+    data.extend((colours.len() as u16).to_le_bytes());
+    data.extend(colours);
+    // The stitches are found by way of two sections before them.
+    let sections = data.len() as u16;
+    data[0x2B] = 3;
+    data[0x30..0x32].copy_from_slice(&(sections - 3).to_le_bytes());
+    data.extend([4, 0, 9, 9, 9, 9]);
+    data.extend([5, 0, 0, 0, 9, 9, 9, 9, 9]);
+    data.extend([0; 10]);
+    data.push(colours.len() as u8);
+    data.extend(vec![0; colours.len() + 0x1D]);
+    let long = |flag: u8, distance: i8| {
+        let value = i32::from(distance) & 0xFFF;
+        [0x80 | flag | (value >> 8) as u8, value as u8]
+    };
+    for step in steps {
+        match *step {
+            Step::Stitch(dx, dy) => data.extend([long(0, dx), long(0, dy)].concat()),
+            Step::Jump(dx, dy) => data.extend([long(0x10, dx), long(0x10, dy)].concat()),
+            Step::Trim => data.extend([long(0x20, 0), long(0x20, 0)].concat()),
+            Step::Change => data.extend([0xFE, 0xB0, 1]),
+        }
+    }
+    data.extend([0xFF, 0]);
+    data
+}
