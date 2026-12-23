@@ -33,6 +33,20 @@
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "category": "GraphicsAndDesign",
+    "shortDescription": "Browse, preview and organise machine embroidery designs",
+    "resources": {
+      "../LICENSE": "LICENSE.txt",
+      "../THIRD_PARTY.md": "THIRD_PARTY.txt"
+    },
+    "windows": {
+      "webviewInstallMode": { "type": "embedBootstrapper" },
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["English"],
+        "displayLanguageSelector": false
+      }
+    }
   }
 }
