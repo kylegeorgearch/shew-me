@@ -8,34 +8,13 @@
 //! The layout follows pyembroidery's reader (see THIRD_PARTY.md).
 
 use crate::reader::clean_text;
-use crate::{Block, Design, Error, Point, Rgb, Thread};
+use crate::sewing::{Sewing, Trims};
+use crate::{Design, Error, Rgb, Thread};
 
 const HEADER: usize = 512;
 
-/// Fewer jumps than this in a row don't cut the thread.
-const JUMPS_TO_TRIM: usize = 3;
-
-/// Real designs have far fewer. Stops a damaged file using a lot of memory.
-const MAX_BLOCKS: usize = 10_000;
-
 /// Without the usual header, this many steps must look right.
 const STEPS_TO_RECOGNISE: usize = 16;
-
-/// Easy to tell apart, and in an order where neighbours contrast.
-const STAND_INS: [(u8, u8, u8); 12] = [
-    (31, 90, 166),
-    (214, 69, 65),
-    (46, 139, 87),
-    (240, 178, 50),
-    (125, 73, 157),
-    (32, 161, 170),
-    (229, 122, 46),
-    (201, 79, 140),
-    (122, 163, 57),
-    (121, 85, 61),
-    (92, 107, 192),
-    (84, 96, 105),
-];
 
 /// There is nothing in a DST file that says what it is. But every step ends with
 /// the same two bits, which is unlikely to happen by chance.
@@ -59,45 +38,14 @@ pub(crate) fn read(data: &[u8]) -> Result<Design, Error> {
         .split_at_checked(HEADER)
         .ok_or(Error::Damaged("the stitches are missing"))?;
     let header = read_header(header);
-    let sewing = read_steps(steps)?;
+    let steps = read_steps(steps);
     // Some programs leave out the end marker, so trust the header's count.
-    let truncated = !sewing.has_end && header.steps.is_none_or(|steps| sewing.steps < steps);
-
-    let has_colours = !header.threads.is_empty();
-    let blocks = sewing
-        .blocks
-        .into_iter()
-        .enumerate()
-        .map(|(index, runs)| Block {
-            thread: header
-                .threads
-                .get(index)
-                .cloned()
-                .unwrap_or_else(|| stand_in(index)),
-            runs,
-        })
-        .collect();
-    Ok(Design {
-        format: "DST".to_owned(),
-        name: header.name,
-        blocks,
-        jumps: sewing.jumps,
-        trims: sewing.trims,
-        truncated,
-        has_colours,
-    })
-}
-
-/// Named, so that every thread change counts as a new colour. Whether the design
-/// goes back to an earlier colour isn't known.
-fn stand_in(index: usize) -> Thread {
-    let (r, g, b) = STAND_INS[index % STAND_INS.len()];
-    Thread {
-        colour: Rgb { r, g, b },
-        name: Some(format!("Thread {}", index + 1)),
-        brand: None,
-        code: None,
-    }
+    let truncated = !steps.has_end && header.steps.is_none_or(|count| steps.count < count);
+    let mut design = steps
+        .sewing
+        .into_design("DST", &header.threads, truncated)?;
+    design.name = header.name;
+    Ok(design)
 }
 
 #[derive(Default)]
@@ -134,94 +82,55 @@ fn read_thread(text: &str) -> Option<Thread> {
     let value = u32::from_str_radix(hex, 16)
         .ok()
         .filter(|_| hex.len() == 6)?;
-    let [_, r, g, b] = value.to_be_bytes();
     let mut text = || parts.next().and_then(|text| clean_text(text.as_bytes()));
     Some(Thread {
-        colour: Rgb { r, g, b },
+        colour: Rgb::from_hex(value),
         name: text(),
         code: text(),
         brand: None,
     })
 }
 
-#[derive(Default)]
-struct Sewing {
-    /// The runs in each block. Blocks where nothing is sewn are left out.
-    blocks: Vec<Vec<Vec<Point>>>,
-    steps: usize,
-    jumps: usize,
-    trims: usize,
-    has_end: bool,
+pub(crate) struct Steps {
+    pub sewing: Sewing,
+    pub count: usize,
+    pub has_end: bool,
 }
 
-fn read_steps(data: &[u8]) -> Result<Sewing, Error> {
-    let mut sewing = Sewing::default();
-    let mut runs: Vec<Vec<Point>> = Vec::new();
-    let mut run: Vec<Point> = Vec::new();
-    let mut needle = Point::default();
-    // A long jump is several steps, so count each group of them once.
-    let mut jumps_in_a_row = 0;
+pub(crate) fn read_steps(data: &[u8]) -> Steps {
+    let mut sewing = Sewing::new(Trims::FromJumps);
+    let mut count = 0;
+    let mut has_end = false;
     let mut is_placing_sequins = false;
 
     for step in data.as_chunks::<3>().0 {
         let kind = step[2];
         if is_end(kind) {
-            sewing.has_end = true;
+            has_end = true;
             break;
         }
-        sewing.steps += 1;
+        count += 1;
         let (dx, dy) = distance(step);
-        needle = needle.moved(dx, dy);
-
-        let is_stitch = kind & 0b1100_0000 == 0;
-        if is_stitch {
-            count_jumps(&mut sewing, &mut jumps_in_a_row);
-            if run.is_empty() {
-                // The thread starts where the needle first goes in, not where
-                // the machine was before it.
-                run.push(needle);
-            }
-            run.push(needle);
-            continue;
-        }
-        if !run.is_empty() {
-            runs.push(std::mem::take(&mut run));
-        }
         match kind & 0b1100_0000 {
+            0 => sewing.stitch(dx, dy),
             0b1100_0000 => {
-                count_jumps(&mut sewing, &mut jumps_in_a_row);
-                finish_block(&mut sewing, &mut runs)?;
+                sewing.move_unseen(sewing.needle().moved(dx, dy));
+                sewing.change_thread();
             }
-            0b0100_0000 => is_placing_sequins = !is_placing_sequins,
+            0b0100_0000 => {
+                sewing.move_unseen(sewing.needle().moved(dx, dy));
+                is_placing_sequins = !is_placing_sequins;
+            }
             // Dropping a sequin looks like a jump.
-            _ if is_placing_sequins => {}
-            _ => jumps_in_a_row += 1,
+            _ if is_placing_sequins => sewing.move_unseen(sewing.needle().moved(dx, dy)),
+            _ => sewing.jump(dx, dy),
         }
     }
-    count_jumps(&mut sewing, &mut jumps_in_a_row);
-    if !run.is_empty() {
-        runs.push(run);
+    Steps {
+        sewing,
+        count,
+        has_end,
     }
-    finish_block(&mut sewing, &mut runs)?;
-    Ok(sewing)
-}
-
-fn count_jumps(sewing: &mut Sewing, in_a_row: &mut usize) {
-    match std::mem::take(in_a_row) {
-        0 => {}
-        1..JUMPS_TO_TRIM => sewing.jumps += 1,
-        _ => sewing.trims += 1,
-    }
-}
-
-fn finish_block(sewing: &mut Sewing, runs: &mut Vec<Vec<Point>>) -> Result<(), Error> {
-    if !runs.is_empty() {
-        sewing.blocks.push(std::mem::take(runs));
-    }
-    if sewing.blocks.len() > MAX_BLOCKS {
-        return Err(Error::Damaged("it has too many thread changes"));
-    }
-    Ok(())
 }
 
 fn is_end(kind: u8) -> bool {

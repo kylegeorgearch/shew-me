@@ -6,9 +6,12 @@ mod brother;
 mod colour_list;
 mod dst;
 mod fingerprint;
+mod hus;
 mod pes;
 mod reader;
 mod render;
+mod sewing;
+mod unpack;
 
 use std::fmt;
 
@@ -21,6 +24,14 @@ pub struct Rgb {
     pub r: u8,
     pub g: u8,
     pub b: u8,
+}
+
+impl Rgb {
+    /// Such as 0xFF0000 for red.
+    pub(crate) fn from_hex(value: u32) -> Self {
+        let [_, r, g, b] = value.to_be_bytes();
+        Self { r, g, b }
+    }
 }
 
 /// A position in tenths of a millimetre. `y` increases down the design.
@@ -171,7 +182,7 @@ impl fmt::Display for Error {
 impl std::error::Error for Error {}
 
 /// The file extensions this library can read, in lower case.
-pub const EXTENSIONS: [&str; 3] = ["pes", "pec", "dst"];
+pub const EXTENSIONS: [&str; 5] = ["pes", "pec", "dst", "hus", "vip"];
 
 /// Those that don't normally store colours, so may have a colour list beside
 /// them.
@@ -182,6 +193,8 @@ pub const WITHOUT_COLOURS: [&str; 1] = ["dst"];
 pub fn read(data: &[u8]) -> Result<Design, Error> {
     if pes::matches(data) {
         pes::read(data)
+    } else if hus::matches(data) {
+        hus::read(data)
     } else if dst::matches(data) {
         dst::read(data)
     } else {

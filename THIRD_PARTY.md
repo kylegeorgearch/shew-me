@@ -2,7 +2,7 @@
 
 ## pyembroidery
 
-The Brother colour palette and our knowledge of the PES and DST layouts come from [pyembroidery](https://github.com/EmbroidePy/pyembroidery), used under this licence:
+The Brother and Husqvarna Viking colour palettes, and our knowledge of the PES, DST and HUS layouts, come from [pyembroidery](https://github.com/EmbroidePy/pyembroidery), used under this licence:
 
 ```text
 MIT License
@@ -27,6 +27,35 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+```
+
+## libembroidery
+
+Our knowledge of the VIP layout, and the table that unscrambles its colours, come from libembroidery, part of [Embroidermodder](https://github.com/Embroidermodder/Embroidermodder). The table is unchanged, but the code that uses it is our own. libembroidery is used under this licence:
+
+```text
+zlib/libpng License
+=======================
+
+Copyright (c) `2018` `Embroidermodder and Josh Varga`
+
+This software is provided 'as-is', without any express or implied warranty. In
+no event will the authors be held liable for any damages arising from the use of
+this software.
+
+Permission is granted to anyone to use this software for any purpose, including
+commercial applications, and to alter it and redistribute it freely, subject to
+the following restrictions:
+
+1.  The origin of this software must not be misrepresented; you must not claim
+    that you wrote the original software. If you use this software in a product,
+    an acknowledgment in the product documentation would be appreciated but is
+    not required.
+
+2.  Altered source versions must be plainly marked as such, and must not be
+    misrepresented as being the original software.
+
+3.  This notice may not be removed or altered from any source distribution.
 ```
 
 ## Libraries
