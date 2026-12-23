@@ -19,6 +19,8 @@ beforeEach(() => {
     path,
     trail: [{ name: 'A', path }],
     folders,
+    archives: [],
+    archive: null,
     designs: designs.map((file) => design(file, ready())),
   }));
   vi.mocked(api.createFolder)

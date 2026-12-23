@@ -31,6 +31,8 @@ beforeEach(() => {
     path,
     trail: [folder(path)],
     folders: [],
+    archives: [],
+    archive: null,
     designs: [],
   }));
   vi.mocked(api.whichExist).mockImplementation(async (paths) =>

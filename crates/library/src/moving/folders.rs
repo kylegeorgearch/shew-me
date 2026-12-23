@@ -53,7 +53,7 @@ fn contents(folder: &Path) -> io::Result<Vec<Entry>> {
 
 /// Files the computer makes for itself, and makes again when needed. They come
 /// and go, so they would make identical folders look different.
-fn is_system_file(name: &OsStr) -> bool {
+pub(crate) fn is_system_file(name: &OsStr) -> bool {
     let name = name.to_string_lossy();
     name.starts_with("._") || name == ".DS_Store" || name.eq_ignore_ascii_case("thumbs.db")
 }

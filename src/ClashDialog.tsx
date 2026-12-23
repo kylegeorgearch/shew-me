@@ -4,7 +4,7 @@ import { Modal } from './Modal';
 import { NameList } from './NameList';
 
 interface ClashProps {
-  kind: TransferKind;
+  kind: TransferKind | 'unzip';
   names: string[];
   folderName: string;
   onChoose: (choice: OnClash) => void;
@@ -31,9 +31,13 @@ export function ClashDialog(props: ClashProps) {
           Keep both (add a number to the name)
         </button>
         <button type="button" onClick={() => onChoose('skip')}>
-          {kind === 'copy'
-            ? 'Skip these and copy the rest'
-            : 'Leave these where they are and move the rest'}
+          {
+            {
+              copy: 'Skip these and copy the rest',
+              move: 'Leave these where they are and move the rest',
+              unzip: 'Skip these and unzip the rest',
+            }[kind]
+          }
         </button>
         <button type="button" onClick={onCancel}>
           Cancel

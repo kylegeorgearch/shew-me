@@ -9,9 +9,14 @@ export const Tile = memo(function Tile({ item }: { item: Item }) {
   if (item.kind === 'folder') {
     return (
       <>
-        <div className="picture folder-picture" aria-hidden="true" />
+        <div
+          className={`picture folder-picture ${item.isArchive ? 'zip' : ''}`}
+          aria-hidden="true"
+        />
         <div className="tile-name">{item.folder.name}</div>
-        <div className="tile-detail">Folder</div>
+        <div className="tile-detail">
+          {item.isArchive ? 'Zip file' : 'Folder'}
+        </div>
       </>
     );
   }

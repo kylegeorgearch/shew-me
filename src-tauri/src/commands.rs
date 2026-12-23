@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use shew_library::{
-    Failure, FileStamp, Folder, Library, Move, MoveReport, OnClash, Outcome, Progress, Query,
-    Sameness, ScanProgress, Totals,
+    Extraction, Failure, FileStamp, Folder, Library, Move, MoveReport, OnClash, Outcome, Progress,
+    Query, Sameness, ScanProgress, Totals,
 };
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State, WebviewWindow};
@@ -18,7 +18,11 @@ pub struct OpenFolder {
     /// This folder and everything above it, from the top down.
     trail: Vec<Folder>,
     folders: Vec<Folder>,
+    /// Zip files, which can be opened too.
+    archives: Vec<Folder>,
     designs: Vec<DesignFile>,
+    /// The zip file this is, or is inside. Nothing in one can change.
+    archive: Option<PathBuf>,
 }
 
 #[derive(Clone, Serialize)]
@@ -76,6 +80,8 @@ pub fn open_folder(
     Ok(OpenFolder {
         trail: shew_library::trail(&path),
         folders: contents.folders,
+        archives: contents.archives,
+        archive: shew_library::archive_of(&path).map(Path::to_owned),
         designs,
         path,
     })
@@ -256,6 +262,9 @@ pub fn open_design(path: PathBuf) -> Result<(), String> {
     if !shew_library::is_design(&path) {
         return Err("it isn't a design".to_owned());
     }
+    if shew_library::is_in_archive(&path) {
+        return Err("it's inside a zip file, so unpack it first".to_owned());
+    }
     if !path.is_file() {
         return Err("it can't be found. It may have been moved, or its drive unplugged".to_owned());
     }
@@ -281,6 +290,55 @@ pub fn delete(paths: Vec<PathBuf>) -> Vec<Failure> {
 #[tauri::command(async)]
 pub fn undo_copy(copied: Vec<Move>, library: State<Library>) -> MoveReport {
     library.undo_copies(copied)
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExtractRequest {
+    zip: PathBuf,
+    /// Paths inside the zip file. Empty for everything.
+    chosen: Vec<PathBuf>,
+    folder: PathBuf,
+    /// Puts everything in a new folder with this name.
+    new_folder: Option<String>,
+    /// Moves the zip file to the Recycle Bin, if everything was unpacked.
+    delete_zip: bool,
+}
+
+/// Unpacks a zip file. Without `on_clash`, nothing happens if any names are
+/// already taken.
+#[tauri::command(async)]
+pub fn extract(
+    request: ExtractRequest,
+    on_clash: Option<OnClash>,
+    library: State<Library>,
+) -> Result<MoveResult, String> {
+    let new_folder = request
+        .new_folder
+        .map(|name| shew_library::check_name(&name))
+        .transpose()?;
+    let extraction = Extraction {
+        zip: request.zip,
+        chosen: request.chosen,
+        to: request.folder,
+        new_folder,
+    };
+    let explain = |error: io::Error| shew_library::explain(&error);
+    if on_clash.is_none() {
+        let names = shew_library::extraction_clashes(&extraction).map_err(explain)?;
+        if !names.is_empty() {
+            return Ok(MoveResult::Clash { names });
+        }
+    }
+    let mut report = library
+        .extract(&extraction, on_clash.unwrap_or(OnClash::Refuse))
+        .map_err(explain)?;
+    let is_complete =
+        !report.cancelled && report.failed.is_empty() && on_clash != Some(OnClash::Skip);
+    if request.delete_zip && is_complete {
+        report.failed = shew_library::recycle(vec![extraction.zip]);
+    }
+    Ok(MoveResult::Done(report))
 }
 
 /// How the current copy or move is getting on.
@@ -325,7 +383,7 @@ pub fn subfolders(path: PathBuf) -> Result<Vec<Folder>, String> {
 /// Whether a folder can be reached at the moment.
 #[tauri::command(async)]
 pub fn is_there(path: PathBuf) -> bool {
-    path.is_dir()
+    path.is_dir() || shew_library::is_in_archive(&path)
 }
 
 /// Finds a missing folder on other drives. Each has its drive's name.

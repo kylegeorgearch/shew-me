@@ -33,7 +33,14 @@ export function Contents(props: ContentsProps) {
     () =>
       sets
         ? arrangeSets(sets)
-        : arrange(folder.folders, folder.designs, outcomes, sortBy, isReversed),
+        : arrange(
+            folder.folders,
+            folder.archives,
+            folder.designs,
+            outcomes,
+            sortBy,
+            isReversed,
+          ),
     [folder, sets, outcomes, sortBy, isReversed],
   );
   const total = folder.designs.length;
@@ -78,6 +85,7 @@ export function Contents(props: ContentsProps) {
           key={folder.path}
           folderPath={folder.path}
           items={items}
+          isFixed={folder.archive !== null}
           selection={selection}
           cutPaths={props.cutPaths}
           onSelect={(path, options) => {

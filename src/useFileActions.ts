@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   api,
+  type ExtractRequest,
   type Failure,
   type Folder,
   type Move,
@@ -8,6 +9,7 @@ import {
   type Progress,
   type Report,
   type TransferKind,
+  type TransferResult,
 } from './api';
 import { fileName, plural } from './format';
 import type { Chosen } from './items';
@@ -22,10 +24,11 @@ interface Clipboard {
 }
 
 interface Clash {
-  kind: TransferKind;
-  chosen: Chosen;
+  kind: TransferKind | 'unzip';
   folder: Folder;
   names: string[];
+  /** Tries again, now that the user has decided. */
+  retry: (choice: OnClash) => void;
 }
 
 interface Changed {
@@ -37,10 +40,15 @@ interface Changed {
 /** Only the user can undo this, so undo has to say so. */
 interface Deleted {
   kind: 'deleted';
-  noun: Chosen['noun'];
+  noun: Chosen['noun'] | 'zip file';
 }
 
-type Done = Changed | Deleted;
+interface Unzipped {
+  kind: 'unzipped';
+  paths: string[];
+}
+
+type Done = Changed | Deleted | Unzipped;
 
 /**
  * Changes to files, and what to tell the user about them. `onChanged` is given
@@ -115,7 +123,12 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
       );
       if (result.result === 'clash') {
         setNotice(undefined);
-        setClash({ kind, chosen, folder, names: result.names });
+        setClash({
+          kind,
+          folder,
+          names: result.names,
+          retry: (choice) => void transfer(kind, chosen, folder, choice),
+        });
         return;
       }
       // Copied items can be pasted again. Moved ones have gone.
@@ -137,6 +150,61 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
       }
     });
 
+  /** `onUnzipped` is called if anything was unzipped. */
+  const unzip = async (
+    request: ExtractRequest,
+    folder: Folder,
+    onUnzipped: () => void,
+    onClash?: OnClash,
+  ): Promise<void> =>
+    run(async () => {
+      setClash(undefined);
+      setNotice('Unzipping…');
+      const name = fileName(request.zip);
+      let result: TransferResult;
+      try {
+        result = await follow(api.extract(request, onClash));
+      } catch (error) {
+        setNotice(
+          `“${name}” couldn’t be unzipped: ${String(error).replace(/\.$/, '')}.`,
+        );
+        return;
+      }
+      if (result.result === 'clash') {
+        setNotice(undefined);
+        setClash({
+          kind: 'unzip',
+          folder,
+          names: result.names,
+          retry: (choice) => void unzip(request, folder, onUnzipped, choice),
+        });
+        return;
+      }
+      const paths = result.moved.map((item) => item.to);
+      if (paths.length > 0) {
+        // Undoing starts with the zip file, or everything would be in the bin.
+        const isDeleted =
+          request.deleteZip && onClash !== 'skip' && result.failed.length === 0;
+        setDone([
+          ...done,
+          { kind: 'unzipped', paths },
+          ...(isDeleted
+            ? [{ kind: 'deleted' as const, noun: 'zip file' as const }]
+            : []),
+        ]);
+        onUnzipped();
+      }
+      finish(
+        result,
+        paths.length > 0 && `Unzipped “${name}” to “${folder.name}”.`,
+        paths.length > 0 && request.deleteZip ? 'deleted' : 'unzipped',
+      );
+      if (paths.length + result.failed.length === 0) {
+        const start = result.cancelled ? 'Cancelled. ' : '';
+        setNotice(`${start}Nothing was unzipped.`);
+      }
+    });
+
   const undo = () =>
     run(async () => {
       const last = done.at(-1);
@@ -146,6 +214,18 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
         setDone(done.slice(0, -1));
         setNotice(
           `To get deleted ${last.noun}s back, restore them from the ${BIN}.`,
+        );
+        return;
+      }
+      if (last.kind === 'unzipped') {
+        // Not deleted for good, as they may have been changed since.
+        const failed = await api.delete(last.paths);
+        setDone(done.slice(0, -1));
+        const isUndone = failed.length < last.paths.length;
+        finish(
+          { moved: [], failed, cancelled: false },
+          isUndone && `Undone: what was unzipped is now in the ${BIN}.`,
+          'removed',
         );
         return;
       }
@@ -238,6 +318,7 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
     },
     cancelClash: () => setClash(undefined),
     transfer,
+    unzip,
     undo,
     deleteChosen,
     openDesign,

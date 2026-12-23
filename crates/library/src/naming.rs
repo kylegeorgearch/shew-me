@@ -13,6 +13,11 @@ pub fn create_folder(parent: &Path, name: &str) -> Result<PathBuf, String> {
     Ok(path)
 }
 
+/// Makes sure a new name is allowed. Returns it without any spaces around it.
+pub fn check_name(name: &str) -> Result<String, String> {
+    check(name).map(str::to_owned)
+}
+
 impl Library {
     /// Renames a folder or design. A design keeps its extension, so `name`
     /// shouldn't include it.
@@ -39,9 +44,8 @@ impl Library {
 
 /// Windows' rules apply on every system, because drives get shared. Returns the
 /// name without any spaces around it.
-fn check(name: &str) -> Result<&str, String> {
+pub(crate) fn check(name: &str) -> Result<&str, String> {
     const NOT_ALLOWED: &str = r#"<>:"/\|?*"#;
-    const RESERVED: [&str; 4] = ["CON", "PRN", "AUX", "NUL"];
     // Windows allows 255, but leave room for an extension and a number.
     const MAX_LENGTH: usize = 200;
 
@@ -61,19 +65,25 @@ fn check(name: &str) -> Result<&str, String> {
     if name.encode_utf16().count() > MAX_LENGTH {
         return Err("This name is too long.".to_owned());
     }
-    // Also reserved with an extension, such as "NUL.pes".
-    let base = name.split('.').next().unwrap_or(name).trim_end();
-    let base = base.to_ascii_uppercase();
-    let is_port = (base.starts_with("COM") || base.starts_with("LPT"))
-        && base.len() == 4
-        && base.ends_with(|c: char| c.is_ascii_digit());
-    if is_port || RESERVED.contains(&base.as_str()) {
+    if is_reserved(name) {
         return Err(format!("Windows doesn't allow the name “{name}”."));
     }
     Ok(name)
 }
 
-fn sentence(message: &str) -> String {
+/// Windows keeps some names for itself, even with an extension, such as
+/// "NUL.pes".
+pub(crate) fn is_reserved(name: &str) -> bool {
+    const RESERVED: [&str; 4] = ["CON", "PRN", "AUX", "NUL"];
+    let base = name.split('.').next().unwrap_or(name).trim_end();
+    let base = base.to_ascii_uppercase();
+    let is_port = (base.starts_with("COM") || base.starts_with("LPT"))
+        && base.len() == 4
+        && base.ends_with(|c: char| c.is_ascii_digit());
+    is_port || RESERVED.contains(&base.as_str())
+}
+
+pub(crate) fn sentence(message: &str) -> String {
     let mut chars = message.chars();
     let first = chars.next().map(|c| c.to_uppercase().to_string());
     format!("{}{}.", first.unwrap_or_default(), chars.as_str())

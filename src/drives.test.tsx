@@ -38,6 +38,8 @@ beforeEach(() => {
             path,
             trail: [drive(path[1]!), { name: 'Roses', path }],
             folders: [],
+            archives: [],
+            archive: null,
             designs: [design(`${path}/1.pes`, ready())],
           }
         : // The app rejects with plain messages, not Error objects.

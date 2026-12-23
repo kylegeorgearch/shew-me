@@ -1,6 +1,7 @@
 //! Moves, copies and renames files and folders without ever overwriting or
 //! losing one.
 
+mod extract;
 mod folders;
 mod task;
 
@@ -11,6 +12,8 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::{colour_lists, leftovers};
+pub use extract::{Extraction, extraction_clashes};
+pub(crate) use folders::is_system_file;
 use task::THREADS;
 pub(crate) use task::each;
 pub use task::{Progress, Task};
@@ -708,7 +711,8 @@ fn numbered(path: &Path, number: u32) -> PathBuf {
     path.with_file_name(name)
 }
 
-pub(crate) fn explain(error: &io::Error) -> String {
+/// Says what went wrong in plain words.
+pub fn explain(error: &io::Error) -> String {
     match error.kind() {
         io::ErrorKind::AlreadyExists => "there is already something with this name".to_owned(),
         io::ErrorKind::NotFound => {

@@ -10,7 +10,7 @@ use shew_design::Fingerprint;
 use crate::examine::look;
 use crate::library::{lock, threads};
 use crate::moving::each;
-use crate::{FileStamp, Library, Outcome, is_unplugged, list};
+use crate::{FileStamp, Library, Outcome, is_in_archive, is_unplugged, list};
 
 /// Few enough that it soon stops when asked to.
 const AT_ONCE: usize = 64;
@@ -69,7 +69,8 @@ impl Library {
             // round in circles.
             let inside = contents.folders.into_iter().rev();
             folders.extend(inside.map(|folder| folder.path).filter(|path| {
-                std::fs::symlink_metadata(path).is_ok_and(|metadata| !metadata.is_symlink())
+                is_in_archive(path)
+                    || std::fs::symlink_metadata(path).is_ok_and(|metadata| !metadata.is_symlink())
             }));
 
             let total = contents.designs.len();

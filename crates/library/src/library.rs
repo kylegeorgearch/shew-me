@@ -18,7 +18,7 @@ type Report = Arc<dyn Fn(PathBuf, Outcome) + Send + Sync>;
 pub struct Library {
     pub(crate) shared: Arc<Shared>,
     /// The copy or move in progress. There is only ever one.
-    task: Task,
+    pub(crate) task: Task,
 }
 
 pub(crate) struct Shared {
@@ -26,7 +26,7 @@ pub(crate) struct Shared {
     queue: Mutex<Queue>,
     changed: Condvar,
     /// Held while files are being changed. One job at a time.
-    job: Mutex<()>,
+    pub(crate) job: Mutex<()>,
 }
 
 #[derive(Default)]

@@ -2,6 +2,7 @@
 //!
 //! This library must not depend on Tauri, so it can be tested without the app.
 
+mod archive;
 mod browse;
 mod cache;
 mod colour_lists;
@@ -16,14 +17,19 @@ mod recycling;
 mod scan;
 mod search;
 
+pub use archive::{archive_of, is_in_archive};
 pub use browse::{Contents, Folder, has_subfolders, is_design, list, trail};
 pub use cache::Cache;
 pub use drives::{find_elsewhere, is_unplugged};
 pub use duplicates::{Duplicates, Sameness, Totals};
 pub use examine::{Colour, Examined, Outcome, Summary, examine, picture};
 pub use library::Library;
-pub use moving::{Failure, Move, MoveReport, OnClash, Progress, clashes, plan, plan_copy};
-pub use naming::create_folder;
+pub use moving::explain;
+pub use moving::{
+    Extraction, Failure, Move, MoveReport, OnClash, Progress, clashes, extraction_clashes, plan,
+    plan_copy,
+};
+pub use naming::{check_name, create_folder};
 pub use recycling::recycle;
 pub use scan::{Found, ScanProgress};
 pub use search::Query;
@@ -63,6 +69,13 @@ impl FileStamp {
 
     pub fn of(path: impl Into<PathBuf>) -> std::io::Result<Self> {
         let path = path.into();
+        if let Some((zip, inside)) = archive::split(&path) {
+            let mut stamp = archive::stamp_of(zip, inside)?;
+            if colour_lists::may_have_one(&path) {
+                stamp.colours = colour_lists::stamp(&archive::colour_lists_beside(zip, inside));
+            }
+            return Ok(stamp);
+        }
         let metadata = std::fs::metadata(&path)?;
         let lists: Vec<Self> = colour_lists::beside(&path)
             .into_iter()

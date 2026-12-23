@@ -95,7 +95,22 @@ export interface OpenFolder {
   /** This folder and everything above it, from the top down. */
   trail: Folder[];
   folders: Folder[];
+  /** Zip files, which can be opened too. */
+  archives: Folder[];
   designs: DesignFile[];
+  /** The zip file this is, or is inside. Nothing in one can change. */
+  archive: string | null;
+}
+
+export interface ExtractRequest {
+  zip: string;
+  /** Paths inside the zip file. Empty for everything. */
+  chosen: string[];
+  folder: string;
+  /** Puts everything in a new folder with this name. */
+  newFolder: string | null;
+  /** Moves the zip file to the bin, if everything was unpacked. */
+  deleteZip: boolean;
 }
 
 /** What to search for. Anything left out doesn't matter. */
@@ -219,6 +234,9 @@ export const api = {
   },
   /** Stops the current copy or move, then closes the window. */
   stopAndClose: () => invoke<void>('stop_and_close'),
+  /** Unpacks a zip file. Without `onClash`, nothing happens if any names are taken. */
+  extract: (request: ExtractRequest, onClash?: OnClash) =>
+    invoke<TransferResult>('extract', { request, onClash }),
   /** Removes copies that are still the same as their originals. */
   undoCopy: (copied: Move[]) => invoke<Report>('undo_copy', { copied }),
   /** Resolves to where the new folder is. */

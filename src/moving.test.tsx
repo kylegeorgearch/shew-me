@@ -34,6 +34,8 @@ beforeEach(() => {
     path,
     trail: [folder(path)],
     folders: path === '/A' ? [folder('/A/C')] : [],
+    archives: [],
+    archive: null,
     designs: [...files]
       .filter((file) => file.startsWith(`${path}/`))
       .map((file) => design(file, ready())),
