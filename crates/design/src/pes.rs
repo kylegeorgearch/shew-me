@@ -4,9 +4,12 @@
 //! "PEC" section with the exact stitches for the machine. Every version has the
 //! PEC section, so stitches come from there. Its colours are numbers in a fixed
 //! palette. Version 5 onwards also lists the real threads in the header, which
-//! we prefer when they can be read.
+//! we prefer when they can be read. The machine's stitches may be turned on their
+//! side, which `orientation` puts right.
 //!
 //! The layout follows pyembroidery's reader (see THIRD_PARTY.md).
+
+mod orientation;
 
 use crate::reader::{Reader, clean_text};
 use crate::{Block, Design, Error, Point, Rgb, Thread, brother};
@@ -14,6 +17,7 @@ use crate::{Block, Design, Error, Point, Rgb, Thread, brother};
 const NAME: usize = 3;
 const NAME_LENGTH: usize = 16;
 const COLOUR_COUNT: usize = 48;
+const SIZE: usize = 520;
 const STITCHES: usize = 528;
 
 const LONG: u8 = 0x80;
@@ -129,7 +133,7 @@ fn read_pec(data: &[u8], start: usize, format: String, header: Header) -> Result
     let stitches = read_stitches(&pec[STITCHES..]);
 
     // Blocks can outnumber the listed colours in a damaged file.
-    let blocks = stitches
+    let mut blocks: Vec<Block> = stitches
         .blocks
         .into_iter()
         .enumerate()
@@ -142,6 +146,15 @@ fn read_pec(data: &[u8], start: usize, format: String, header: Header) -> Result
         })
         .filter(|block| !block.runs.is_empty())
         .collect();
+
+    let mut size = Reader::at(pec, SIZE);
+    if let (Some(width), Some(height)) = (size.u16(), size.u16()) {
+        let size = orientation::Size {
+            width: i32::from(width),
+            height: i32::from(height),
+        };
+        orientation::make_upright(&mut blocks, &data[..start], size);
+    }
 
     Ok(Design {
         format,
