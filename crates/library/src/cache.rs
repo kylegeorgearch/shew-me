@@ -173,11 +173,25 @@ impl Cache {
     }
 
     /// Keeps what is known about the designs in a folder, and in any folders
-    /// inside it, when it is renamed.
-    pub fn folder_renamed(&self, from: &Path, to: &Path) {
+    /// inside it, when it is moved or renamed.
+    pub fn folder_moved(&self, from: &Path, to: &Path) {
         if let (Some(from), Some(to)) = (from.to_str(), to.to_str()) {
             let _ = self.connection.execute(
                 "UPDATE OR REPLACE design SET folder = ?2 || substr(folder, length(?1) + 1)
+                 WHERE folder = ?1 OR substr(folder, 1, length(?1) + 1) = ?1 || ?3",
+                [from, to, std::path::MAIN_SEPARATOR_STR],
+            );
+        }
+    }
+
+    /// Uses what is known about the designs in a folder for a copy of it.
+    pub fn folder_copied(&self, from: &Path, to: &Path) {
+        if let (Some(from), Some(to)) = (from.to_str(), to.to_str()) {
+            let _ = self.connection.execute(
+                "INSERT OR REPLACE INTO design
+                 SELECT ?2 || substr(folder, length(?1) + 1), file, size, modified, outcome,
+                     fingerprint, thumbnail_size, thumbnail
+                 FROM design
                  WHERE folder = ?1 OR substr(folder, 1, length(?1) + 1) = ?1 || ?3",
                 [from, to, std::path::MAIN_SEPARATOR_STR],
             );

@@ -1,5 +1,7 @@
-//! Moves, copies and renames files without ever overwriting or losing one. Folders can
-//! be renamed, but not moved.
+//! Moves, copies and renames files and folders without ever overwriting or
+//! losing one.
+
+mod folders;
 
 use std::ffi::OsString;
 use std::fs::{self, File, OpenOptions};
@@ -114,9 +116,8 @@ pub fn move_files(
 /// Returns where the file went, or `None` if it was skipped.
 fn move_file(from: &Path, to: &Path, on_clash: OnClash) -> io::Result<Option<PathBuf>> {
     let kind = fs::symlink_metadata(from)?.file_type();
-    let is_rename = from.parent() == to.parent();
-    if !kind.is_file() && !(kind.is_dir() && is_rename) {
-        return Err(io::Error::other("only files can be moved"));
+    if !kind.is_file() && !kind.is_dir() {
+        return Err(io::Error::other("it's a link, which can't be moved"));
     }
     // Changing only the capitals in a name finds the file itself in the way.
     if from != to && is_same_file(from, to) {
@@ -124,12 +125,16 @@ fn move_file(from: &Path, to: &Path, on_clash: OnClash) -> io::Result<Option<Pat
         return Ok(Some(to.to_owned()));
     }
     if kind.is_dir() {
-        // Unlike a file, a folder never replaces anything with contents.
-        if is_taken(to) {
-            return Err(io::ErrorKind::AlreadyExists.into());
+        let Some(to) = folder_name(from, to, on_clash)? else {
+            return Ok(None);
+        };
+        match folders::rename(from, &to) {
+            Err(error) if error.kind() == io::ErrorKind::CrossesDevices => {
+                folders::move_between_drives(from, &to)?;
+            }
+            result => result?,
         }
-        fs::rename(from, to)?;
-        return Ok(Some(to.to_owned()));
+        return Ok(Some(to));
     }
     let Some(place) = claim(to, on_clash)? else {
         return Ok(None);
@@ -179,8 +184,16 @@ pub fn copy_files(
 
 /// Returns where the copy is, or `None` if it was skipped.
 fn copy_file(from: &Path, to: &Path, on_clash: OnClash) -> io::Result<Option<PathBuf>> {
-    if !fs::symlink_metadata(from)?.is_file() {
-        return Err(io::Error::other("only files can be copied"));
+    let kind = fs::symlink_metadata(from)?.file_type();
+    if kind.is_dir() {
+        let Some(to) = folder_name(from, to, on_clash)? else {
+            return Ok(None);
+        };
+        folders::copy(from, &to)?;
+        return Ok(Some(to));
+    }
+    if !kind.is_file() {
+        return Err(io::Error::other("it's a link, which can't be copied"));
     }
     let Some(place) = claim(to, on_clash)? else {
         return Ok(None);
@@ -206,15 +219,48 @@ pub fn undo_copies(copies: Vec<Move>) -> MoveReport {
 }
 
 fn remove_copy(original: &Path, copy: &Path) -> io::Result<()> {
-    if !fs::symlink_metadata(copy)?.is_file() || is_same_file(original, copy) {
+    let kind = fs::symlink_metadata(copy)?.file_type();
+    if !(kind.is_file() || kind.is_dir()) || is_same_file(original, copy) {
         return Err(io::Error::other("it isn't a copy any more"));
     }
-    if !original.is_file() || !has_same_contents(original, copy)? {
+    let is_same = if kind.is_dir() {
+        original.is_dir() && folders::is_same(original, copy)?
+    } else {
+        original.is_file() && has_same_contents(original, copy)?
+    };
+    if !is_same {
         return Err(io::Error::other(
             "it's no longer the same as the original, so it was kept",
         ));
     }
-    fs::remove_file(copy)
+    if kind.is_dir() {
+        fs::remove_dir_all(copy)
+    } else {
+        fs::remove_file(copy)
+    }
+}
+
+/// Finds a name for a folder, or another like it if both are being kept. `None`
+/// means the folder should be skipped.
+fn folder_name(from: &Path, to: &Path, on_clash: OnClash) -> io::Result<Option<PathBuf>> {
+    if folders::is_inside(from, to) {
+        return Err(io::Error::other("a folder can't go inside itself"));
+    }
+    if !is_taken(to) {
+        return Ok(Some(to.to_owned()));
+    }
+    match on_clash {
+        OnClash::Refuse => Err(io::ErrorKind::AlreadyExists.into()),
+        OnClash::Skip => Ok(None),
+        OnClash::KeepBoth => Ok((2..)
+            .map(|number| {
+                // Unlike a file, "Dr. Rose" has no extension.
+                let mut name = to.file_name().unwrap_or_default().to_owned();
+                name.push(format!(" ({number})"));
+                to.with_file_name(name)
+            })
+            .find(|path| !is_taken(path))),
+    }
 }
 
 /// Claims a name for a file, or another like it if both are being kept. `None`
@@ -299,13 +345,25 @@ fn copy_into_place(from: &Path, to: &Path) -> io::Result<()> {
 }
 
 fn copy_and_check(from: &Path, to: &Path) -> io::Result<()> {
-    let modified = fs::metadata(from)?.modified()?;
+    let metadata = fs::metadata(from)?;
+    let modified = metadata.modified()?;
     fs::copy(from, to)?;
+    // The copy is protected too, which would stop its date being set.
+    let is_protected = metadata.permissions().readonly();
+    if is_protected {
+        let mut permissions = metadata.permissions();
+        #[allow(clippy::permissions_set_readonly_false)]
+        permissions.set_readonly(false);
+        fs::set_permissions(to, permissions)?;
+    }
     let copy = OpenOptions::new().read(true).write(true).open(to)?;
     copy.set_modified(modified)?;
     // Make sure it's really on the drive before the original goes.
     copy.sync_all()?;
     drop(copy);
+    if is_protected {
+        fs::set_permissions(to, metadata.permissions())?;
+    }
     if !has_same_contents(from, to)? {
         return Err(io::Error::other("the copy didn't match the original"));
     }
@@ -475,11 +533,9 @@ mod tests {
     #[test]
     fn a_failure_leaves_nothing_behind_and_does_not_stop_the_rest() {
         let (_root, a, b) = folders();
-        let folder = a.join("folder.pes");
-        fs::create_dir(&folder).unwrap();
-        let files = [a.join("gone.pes"), folder, write(&a, "1.pes", "one")];
+        let files = [a.join("gone.pes"), write(&a, "1.pes", "one")];
         let report = move_files(plan(&files, &b), OnClash::Refuse, |_| {});
-        assert_eq!(report.failed.len(), 2);
+        assert_eq!(report.failed.len(), 1);
         assert_eq!(names(&b), ["1.pes"]);
 
         let file = b.join("1.pes");
@@ -607,5 +663,177 @@ mod tests {
         assert!(has_same_contents(&one, &write(&b, "2", "same length!")).unwrap());
         assert!(!has_same_contents(&one, &write(&b, "3", "same length?")).unwrap());
         assert!(!has_same_contents(&one, &write(&b, "4", "shorter")).unwrap());
+    }
+
+    /// "Animals" in folder "a", with a design, a folder and other files.
+    fn animals(a: &Path) -> PathBuf {
+        let animals = a.join("Animals");
+        fs::create_dir_all(animals.join("Cats/Empty")).unwrap();
+        write(&animals, "hare.pes", "hare");
+        write(&animals, ".hidden", "secret");
+        write(&animals.join("Cats"), "notes.txt", "notes");
+        animals
+    }
+
+    fn assert_animals(folder: &Path) {
+        assert_eq!(names(folder), [".hidden", "Cats", "hare.pes"]);
+        assert_eq!(names(&folder.join("Cats")), ["Empty", "notes.txt"]);
+        assert_eq!(read(&folder.join("hare.pes")), "hare");
+        assert_eq!(read(&folder.join(".hidden")), "secret");
+        assert_eq!(read(&folder.join("Cats/notes.txt")), "notes");
+    }
+
+    #[test]
+    fn moves_a_folder_and_back_again() {
+        let (_root, a, b) = folders();
+        let from = animals(&a);
+        let moves = plan(std::slice::from_ref(&from), &b);
+        let report = move_files(moves, OnClash::Refuse, |_| {});
+        assert_eq!(report.moved[0].to, b.join("Animals"));
+        assert!(names(&a).is_empty());
+        assert_animals(&b.join("Animals"));
+
+        let back = plan(&[b.join("Animals")], &a);
+        move_files(back, OnClash::Refuse, |_| {});
+        assert!(names(&b).is_empty());
+        assert_animals(&from);
+    }
+
+    #[test]
+    fn moves_a_folder_between_drives() {
+        let (_root, a, b) = folders();
+        let from = animals(&a);
+        folders::move_between_drives(&from, &b.join("Animals")).unwrap();
+        assert!(names(&a).is_empty());
+        assert_eq!(names(&b), ["Animals"]);
+        assert_animals(&b.join("Animals"));
+    }
+
+    #[test]
+    fn copies_a_folder_and_undoes_it() {
+        let (_root, a, b) = folders();
+        let from = animals(&a);
+        let report = copy_files(
+            plan_copy(std::slice::from_ref(&from), &b),
+            OnClash::Refuse,
+            |_| {},
+        );
+        assert_animals(&from);
+        assert_animals(&b.join("Animals"));
+        assert_eq!(names(&b), ["Animals"]);
+
+        assert!(undo_copies(report.moved).failed.is_empty());
+        assert_animals(&from);
+        assert!(names(&b).is_empty());
+    }
+
+    #[test]
+    fn undo_keeps_a_copied_folder_that_has_changed() {
+        let (_root, a, b) = folders();
+        let from = animals(&a);
+        let copied = copy_files(
+            plan_copy(std::slice::from_ref(&from), &b),
+            OnClash::Refuse,
+            |_| {},
+        )
+        .moved;
+        let extra = write(&b.join("Animals/Cats"), "new.pes", "new");
+        assert_eq!(undo_copies(copied.clone()).failed.len(), 1);
+        assert_eq!(read(&extra), "new");
+
+        fs::remove_file(&extra).unwrap();
+        write(&b.join("Animals"), "hare.pes", "HARE");
+        assert_eq!(undo_copies(copied).failed.len(), 1);
+        assert_eq!(read(&b.join("Animals/hare.pes")), "HARE");
+    }
+
+    #[test]
+    fn never_merges_folders() {
+        let (_root, a, b) = folders();
+        let from = animals(&a);
+        fs::create_dir(b.join("Animals")).unwrap();
+        let moves = plan(std::slice::from_ref(&from), &b);
+        assert_eq!(clashes(&moves), ["Animals"]);
+        assert_eq!(
+            move_files(moves.clone(), OnClash::Refuse, |_| {})
+                .failed
+                .len(),
+            1
+        );
+        assert!(
+            move_files(moves.clone(), OnClash::Skip, |_| {})
+                .moved
+                .is_empty()
+        );
+        assert_animals(&from);
+
+        move_files(moves, OnClash::KeepBoth, |_| {});
+        assert!(names(&b.join("Animals")).is_empty());
+        assert_animals(&b.join("Animals (2)"));
+    }
+
+    #[test]
+    fn copying_a_folder_beside_itself_adds_a_number() {
+        let (_root, a, _b) = folders();
+        let folder = a.join("Dr. Rose");
+        fs::create_dir(&folder).unwrap();
+        copy_files(plan_copy(&[folder], &a), OnClash::Refuse, |_| {});
+        assert_eq!(names(&a), ["Dr. Rose", "Dr. Rose (2)"]);
+    }
+
+    #[test]
+    fn a_folder_cannot_go_inside_itself() {
+        let (_root, a, _b) = folders();
+        let from = animals(&a);
+        for target in [from.clone(), from.join("Cats")] {
+            let paths = [from.clone()];
+            let moved = move_files(plan(&paths, &target), OnClash::KeepBoth, |_| {});
+            let copied = copy_files(plan_copy(&paths, &target), OnClash::KeepBoth, |_| {});
+            for report in [moved, copied] {
+                assert_eq!(report.failed[0].message, "a folder can't go inside itself");
+            }
+        }
+        assert_animals(&from);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_that_cannot_be_copied_whole_is_left_alone() {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+        let (_root, a, b) = folders();
+        let from = animals(&a);
+        let to = b.join("Animals");
+        let link = from.join("Cats/link");
+        symlink("/", &link).unwrap();
+        assert!(folders::move_between_drives(&from, &to).is_err());
+        fs::remove_file(&link).unwrap();
+
+        // Can't be read.
+        let hare = from.join("hare.pes");
+        fs::set_permissions(&hare, fs::Permissions::from_mode(0o000)).unwrap();
+        assert!(folders::move_between_drives(&from, &to).is_err());
+        fs::set_permissions(&hare, fs::Permissions::from_mode(0o644)).unwrap();
+
+        // Can be copied, but not removed.
+        fs::set_permissions(&a, fs::Permissions::from_mode(0o555)).unwrap();
+        assert!(folders::move_between_drives(&from, &to).is_err());
+        fs::set_permissions(&a, fs::Permissions::from_mode(0o755)).unwrap();
+
+        assert!(names(&b).is_empty());
+        assert_eq!(names(&a), ["Animals"]);
+        assert_animals(&from);
+    }
+
+    #[test]
+    fn copies_protected_files() {
+        let (_root, a, b) = folders();
+        let file = write(&a, "1.pes", "one");
+        let mut permissions = fs::metadata(&file).unwrap().permissions();
+        permissions.set_readonly(true);
+        fs::set_permissions(&file, permissions).unwrap();
+        let report = copy_files(plan_copy(&[file], &b), OnClash::Refuse, |_| {});
+        assert!(report.failed.is_empty(), "{:?}", report.failed);
+        let copy = fs::metadata(b.join("1.pes")).unwrap();
+        assert!(copy.permissions().readonly());
     }
 }

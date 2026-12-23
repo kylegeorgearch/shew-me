@@ -32,7 +32,7 @@ pub fn run() {
             commands::rename,
             commands::subfolders,
             commands::without_subfolders,
-            commands::transfer_designs,
+            commands::transfer,
             commands::undo_copy,
             commands::undo_move,
         ])

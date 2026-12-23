@@ -10,18 +10,18 @@ import { useState } from 'react';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { api, type DesignFile, type Outcome } from './api';
 import { Contents } from './Contents';
-import type { DropDesigns } from './dragging';
+import type { DropItems } from './dragging';
 import { NOTHING_SELECTED } from './selection';
 import { design, ready } from './testData';
 
 vi.mock('./api');
 
 const onOpenFolder = vi.fn<(path: string) => void>();
-const onDropDesigns = vi.fn<DropDesigns>();
+const onDropItems = vi.fn<DropItems>();
 
 beforeEach(() => {
   onOpenFolder.mockClear();
-  onDropDesigns.mockClear();
+  onDropItems.mockClear();
   vi.mocked(api.prioritise).mockReset().mockResolvedValue();
 });
 
@@ -43,7 +43,7 @@ function Example(props: {
       cutPaths={new Set()}
       onSelectionChange={setSelection}
       onOpenFolder={onOpenFolder}
-      onDropDesigns={onDropDesigns}
+      onDropItems={onDropItems}
     />
   );
 }
@@ -150,14 +150,21 @@ test('drags every selected design, or just the one if not selected', async () =>
   expect(drag('dragOver', tile('More')).defaultPrevented).toBe(true);
   drag('drop', tile('More'));
   const more = { name: 'More', path: '/a/More' };
-  expect(onDropDesigns).toHaveBeenLastCalledWith(
-    ['/a/1.pes', '/a/3.pes'],
+  expect(onDropItems).toHaveBeenLastCalledWith(
+    { paths: ['/a/1.pes', '/a/3.pes'], noun: 'design' },
     more,
   );
 
   drag('dragStart', tile('2.pes'));
   drag('drop', tile('More'));
-  expect(onDropDesigns).toHaveBeenLastCalledWith(['/a/2.pes'], more);
+  expect(onDropItems).toHaveBeenLastCalledWith(
+    { paths: ['/a/2.pes'], noun: 'design' },
+    more,
+  );
+
+  // A folder can be dragged too, but not into itself.
+  drag('dragStart', tile('More'));
+  expect(drag('dragOver', tile('More')).defaultPrevented).toBe(false);
 });
 
 test('scrolls to what was selected with the keyboard', async () => {

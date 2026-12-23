@@ -181,3 +181,33 @@ fn copied_designs_do_not_need_reading_again() {
     assert_eq!(open(&library, to.path(), 2), (3, vec![]));
     assert_eq!(open(&library, from.path(), 3), (3, vec![]));
 }
+
+#[test]
+fn designs_in_copied_and_moved_folders_do_not_need_reading_again() {
+    let root = tempfile::tempdir().unwrap();
+    let place = |name: &str| root.path().join(name);
+    for name in ["Designs/Animals/Cats", "Copies", "Moved"] {
+        std::fs::create_dir_all(place(name)).unwrap();
+    }
+    write_designs(&place("Designs/Animals"), 2);
+    write_designs(&place("Designs/Animals/Cats"), 1);
+    let library = Library::new(Cache::in_memory());
+    open(&library, &place("Designs/Animals"), 1);
+    open(&library, &place("Designs/Animals/Cats"), 2);
+
+    let animals = [place("Designs/Animals")];
+    library.copy_files(plan_copy(&animals, &place("Copies")), OnClash::Refuse);
+    library.move_files(plan(&animals, &place("Moved")), OnClash::Refuse);
+    let mut visit = 2;
+    for folder in ["Copies", "Moved"] {
+        for (inside, count) in [("Animals", 2), ("Animals/Cats", 1)] {
+            visit += 1;
+            let folder = place(folder).join(inside);
+            assert_eq!(
+                open(&library, &folder, visit),
+                (count, vec![]),
+                "{folder:?}"
+            );
+        }
+    }
+}

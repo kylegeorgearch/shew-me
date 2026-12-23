@@ -111,13 +111,13 @@ export const api = {
   /** Reads these designs before the rest of the folder. */
   prioritise: (paths: string[]) => invoke<void>('prioritise', { paths }),
   /** Without `onClash`, nothing happens if any names are already taken. */
-  transferDesigns: (
+  transfer: (
     kind: TransferKind,
     paths: string[],
     folder: string,
     onClash?: OnClash,
   ) =>
-    invoke<TransferResult>('transfer_designs', {
+    invoke<TransferResult>('transfer', {
       kind,
       paths,
       folder,
