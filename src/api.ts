@@ -120,6 +120,9 @@ export const api = {
       folder,
       onClash,
     }),
+  /** Moves designs to the bin. Resolves to any that are still there. */
+  deleteDesigns: (paths: string[]) =>
+    invoke<Failure[]>('delete_designs', { paths }),
   /** Removes copies that are still the same as their originals. */
   undoCopy: (copied: Move[]) => invoke<Report>('undo_copy', { copied }),
   /** Resolves to where the new folder is. */

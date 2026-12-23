@@ -8,6 +8,7 @@ mod examine;
 mod library;
 mod moving;
 mod naming;
+mod recycling;
 
 pub use browse::{Contents, Folder, list, trail};
 pub use cache::Cache;
@@ -15,6 +16,7 @@ pub use examine::{Colour, Examined, Outcome, Summary, examine, picture};
 pub use library::Library;
 pub use moving::{Failure, Move, MoveReport, OnClash, clashes, plan, plan_copy, undo_copies};
 pub use naming::create_folder;
+pub use recycling::recycle;
 
 use std::fs::Metadata;
 use std::path::PathBuf;

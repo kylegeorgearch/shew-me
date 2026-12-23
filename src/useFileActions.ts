@@ -9,6 +9,7 @@ import {
   type TransferKind,
 } from './api';
 import { fileName, plural } from './format';
+import { BIN, PASTE_KEYS } from './platform';
 
 /** Designs to be pasted, after cutting or copying with the keyboard. */
 interface Clipboard {
@@ -25,12 +26,17 @@ interface Clash {
   names: string[];
 }
 
-interface Done {
+interface Changed {
   kind: 'copied' | 'moved' | 'renamed';
   moves: Move[];
 }
 
-const isMac = navigator.userAgent.includes('Mac');
+/** Only the user can undo this, so undo has to say so. */
+interface Deleted {
+  kind: 'deleted';
+}
+
+type Done = Changed | Deleted;
 
 /**
  * Changes to files, and what to tell the user about them. `onChanged` is given
@@ -57,11 +63,10 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
     }
   };
 
-  const finish = (report: Report, success: string, failure: string) => {
+  /** `success` is false if nothing worked. */
+  const finish = (report: Report, success: string | false, failure: string) => {
     setNotice(
-      [report.moved.length > 0 && success, explain(report.failed, failure)]
-        .filter(Boolean)
-        .join(' '),
+      [success, explain(report.failed, failure)].filter(Boolean).join(' '),
     );
     onChanged(report.moved.map((item) => item.to));
   };
@@ -94,7 +99,8 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
       }
       const count = plural(result.moved.length, 'design');
       const verb = kind === 'copy' ? 'Copied' : 'Moved';
-      finish(result, `${verb} ${count} to “${folder.name}”.`, past);
+      const success = `${verb} ${count} to “${folder.name}”.`;
+      finish(result, result.moved.length > 0 && success, past);
       if (result.moved.length + result.failed.length === 0) {
         setNotice(`Nothing was ${past}.`);
       }
@@ -104,6 +110,12 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
     run(async () => {
       const last = done.at(-1);
       if (!last) return;
+      if (last.kind === 'deleted') {
+        // Don't undo whatever came before instead, unless they ask again.
+        setDone(done.slice(0, -1));
+        setNotice(`To get deleted designs back, restore them from the ${BIN}.`);
+        return;
+      }
       const report =
         last.kind === 'copied'
           ? await api.undoCopy(last.moves)
@@ -119,7 +131,21 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
         moved: `Undone: ${plural(count, 'design')} put back.`,
         renamed: `Undone: the name is “${fileName(last.moves[0]!.from)}” again.`,
       }[last.kind];
-      finish(report, success, last.kind === 'copied' ? 'removed' : 'put back');
+      finish(
+        report,
+        count > 0 && success,
+        last.kind === 'copied' ? 'removed' : 'put back',
+      );
+    });
+
+  const deleteDesigns = (paths: string[]) =>
+    run(async () => {
+      setNotice('Deleting…');
+      const failed = await api.deleteDesigns(paths);
+      const count = paths.length - failed.length;
+      if (count > 0) setDone([...done, { kind: 'deleted' }]);
+      const success = `Moved ${plural(count, 'design')} to the ${BIN}.`;
+      finish({ moved: [], failed }, count > 0 && success, 'deleted');
     });
 
   // These two reject with a message, for the dialog that asked for the name.
@@ -149,8 +175,9 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
     pickUp: (kind: TransferKind, paths: string[], from: string) => {
       setClipboard({ kind, paths, from });
       const count = plural(paths.length, 'design');
-      const paste = isMac ? '⌘V' : 'Ctrl+V';
-      setNotice(`${count} ready to ${kind}. Open a folder and press ${paste}.`);
+      setNotice(
+        `${count} ready to ${kind}. Open a folder and press ${PASTE_KEYS}.`,
+      );
     },
     putDown: () => {
       if (clipboard) setNotice(undefined);
@@ -159,6 +186,7 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
     cancelClash: () => setClash(undefined),
     transfer,
     undo,
+    deleteDesigns,
     createFolder,
     rename,
   };

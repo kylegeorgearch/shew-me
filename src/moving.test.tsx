@@ -194,3 +194,75 @@ test('says what could not be moved, and why', async () => {
   );
   expect(button('Undo')).toBeDisabled();
 });
+
+const choose = async (user: ReturnType<typeof userEvent.setup>, name: RegExp) =>
+  user.click(await screen.findByRole('option', { name }));
+
+test.each(['{Delete}', '{Backspace}', '{Meta>}{Backspace}{/Meta}'])(
+  'asks before deleting with %s',
+  async (keys) => {
+    vi.mocked(api.deleteDesigns).mockReset();
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByRole('option', { name: /1\.pes/ });
+    // Nothing is selected yet.
+    await user.keyboard(keys);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    await choose(user, /1\.pes/);
+    await user.keyboard(keys);
+    expect(
+      screen.getByRole('dialog', { name: 'Delete 1 design?' }),
+    ).toBeVisible();
+    await user.click(button('Cancel'));
+    expect(api.deleteDesigns).not.toHaveBeenCalled();
+  },
+);
+
+test('deletes, and undo explains instead of undoing something older', async () => {
+  vi.mocked(api.deleteDesigns)
+    .mockReset()
+    .mockImplementation(async (paths) => {
+      paths.forEach((path) => files.delete(path));
+      return [];
+    });
+  vi.mocked(api.undoMove).mockClear();
+  const user = userEvent.setup();
+  render(<App />);
+  await send(user, 'Move');
+  await vi.waitFor(() => expect(status()).toHaveTextContent('Moved 1 design'));
+
+  await choose(user, /2\.pes/);
+  await user.click(button('Delete'));
+  await user.click(
+    within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }),
+  );
+  await vi.waitFor(() =>
+    expect(status()).toHaveTextContent('Moved 1 design to the Recycle Bin.'),
+  );
+  expect(files).toEqual(new Set(['/B/1.pes']));
+
+  await user.click(button('Undo'));
+  await vi.waitFor(() =>
+    expect(status()).toHaveTextContent('restore them from'),
+  );
+  expect(api.undoMove).not.toHaveBeenCalled();
+  await user.click(button('Undo'));
+  await vi.waitFor(() => expect(status()).toHaveTextContent('put back'));
+});
+
+test('explains when a design cannot be deleted', async () => {
+  vi.mocked(api.deleteDesigns)
+    .mockReset()
+    .mockResolvedValue([{ path: '/A/1.pes', message: 'there is no bin' }]);
+  const user = userEvent.setup();
+  render(<App />);
+  await choose(user, /1\.pes/);
+  await user.keyboard('{Delete}{Enter}');
+  await vi.waitFor(() =>
+    expect(status().textContent).toBe(
+      '1 item couldn’t be deleted. 1.pes: there is no bin.',
+    ),
+  );
+  expect(button('Undo')).toBeDisabled();
+});
