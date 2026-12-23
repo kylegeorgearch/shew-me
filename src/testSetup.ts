@@ -3,3 +3,14 @@ import { cleanup } from '@testing-library/react';
 import { afterEach } from 'vitest';
 
 afterEach(cleanup);
+
+// jsdom doesn't lay anything out, so give everything a fixed size.
+Object.defineProperties(HTMLElement.prototype, {
+  clientWidth: { get: () => 800 },
+  clientHeight: { get: () => 600 },
+});
+globalThis.ResizeObserver = class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};

@@ -17,6 +17,7 @@ workspace = true
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+percent-encoding = "2"
 shew-library = { path = "../crates/library" }
 tauri = { version = "2", features = [] }
 serde = { version = "1", features = ["derive"] }

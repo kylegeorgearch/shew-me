@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core';
+import { Channel, convertFileSrc, invoke } from '@tauri-apps/api/core';
 
 export interface Folder {
   name: string;
@@ -11,6 +11,41 @@ export interface DesignFile {
   size: number;
   /** Milliseconds since 1970. */
   modified: number;
+  /** Null until the design has been read. */
+  outcome: Outcome | null;
+}
+
+export type Outcome =
+  | { status: 'ready'; summary: Summary }
+  | { status: 'failed'; message: string };
+
+export interface Summary {
+  format: string;
+  name: string | null;
+  /** Tenths of a millimetre. */
+  width: number;
+  /** Tenths of a millimetre. */
+  height: number;
+  stitches: number;
+  jumps: number;
+  trims: number;
+  threadChanges: number;
+  colours: Colour[];
+  /** Part of the design is missing from the file. */
+  truncated: boolean;
+}
+
+export interface Colour {
+  /** Such as "#ff0000". */
+  hex: string;
+  name: string | null;
+  brand: string | null;
+  code: string | null;
+}
+
+export interface DesignRead {
+  path: string;
+  outcome: Outcome;
 }
 
 export interface OpenFolder {
@@ -21,9 +56,28 @@ export interface OpenFolder {
   designs: DesignFile[];
 }
 
+let lastVisit = 0;
+
+/** Goes up every time, even if the page reloads. */
+function nextVisit() {
+  lastVisit = Math.max(Date.now(), lastVisit + 1);
+  return lastVisit;
+}
+
 /** Everything the interface asks of the app. Failures reject with a message. */
 export const api = {
   places: () => invoke<Folder[]>('places'),
   subfolders: (path: string) => invoke<Folder[]>('subfolders', { path }),
-  openFolder: (path: string) => invoke<OpenFolder>('open_folder', { path }),
+  /** Designs that aren't known yet are read afterwards, each calling `onRead`. */
+  openFolder: (path: string, onRead: (design: DesignRead) => void) =>
+    invoke<OpenFolder>('open_folder', {
+      path,
+      visit: nextVisit(),
+      onRead: new Channel(onRead),
+    }),
+  /** Reads these designs before the rest of the folder. */
+  prioritise: (paths: string[]) => invoke<void>('prioritise', { paths }),
+  /** The address of a picture of the design. It changes when the file does. */
+  thumbnail: (design: DesignFile) =>
+    `${convertFileSrc(design.path, 'preview')}?v=${design.modified}-${design.size}`,
 };

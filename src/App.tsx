@@ -1,42 +1,24 @@
 import { useCallback, useEffect, useState } from 'react';
-import { api, type Folder, type OpenFolder } from './api';
+import { api, type Folder } from './api';
+import { Contents } from './Contents';
 import { FolderTree } from './FolderTree';
 import { Toolbar } from './Toolbar';
-import { rememberFolder, useHistory } from './useHistory';
+import { useFolder } from './useFolder';
+import { useHistory } from './useHistory';
 
 export function App() {
   const history = useHistory();
   const { current, back, forward } = history;
   const [places, setPlaces] = useState<Folder[]>([]);
-  const [folder, setFolder] = useState<OpenFolder>();
-  const [problem, setProblem] = useState<string>();
   const [refreshes, setRefreshes] = useState(0);
   const refresh = useCallback(() => setRefreshes((count) => count + 1), []);
+  const { folder, outcomes, problem } = useFolder(current, refreshes);
+  const [selected, setSelected] = useState<string>();
 
   useEffect(() => {
-    api.places().then(setPlaces, (error) => setProblem(String(error)));
+    void api.places().then(setPlaces);
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- refreshing reads again
   }, [refreshes]);
-
-  useEffect(() => {
-    if (current === undefined) return undefined;
-    let isStale = false;
-    api.openFolder(current).then(
-      (opened) => {
-        if (isStale) return;
-        setFolder(opened);
-        setProblem(undefined);
-        rememberFolder(opened.path);
-      },
-      (error) => {
-        if (!isStale) setProblem(String(error));
-      },
-    );
-    return () => {
-      isStale = true;
-    };
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- refreshing reads again
-  }, [current, refreshes]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -80,14 +62,15 @@ export function App() {
           </p>
         )}
         {!problem && folder && (
-          <p className="hint">{countDesigns(folder.designs.length)}</p>
+          <Contents
+            folder={folder}
+            outcomes={outcomes}
+            selected={selected}
+            onSelect={setSelected}
+            onOpenFolder={history.visit}
+          />
         )}
       </main>
     </div>
   );
-}
-
-function countDesigns(count: number) {
-  if (count === 0) return 'There are no designs in this folder.';
-  return count === 1 ? '1 design' : `${count.toLocaleString()} designs`;
 }

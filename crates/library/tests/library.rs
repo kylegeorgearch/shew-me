@@ -1,0 +1,111 @@
+#[path = "../../design/tests/support/mod.rs"]
+mod support;
+
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+use std::sync::mpsc;
+use std::time::Duration;
+
+use shew_library::{Cache, Library, Outcome};
+use support::PesBuilder;
+
+fn write_designs(folder: &Path, count: usize) {
+    for number in 0..count {
+        let design = PesBuilder::new("0020").colours(&[5]).stitch(50, 20);
+        std::fs::write(folder.join(format!("{number}.pes")), design.build()).unwrap();
+    }
+}
+
+/// Opens a folder and waits for every design that wasn't already known.
+/// Returns how many were known, then the paths in the order they were read.
+fn open(library: &Library, folder: &Path, visit: u64) -> (usize, Vec<PathBuf>) {
+    let (sender, receiver) = mpsc::channel();
+    let (_, known) = library
+        .open(folder, visit, move |path, outcome| {
+            assert!(matches!(outcome, Outcome::Ready { .. }));
+            sender.send(path).unwrap();
+        })
+        .unwrap();
+    let unknown = known.iter().filter(|outcome| outcome.is_none()).count();
+    let read = (0..unknown)
+        .map(|_| receiver.recv_timeout(Duration::from_secs(10)).unwrap())
+        .collect();
+    (known.len() - unknown, read)
+}
+
+#[test]
+fn reads_each_design_once_then_remembers() {
+    let folder = tempfile::tempdir().unwrap();
+    write_designs(folder.path(), 40);
+    let library = Library::new(Cache::in_memory());
+
+    let (known, read) = open(&library, folder.path(), 1);
+    assert_eq!(known, 0);
+    assert_eq!(read.iter().collect::<HashSet<_>>().len(), 40);
+    assert_eq!(open(&library, folder.path(), 2), (40, vec![]));
+}
+
+#[test]
+fn reads_urgent_designs_first() {
+    let folder = tempfile::tempdir().unwrap();
+    write_designs(folder.path(), 400);
+    let library = Library::new(Cache::in_memory());
+    let (sender, receiver) = mpsc::channel();
+    library
+        .open(folder.path(), 1, move |path, _| sender.send(path).unwrap())
+        .unwrap();
+    let urgent = folder.path().join("399.pes");
+    library.prioritise(&HashSet::from([urgent.clone()]));
+
+    let position = (0..400)
+        .map(|_| receiver.recv_timeout(Duration::from_secs(10)).unwrap())
+        .position(|path| path == urgent)
+        .unwrap();
+    assert!(position < 300, "{position}");
+}
+
+#[test]
+fn opening_another_folder_stops_reading_the_first() {
+    let (first, second) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    write_designs(first.path(), 1000);
+    write_designs(second.path(), 5);
+    let library = Library::new(Cache::in_memory());
+    let (sender, receiver) = mpsc::channel();
+    library
+        .open(first.path(), 1, move |path, _| sender.send(path).unwrap())
+        .unwrap();
+    assert_eq!(open(&library, second.path(), 2).1.len(), 5);
+    drop(library);
+    assert!(receiver.iter().count() < 1000);
+}
+
+#[test]
+fn a_late_request_does_not_replace_a_newer_one() {
+    let (old, new) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    write_designs(old.path(), 5);
+    write_designs(new.path(), 300);
+    let library = Library::new(Cache::in_memory());
+    let (sender, receiver) = mpsc::channel();
+    library
+        .open(new.path(), 2, move |path, _| sender.send(path).unwrap())
+        .unwrap();
+    library
+        .open(old.path(), 1, |_, _| {
+            panic!("nobody is looking at this folder")
+        })
+        .unwrap();
+    for _ in 0..300 {
+        receiver.recv_timeout(Duration::from_secs(10)).unwrap();
+    }
+}
+
+#[test]
+fn draws_thumbnails_that_are_not_remembered() {
+    let folder = tempfile::tempdir().unwrap();
+    write_designs(folder.path(), 1);
+    let library = Library::new(Cache::in_memory());
+    let thumbnail = library.thumbnail(&folder.path().join("0.pes")).unwrap();
+    assert!(thumbnail.unwrap().starts_with(b"\x89PNG"));
+    assert_eq!(open(&library, folder.path(), 1).0, 1);
+    assert!(library.thumbnail(&folder.path().join("gone.pes")).is_err());
+}
