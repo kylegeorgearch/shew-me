@@ -1,3 +1,152 @@
 //! Reads machine embroidery designs into a format-independent model.
 //!
 //! This library must not depend on Tauri or on the app.
+
+mod brother;
+mod pes;
+mod reader;
+
+use std::fmt;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Rgb {
+    pub r: u8,
+    pub g: u8,
+    pub b: u8,
+}
+
+/// A position in tenths of a millimetre. `y` increases down the design.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub struct Point {
+    pub x: i32,
+    pub y: i32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Thread {
+    pub colour: Rgb,
+    pub name: Option<String>,
+    pub brand: Option<String>,
+    /// The number the brand gives this thread.
+    pub code: Option<String>,
+}
+
+/// Everything sewn before the machine next stops for a thread change.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Block {
+    pub thread: Thread,
+    /// Continuous lines of sewing. Jumps and trims separate one run from the
+    /// next. The first point of a run is where the needle starts, and each
+    /// point after it is one stitch.
+    pub runs: Vec<Vec<Point>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Design {
+    /// The file format and version, such as "PES 2".
+    pub format: String,
+    pub name: Option<String>,
+    pub blocks: Vec<Block>,
+    pub jumps: usize,
+    pub trims: usize,
+    /// The file ended before the design did, so some of it is missing.
+    pub truncated: bool,
+}
+
+/// The smallest box that contains every stitch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Bounds {
+    pub min: Point,
+    pub max: Point,
+}
+
+impl Bounds {
+    /// Width in tenths of a millimetre.
+    pub fn width(&self) -> i64 {
+        i64::from(self.max.x) - i64::from(self.min.x)
+    }
+
+    /// Height in tenths of a millimetre.
+    pub fn height(&self) -> i64 {
+        i64::from(self.max.y) - i64::from(self.min.y)
+    }
+}
+
+impl Design {
+    pub fn stitch_count(&self) -> usize {
+        self.runs().map(|run| run.len().saturating_sub(1)).sum()
+    }
+
+    /// The different threads used, in the order they are first sewn.
+    pub fn colours(&self) -> Vec<&Thread> {
+        let mut colours: Vec<&Thread> = Vec::new();
+        for block in &self.blocks {
+            if !colours.contains(&&block.thread) {
+                colours.push(&block.thread);
+            }
+        }
+        colours
+    }
+
+    /// How many times the thread is swapped for a different one. This can be
+    /// more than the number of colours, when a design returns to a colour.
+    pub fn thread_changes(&self) -> usize {
+        self.blocks
+            .windows(2)
+            .filter(|pair| pair[0].thread != pair[1].thread)
+            .count()
+    }
+
+    /// `None` when the design has no stitches.
+    pub fn bounds(&self) -> Option<Bounds> {
+        let mut points = self.runs().flatten();
+        let first = *points.next()?;
+        let start = Bounds {
+            min: first,
+            max: first,
+        };
+        Some(points.fold(start, |bounds, point| Bounds {
+            min: Point {
+                x: bounds.min.x.min(point.x),
+                y: bounds.min.y.min(point.y),
+            },
+            max: Point {
+                x: bounds.max.x.max(point.x),
+                y: bounds.max.y.max(point.y),
+            },
+        }))
+    }
+
+    fn runs(&self) -> impl Iterator<Item = &Vec<Point>> {
+        self.blocks.iter().flat_map(|block| &block.runs)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Error {
+    /// Not a kind of design file this library can read.
+    UnknownFormat,
+    /// Recognised, but too damaged to read.
+    Damaged(&'static str),
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Error::UnknownFormat => write!(f, "this is not a design file we can read"),
+            Error::Damaged(what) => write!(f, "this design file is damaged: {what}"),
+        }
+    }
+}
+
+impl std::error::Error for Error {}
+
+/// Reads a design. The format is worked out from the contents, not the file
+/// name.
+pub fn read(data: &[u8]) -> Result<Design, Error> {
+    if pes::matches(data) {
+        pes::read(data)
+    } else {
+        Err(Error::UnknownFormat)
+    }
+}
