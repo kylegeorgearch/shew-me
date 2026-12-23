@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::time::Duration;
 
-use shew_library::{Cache, Library, OnClash, Outcome, Query, plan, plan_copy};
+use shew_library::{Cache, Library, OnClash, Outcome, Query, Sameness, plan, plan_copy};
 use support::PesBuilder;
 
 fn write_designs(folder: &Path, count: usize) {
@@ -318,4 +318,74 @@ fn searching_stops_when_something_else_is_opened() {
             .scan(&root.path().join("no"), 3, |_| true, |_, _| true)
             .is_err()
     );
+}
+
+#[test]
+fn finds_designs_that_are_the_same() {
+    let root = tempfile::tempdir().unwrap();
+    let write = |name: &str, colour: u8, stitches: i32| {
+        let path = root.path().join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let mut design = PesBuilder::new("0020").colours(&[colour]);
+        for i in 0..stitches.abs() {
+            design = design.stitch(if i % 2 == 0 { 60 } else { -55 }, 3);
+        }
+        if stitches < 0 {
+            design = design.stitch(0, 0);
+        }
+        std::fs::write(path, design.build()).unwrap();
+    };
+    write("a.pes", 5, 2000);
+    // The last stitch is repeated.
+    write("b.pes", 5, -2000);
+    write("Copies/a.pes", 5, 2000);
+    write("Copies/blue.pes", 1, 2000);
+    write("Copies/other.pes", 5, 900);
+    std::fs::write(root.path().join("bad 1.pes"), "nonsense").unwrap();
+    std::fs::write(root.path().join("bad 2.pes"), "nonsense").unwrap();
+
+    let library = Library::new(Cache::in_memory());
+    let find = |visit, sameness, limit| {
+        let found = library
+            .find_duplicates(root.path(), visit, sameness, limit, |_| true)
+            .unwrap()
+            .unwrap();
+        let sets: Vec<Vec<String>> = found
+            .sets
+            .iter()
+            .map(|set| {
+                set.iter()
+                    .map(|(file, _)| {
+                        let path = file.path.strip_prefix(root.path()).unwrap();
+                        path.to_string_lossy().replace('\\', "/")
+                    })
+                    .collect()
+            })
+            .collect();
+        (sets, found.totals)
+    };
+    let (sets, totals) = find(1, Sameness::Colours, 10);
+    assert_eq!(sets, [["a.pes", "Copies/a.pes"]]);
+    let size = std::fs::metadata(root.path().join("a.pes")).unwrap().len();
+    assert_eq!(
+        (totals.sets, totals.extra, totals.extra_bytes),
+        (1, 1, size)
+    );
+
+    let (sets, _) = find(2, Sameness::Stitching, 10);
+    assert_eq!(sets, [["a.pes", "Copies/a.pes", "Copies/blue.pes"]]);
+
+    // One more stitch is close enough for a different type of file.
+    std::fs::rename(root.path().join("b.pes"), root.path().join("b.pec")).unwrap();
+    let (sets, _) = find(3, Sameness::AnyType, 10);
+    let same = ["a.pes", "b.pec", "Copies/a.pes", "Copies/blue.pes"];
+    assert_eq!(sets, [same]);
+
+    // Too many to show, but they are still counted.
+    let (sets, totals) = find(4, Sameness::AnyType, 3);
+    assert!(sets.is_empty());
+    assert_eq!(totals.extra, 3);
+
+    let stopped = library.find_duplicates(root.path(), 4, Sameness::Colours, 10, |_| true);
+    assert!(stopped.unwrap().is_none());
 }

@@ -384,16 +384,19 @@ test('shows progress, and can be cancelled part-way', async () => {
   await vi.waitFor(() => expect(files).toEqual(new Set(START)));
 });
 
+/** Ends the pretend move. */
+let finish: () => void;
+
+const close = () =>
+  act(() => vi.mocked(api.onCloseBlocked).mock.lastCall![0]());
+
 test('asks before closing while files are being moved', async () => {
-  let finish = () => {};
   vi.mocked(api.transfer).mockImplementation(
     () =>
       new Promise((resolve) => {
         finish = () => resolve({ result: 'done', ...transfer([]) });
       }),
   );
-  const close = () =>
-    act(() => vi.mocked(api.onCloseBlocked).mock.lastCall![0]());
   const user = userEvent.setup();
   render(<App />);
   await send(user, 'Move');

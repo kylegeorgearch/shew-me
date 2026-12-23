@@ -1,6 +1,6 @@
 import { memo } from 'react';
 import { api, type Colour } from './api';
-import { designSize, plural } from './format';
+import { designSize, fileName, parentPath, plural } from './format';
 import type { Item } from './items';
 
 const MAX_SWATCHES = 7;
@@ -42,13 +42,21 @@ export const Tile = memo(function Tile({ item }: { item: Item }) {
   return (
     <>
       <div className="picture">
+        {item.set !== undefined && (
+          <span className="set-label">
+            Set {item.set.toLocaleString('en-GB')}
+          </span>
+        )}
         {summary.stitches > 0 && (
           <img src={api.thumbnail(design)} alt="" draggable={false} />
         )}
       </div>
       <div className="tile-name">{design.name}</div>
       <div className="tile-detail">
-        {plural(summary.stitches, 'stitch', 'stitches')}
+        {/* Matching designs have the same stitches, so where they are matters more. */}
+        {item.set === undefined
+          ? plural(summary.stitches, 'stitch', 'stitches')
+          : `In ${fileName(parentPath(design.path)) || 'the top folder'}`}
       </div>
       <div className="tile-detail">{designSize(summary)}</div>
       <div className="tile-detail tile-colours">

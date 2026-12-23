@@ -8,12 +8,14 @@ import { BIN } from './platform';
 interface DeleteProps {
   chosen: Chosen;
   hasFolders: boolean;
+  /** Matching designs that wouldn't have a single copy left. */
+  lastCopies: number;
   onDelete: () => void;
   onCancel: () => void;
 }
 
 export function DeleteDialog(props: DeleteProps) {
-  const { chosen, hasFolders, onDelete, onCancel } = props;
+  const { chosen, hasFolders, lastCopies, onDelete, onCancel } = props;
   const { paths, noun } = chosen;
   const button = useRef<HTMLButtonElement>(null);
   // So Enter confirms, as it does elsewhere on the computer.
@@ -25,6 +27,14 @@ export function DeleteDialog(props: DeleteProps) {
         <p>
           <strong>Everything inside a folder will be deleted too</strong>,
           including any files that aren’t shown here.
+        </p>
+      )}
+      {lastCopies > 0 && (
+        <p>
+          <strong>
+            You have selected every copy of {plural(lastCopies, 'design')}.
+          </strong>{' '}
+          To keep one of each, go back and choose “Select all but one of each”.
         </p>
       )}
       <p>

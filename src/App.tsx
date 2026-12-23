@@ -7,6 +7,7 @@ import { Contents } from './Contents';
 import { DeleteDialog } from './DeleteDialog';
 import { DetailsPane } from './DetailsPane';
 import type { DropItems } from './dragging';
+import { DuplicatesBar } from './DuplicatesBar';
 import { FolderPicker } from './FolderPicker';
 import { FolderTree } from './FolderTree';
 import { choose, type Chosen } from './items';
@@ -17,6 +18,7 @@ import { Problem } from './Problem';
 import { SearchBar } from './SearchBar';
 import { Toolbar } from './Toolbar';
 import { ProgressBar } from './ProgressBar';
+import { useDuplicates, type DuplicatesQuery } from './useDuplicates';
 import { useFileActions } from './useFileActions';
 import { useFolder } from './useFolder';
 import { useHistory } from './useHistory';
@@ -43,6 +45,11 @@ interface Deleting {
   hasFolders: boolean;
 }
 
+/** Something shown above the designs, which can change which ones are shown. */
+type Panel =
+  | { kind: 'search'; query: SearchQuery }
+  | { kind: 'duplicates'; query: DuplicatesQuery };
+
 const NO_OUTCOMES: ReadonlyMap<string, Outcome> = new Map();
 
 const titles = {
@@ -56,30 +63,41 @@ export function App() {
   const { current, back, forward } = history;
   const [refreshes, setRefreshes] = useState(0);
   const refresh = useCallback(() => setRefreshes((count) => count + 1), []);
-  /** Missing when not searching. */
-  const [query, setQuery] = useState<SearchQuery>();
+  /** Missing when only looking at a folder. */
+  const [panel, setPanel] = useState<Panel>();
+  const query = panel?.kind === 'search' ? panel.query : undefined;
   const asked = query && !isBlank(query) ? query : undefined;
-  const isSearching = asked !== undefined;
-  const opened = useFolder(current, refreshes, isSearching);
+  const matching = panel?.kind === 'duplicates' ? panel.query : undefined;
+  /** What's on screen comes from many folders, not just the open one. */
+  const isFromMany = asked !== undefined || matching !== undefined;
+  const opened = useFolder(current, refreshes, isFromMany);
   const search = useSearch(current, asked, refreshes);
-  const problem = isSearching ? search.problem : opened.problem;
-  const outcomes = isSearching ? NO_OUTCOMES : opened.outcomes;
+  const duplicates = useDuplicates(current, matching, refreshes);
+  let { problem } = opened;
+  if (asked) ({ problem } = search);
+  if (matching) ({ problem } = duplicates);
+  const outcomes = isFromMany ? NO_OUTCOMES : opened.outcomes;
   const folder = useMemo(() => {
-    if (!asked || !opened.folder) return opened.folder;
+    if (!opened.folder || !(asked ?? matching)) return opened.folder;
     return {
       ...opened.folder,
       // Not a real one, so nothing is mistaken for being in it.
-      path: `search ${JSON.stringify(asked)}`,
+      path: `found ${JSON.stringify(asked ?? matching)}`,
       folders: [],
-      designs: search.designs,
+      designs: asked ? search.designs : duplicates.sets.flat(),
     };
-  }, [asked, opened.folder, search.designs]);
+  }, [asked, matching, opened.folder, search.designs, duplicates.sets]);
+  let emptyText = 'There are no designs in this folder.';
+  if (asked) emptyText = search.isSearching ? '' : 'No designs found.';
+  if (matching) {
+    emptyText = duplicates.status === 'done' ? 'No duplicates found.' : '';
+  }
   const [selection, setSelection] = useState<Selection>(NOTHING_SELECTED);
   const visitFolder = history.visit;
   // Stays the same function, so the whole folder tree isn't drawn every time.
   const visit = useCallback(
     (path: string) => {
-      setQuery(undefined);
+      setPanel(undefined);
       visitFolder(path);
     },
     [visitFolder],
@@ -129,7 +147,7 @@ export function App() {
   };
   const paste = () => {
     const { clipboard } = files;
-    if (!clipboard || !here || problem || files.isBusy || isSearching) return;
+    if (!clipboard || !here || problem || files.isBusy || isFromMany) return;
     // Pasting something back where it was cut from changes nothing.
     if (clipboard.kind === 'move' && clipboard.from === here.path) return;
     void files.transfer(clipboard.kind, clipboard.chosen, here);
@@ -162,12 +180,12 @@ export function App() {
   if (isClosing && !files.isBusy) setClosing(false);
 
   const openSearch = () => {
-    if (here) setQuery((old) => old ?? { words: '' });
+    if (here && !query) setPanel({ kind: 'search', query: { words: '' } });
   };
   // Going back from a search is a return to the folder it started from.
-  const goBack = () => (query ? setQuery(undefined) : back());
+  const goBack = () => (panel ? setPanel(undefined) : back());
   const goForward = () => {
-    setQuery(undefined);
+    setPanel(undefined);
     forward();
   };
 
@@ -221,12 +239,15 @@ export function App() {
     <div className="app">
       <Toolbar
         trail={trail}
-        canGoBack={history.canGoBack || query !== undefined}
+        canGoBack={history.canGoBack || panel !== undefined}
         canGoForward={history.canGoForward}
         onBack={goBack}
         onForward={goForward}
         onRefresh={refresh}
         onSearch={openSearch}
+        onFindDuplicates={() =>
+          setPanel({ kind: 'duplicates', query: { sameness: 'colours' } })
+        }
         onOpen={visit}
       />
       <FolderTree
@@ -241,7 +262,7 @@ export function App() {
           canTransfer={canTransfer}
           canUndo={files.canUndo}
           canCreate={
-            here !== undefined && !problem && !files.isBusy && !isSearching
+            here !== undefined && !problem && !files.isBusy && !isFromMany
           }
           canRename={canRename}
           onCopyTo={() => setPicking({ kind: 'copy', chosen })}
@@ -258,9 +279,25 @@ export function App() {
             folderName={here.name}
             query={query}
             search={asked && search}
-            onChange={setQuery}
+            onChange={(latest) => setPanel({ kind: 'search', query: latest })}
             onStop={() => void api.stopSearch()}
-            onClose={() => setQuery(undefined)}
+            onClose={() => setPanel(undefined)}
+          />
+        )}
+        {matching && here && (
+          <DuplicatesBar
+            folderName={here.name}
+            query={matching}
+            duplicates={duplicates}
+            onChange={(latest) =>
+              setPanel({ kind: 'duplicates', query: latest })
+            }
+            onSelectExtra={() => {
+              const extra = duplicates.sets.flatMap((set) => set.slice(1));
+              setSelection({ paths: new Set(extra.map((item) => item.path)) });
+            }}
+            onStop={() => void api.stopSearch()}
+            onClose={() => setPanel(undefined)}
           />
         )}
         {problem && current && (
@@ -276,7 +313,9 @@ export function App() {
         {!problem && folder && (
           <Contents
             folder={folder}
-            isSearch={isSearching}
+            isSearch={asked !== undefined}
+            sets={matching && duplicates.sets}
+            emptyText={emptyText}
             outcomes={outcomes}
             selection={selection}
             cutPaths={cutPaths}
@@ -303,7 +342,7 @@ export function App() {
           outcome={outcomes.get(design.path) ?? design.outcome}
           onOpen={() => void files.openDesign(design.path)}
           onShowInFolder={
-            isSearching ? () => visit(parentPath(design.path)) : undefined
+            isFromMany ? () => visit(parentPath(design.path)) : undefined
           }
           onClose={() => setSelection(NOTHING_SELECTED)}
         />
@@ -337,6 +376,11 @@ export function App() {
       {deleting && (
         <DeleteDialog
           {...deleting}
+          lastCopies={
+            matching
+              ? duplicates.sets.filter((set) => set.every(isSelected)).length
+              : 0
+          }
           onDelete={() => {
             setDeleting(undefined);
             void files.deleteChosen(deleting.chosen);

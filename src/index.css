@@ -174,24 +174,24 @@ ol {
   min-height: 0;
 }
 
-.search {
+.panel {
   padding: 8px 12px;
   background: var(--surface);
   border-bottom: 1px solid var(--border);
 }
 
-.search-row {
+.panel-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 20px;
 }
 
-.search-row + .search-row {
+.panel-row + .panel-row {
   margin-top: 8px;
 }
 
-.search input {
+.panel input {
   font: inherit;
   color: var(--text);
   background: var(--background);
@@ -200,12 +200,12 @@ ol {
   padding: 4px 8px;
 }
 
-.search input[type='search'] {
+.panel input[type='search'] {
   flex: 1;
   min-width: 0;
 }
 
-.search input[type='number'] {
+.panel input[type='number'] {
   width: 84px;
 }
 
@@ -270,6 +270,18 @@ select {
   padding: 8px;
   border-radius: 6px;
   background: var(--fabric);
+}
+
+.tile.odd-set:not([aria-selected='true']) {
+  background: var(--hover);
+}
+
+.set-label {
+  position: absolute;
+  padding: 1px 8px;
+  border-radius: 6px;
+  font-size: 13px;
+  background: var(--surface);
 }
 
 .picture img {

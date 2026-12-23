@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use shew_library::{
     Failure, FileStamp, Folder, Library, Move, MoveReport, OnClash, Outcome, Progress, Query,
-    ScanProgress,
+    Sameness, ScanProgress, Totals,
 };
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State, WebviewWindow};
@@ -129,6 +129,54 @@ pub fn search(
         )
         .map_err(|error| explain(&path, &error))?;
     Ok(SearchReport { has_more })
+}
+
+#[derive(Serialize)]
+pub struct DuplicatesReport {
+    /// It was stopped before the end, so nothing was compared.
+    stopped: bool,
+    sets: Vec<Vec<DesignFile>>,
+    totals: Totals,
+}
+
+/// Finds designs that are the same, in a folder and every folder inside it.
+/// Opening or searching anything else with a later `visit` stops it.
+#[tauri::command(async)]
+pub fn find_duplicates(
+    path: PathBuf,
+    sameness: Sameness,
+    visit: u64,
+    on_progress: Channel<ScanProgress>,
+    library: State<Library>,
+) -> Result<DuplicatesReport, String> {
+    let duplicates = library
+        .find_duplicates(&path, visit, sameness, MAX_FOUND, |progress| {
+            // This only fails when the window has closed.
+            on_progress.send(progress).is_ok()
+        })
+        .map_err(|error| explain(&path, &error))?;
+    let stopped = duplicates.is_none();
+    let duplicates = duplicates.unwrap_or_default();
+    Ok(DuplicatesReport {
+        stopped,
+        totals: duplicates.totals,
+        sets: duplicates
+            .sets
+            .into_iter()
+            .map(|set| {
+                set.into_iter()
+                    .map(|(file, outcome)| DesignFile::new(file, Some(outcome)))
+                    .collect()
+            })
+            .collect(),
+    })
+}
+
+/// Which of these files are still where they were.
+#[tauri::command(async)]
+pub fn which_exist(mut paths: Vec<PathBuf>) -> Vec<PathBuf> {
+    paths.retain(|path| path.is_file());
+    paths
 }
 
 /// Stops a search, keeping what it has found.

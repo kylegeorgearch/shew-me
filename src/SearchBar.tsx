@@ -40,12 +40,12 @@ export function SearchBar(props: SearchBarProps) {
   );
   return (
     <search
-      className="search"
+      className="panel"
       onKeyDown={(event) => {
         if (event.key === 'Escape') onClose();
       }}
     >
-      <div className="search-row">
+      <div className="panel-row">
         <input
           type="search"
           autoFocus
@@ -60,7 +60,7 @@ export function SearchBar(props: SearchBarProps) {
           Close search
         </button>
       </div>
-      <div className="search-row">
+      <div className="panel-row">
         <span>
           Stitches {limit('minStitches', 'Fewest stitches')} to{' '}
           {limit('maxStitches', 'Most stitches')}
@@ -90,7 +90,7 @@ export function SearchBar(props: SearchBarProps) {
         </label>
       </div>
       {search && (
-        <div className="search-row" aria-live="polite">
+        <div className="panel-row" aria-live="polite">
           <span>{describe(search)}</span>
           {search.isSearching && (
             <button type="button" onClick={onStop}>

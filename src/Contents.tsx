@@ -1,15 +1,19 @@
 import { useMemo, useState } from 'react';
-import type { OpenFolder, Outcome } from './api';
+import type { DesignFile, OpenFolder, Outcome } from './api';
 import { DesignGrid } from './DesignGrid';
 import type { DropItems } from './dragging';
 import { plural } from './format';
-import { arrange, type SortKey } from './items';
+import { arrange, arrangeSets, type SortKey } from './items';
 import { NOTHING_SELECTED, select, type Selection } from './selection';
 
 interface ContentsProps {
   folder: OpenFolder;
   /** The designs were found by searching, so they come from many folders. */
   isSearch?: boolean;
+  /** Shows these instead, keeping each set together. */
+  sets?: DesignFile[][] | undefined;
+  /** What to say when there's nothing to show. */
+  emptyText: string;
   outcomes: ReadonlyMap<string, Outcome>;
   selection: Selection;
   cutPaths: ReadonlySet<string>;
@@ -21,13 +25,16 @@ interface ContentsProps {
 
 /** The middle pane: everything in the open folder. */
 export function Contents(props: ContentsProps) {
-  const { folder, isSearch, outcomes, selection } = props;
+  const { folder, isSearch, sets, outcomes, selection } = props;
   const { onSelectionChange } = props;
   const [sortBy, setSortBy] = useState<SortKey>('name');
   const [isReversed, setReversed] = useState(false);
   const items = useMemo(
-    () => arrange(folder.folders, folder.designs, outcomes, sortBy, isReversed),
-    [folder, outcomes, sortBy, isReversed],
+    () =>
+      sets
+        ? arrangeSets(sets)
+        : arrange(folder.folders, folder.designs, outcomes, sortBy, isReversed),
+    [folder, sets, outcomes, sortBy, isReversed],
   );
   const total = folder.designs.length;
   const waiting = items.filter(
@@ -43,28 +50,28 @@ export function Contents(props: ContentsProps) {
           {chosen > 1 && `, ${chosen.toLocaleString('en-GB')} selected`}
           {waiting > 0 && ` (${waiting.toLocaleString('en-GB')} still to read)`}
         </span>
-        <label>
-          Sort by{' '}
-          <select
-            value={sortBy}
-            onChange={(event) => setSortBy(event.target.value as SortKey)}
-          >
-            <option value="name">{isSearch ? 'Folder' : 'Name'}</option>
-            <option value="size">Design size</option>
-            <option value="stitches">Stitches</option>
-            <option value="colours">Colours</option>
-          </select>
-        </label>
-        <button type="button" onClick={() => setReversed(!isReversed)}>
-          {orderName(sortBy, isReversed)}
-        </button>
+        {!sets && (
+          <>
+            <label>
+              Sort by{' '}
+              <select
+                value={sortBy}
+                onChange={(event) => setSortBy(event.target.value as SortKey)}
+              >
+                <option value="name">{isSearch ? 'Folder' : 'Name'}</option>
+                <option value="size">Design size</option>
+                <option value="stitches">Stitches</option>
+                <option value="colours">Colours</option>
+              </select>
+            </label>
+            <button type="button" onClick={() => setReversed(!isReversed)}>
+              {orderName(sortBy, isReversed)}
+            </button>
+          </>
+        )}
       </div>
       {items.length === 0 ? (
-        <p className="hint">
-          {isSearch
-            ? 'No designs found.'
-            : 'There are no designs in this folder.'}
-        </p>
+        <p className="hint">{props.emptyText}</p>
       ) : (
         <DesignGrid
           // Start at the top of each folder.
