@@ -4,6 +4,13 @@ A Windows desktop app for browsing, previewing and organising machine embroidery
 
 Built with Rust, [Tauri](https://tauri.app) and React.
 
+## What it does
+
+- Shows folders of designs as pictures, with their stitch count, size and colours
+- Reads PES, DST, HUS, VIP, VP3, JEF, EXP, XXX, SEW and other formats
+- Copies, moves, renames and deletes designs and folders, with undo
+- Opens a design in the program that normally opens it
+
 ## Getting started
 
 Requires [Rust](https://rustup.rs), Node.js 22 or later, and the [Tauri system requirements](https://tauri.app/start/prerequisites/).

@@ -13,6 +13,7 @@ interface ContentsProps {
   cutPaths: ReadonlySet<string>;
   onSelectionChange: (change: (old: Selection) => Selection) => void;
   onOpenFolder: (path: string) => void;
+  onOpenDesign: (path: string) => void;
   onDropItems: DropItems;
 }
 
@@ -71,6 +72,7 @@ export function Contents(props: ContentsProps) {
           }}
           onSelectNone={() => onSelectionChange(() => NOTHING_SELECTED)}
           onOpenFolder={props.onOpenFolder}
+          onOpenDesign={props.onOpenDesign}
           onDropItems={props.onDropItems}
         />
       )}

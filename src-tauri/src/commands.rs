@@ -136,6 +136,28 @@ pub fn undo_move(moved: Vec<Move>, library: State<Library>) -> MoveReport {
     library.move_files(back, OnClash::Refuse)
 }
 
+/// Opens a design in whichever program normally opens files of its kind.
+#[tauri::command(async)]
+pub fn open_design(path: PathBuf) -> Result<(), String> {
+    // Never run a program, whatever the interface asks for.
+    if !shew_library::is_design(&path) {
+        return Err("it isn't a design".to_owned());
+    }
+    if !path.is_file() {
+        return Err("it can't be found. It may have been moved, or its drive unplugged".to_owned());
+    }
+    opener::open(&path).map_err(|error| {
+        /// What Windows says when no program is set up for a kind of file.
+        const NO_ASSOCIATION: i32 = 1155;
+        match error {
+            opener::OpenError::Io(error) if error.raw_os_error() != Some(NO_ASSOCIATION) => {
+                error.to_string()
+            }
+            _ => "this computer has no program set up to open this kind of file".to_owned(),
+        }
+    })
+}
+
 /// Moves designs and folders to the Recycle Bin. Returns any that are still there.
 #[tauri::command(async)]
 pub fn delete(paths: Vec<PathBuf>) -> Vec<Failure> {

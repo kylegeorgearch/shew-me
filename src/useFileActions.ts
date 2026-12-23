@@ -184,6 +184,16 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
       );
     });
 
+  const openDesign = async (path: string) => {
+    const name = fileName(path);
+    setNotice(`Opening “${name}”…`);
+    try {
+      await api.openDesign(path);
+    } catch (error) {
+      setNotice(`“${name}” couldn’t be opened: ${String(error)}.`);
+    }
+  };
+
   // These two reject with a message, for the dialog that asked for the name.
   const createFolder = async (parent: string, name: string) => {
     const path = await api.createFolder(parent, name);
@@ -230,6 +240,7 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
     transfer,
     undo,
     deleteChosen,
+    openDesign,
     createFolder,
     rename,
   };

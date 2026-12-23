@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { api, type Folder, type OpenFolder } from './api';
@@ -185,4 +185,41 @@ test('only fills in a long list of folders when it is scrolled near', async () =
   act(() => scrollNear());
   expect(row('150')).toBeVisible();
   vi.unstubAllGlobals();
+});
+
+test('opens designs in another program', async () => {
+  disk['/Home/Designs/Flowers'] = [];
+  localStorage.setItem('lastFolder', '/Home/Designs/Flowers');
+  vi.mocked(api.openFolder).mockImplementation(async (path) => ({
+    ...open(path),
+    designs: [design('/f/1.pes', ready()), design('/f/2.pes', ready())],
+  }));
+  vi.mocked(api.openDesign).mockReset().mockResolvedValue(undefined);
+  const user = userEvent.setup();
+  render(<App />);
+  const [first, second] = await screen.findAllByRole('option', {
+    name: /pes/,
+  });
+
+  // The second click can land on something else, once the details are open.
+  fireEvent.click(first!, { detail: 1 });
+  const details = await screen.findByRole('complementary');
+  fireEvent.click(second!, { detail: 2 });
+  expect(api.openDesign).toHaveBeenLastCalledWith('/f/1.pes');
+  expect(first).toHaveAttribute('aria-selected', 'true');
+  expect(second).toHaveAttribute('aria-selected', 'false');
+
+  fireEvent.click(second!, { detail: 1 });
+  screen.getByRole('listbox').focus();
+  await user.keyboard('{Enter}');
+  expect(api.openDesign).toHaveBeenLastCalledWith('/f/2.pes');
+
+  vi.mocked(api.openDesign).mockRejectedValue('no program opens it');
+  await user.click(
+    within(details).getByRole('button', { name: 'Open in its usual program' }),
+  );
+  expect(api.openDesign).toHaveBeenCalledTimes(3);
+  expect(screen.getByRole('status')).toHaveTextContent(
+    '“2.pes” couldn’t be opened: no program opens it.',
+  );
 });

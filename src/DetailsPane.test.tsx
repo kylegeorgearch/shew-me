@@ -10,6 +10,7 @@ const show = (outcome: Parameters<typeof design>[1]) =>
     <DetailsPane
       design={design('/a/hare.pes', outcome)}
       outcome={outcome}
+      onOpen={() => {}}
       onClose={() => {}}
     />,
   );
