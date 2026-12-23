@@ -1,0 +1,55 @@
+import type { Folder } from './api';
+
+interface ToolbarProps {
+  trail: Folder[];
+  canGoBack: boolean;
+  canGoForward: boolean;
+  onBack: () => void;
+  onForward: () => void;
+  onRefresh: () => void;
+  onOpen: (path: string) => void;
+}
+
+export function Toolbar(props: ToolbarProps) {
+  const { trail, onOpen } = props;
+  const parent = trail.at(-2);
+  return (
+    <header className="toolbar">
+      <button type="button" disabled={!props.canGoBack} onClick={props.onBack}>
+        <span aria-hidden="true">←</span> Back
+      </button>
+      <button
+        type="button"
+        disabled={!props.canGoForward}
+        onClick={props.onForward}
+      >
+        Forward <span aria-hidden="true">→</span>
+      </button>
+      <button
+        type="button"
+        disabled={!parent}
+        onClick={() => parent && onOpen(parent.path)}
+      >
+        <span aria-hidden="true">↑</span> Up
+      </button>
+      <nav className="trail" aria-label="Current folder">
+        <ol>
+          {trail.map((folder) => (
+            <li key={folder.path}>
+              <button type="button" onClick={() => onOpen(folder.path)}>
+                {folder.name}
+              </button>
+            </li>
+          ))}
+        </ol>
+      </nav>
+      <button
+        type="button"
+        disabled={trail.length === 0}
+        onClick={props.onRefresh}
+      >
+        Refresh
+      </button>
+    </header>
+  );
+}
