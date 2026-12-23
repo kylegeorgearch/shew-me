@@ -7,6 +7,8 @@ export type Item =
       path: string;
       design: DesignFile;
       outcome: Outcome | null;
+      /** Which set of matching designs it's in, counting from 1. */
+      set?: number | undefined;
     };
 
 export type SortKey = 'name' | 'size' | 'stitches' | 'colours';
@@ -57,6 +59,19 @@ export function arrange(
     })),
     ...items,
   ];
+}
+
+/** Designs that match each other, kept together. */
+export function arrangeSets(sets: DesignFile[][]): Item[] {
+  return sets.flatMap((designs, index) =>
+    designs.map((design) => ({
+      kind: 'design' as const,
+      path: design.path,
+      design,
+      outcome: design.outcome,
+      set: index + 1,
+    })),
+  );
 }
 
 /** Folders and designs the user has chosen to do something with. */

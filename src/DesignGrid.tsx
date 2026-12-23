@@ -201,7 +201,15 @@ export function DesignGrid(props: GridProps) {
               key={item.path}
               {...attributes}
               {...dragging}
-              className={isCut ? 'tile cut' : 'tile'}
+              className={[
+                'tile',
+                isCut && 'cut',
+                // Shows where each set starts and ends.
+                item.set !== undefined &&
+                  (item.set % 2 ? 'odd-set' : 'even-set'),
+              ]
+                .filter(Boolean)
+                .join(' ')}
               title={item.design.name}
             >
               <Tile item={item} />

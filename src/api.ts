@@ -116,6 +116,18 @@ export interface SearchFound {
   progress: { designs: number; folders: number; unopened: number };
 }
 
+/** What has to match for designs to count as the same. */
+export type Sameness = 'colours' | 'stitching' | 'anyType';
+
+export interface DuplicatesReport {
+  /** It was stopped before the end, so nothing was compared. */
+  stopped: boolean;
+  /** Designs that are the same as each other, at least two together. */
+  sets: DesignFile[][];
+  /** Counts everything, even if there were too many to return. */
+  totals: { sets: number; extra: number; extraBytes: number };
+}
+
 let lastVisit = 0;
 
 /** Goes up every time, even if the page reloads. */
@@ -161,6 +173,20 @@ export const api = {
       visit: nextVisit(),
       onFound: new Channel(onFound),
     }),
+  /** Compares every design in a folder and the folders inside it. */
+  findDuplicates: (
+    path: string,
+    sameness: Sameness,
+    onProgress: (progress: SearchFound['progress']) => void,
+  ) =>
+    invoke<DuplicatesReport>('find_duplicates', {
+      path,
+      sameness,
+      visit: nextVisit(),
+      onProgress: new Channel(onProgress),
+    }),
+  /** Which of these files are still where they were. */
+  whichExist: (paths: string[]) => invoke<string[]>('which_exist', { paths }),
   /** The search then resolves, with whatever it had found. */
   stopSearch: () => invoke<void>('stop_search', { visit: nextVisit() }),
   /** Reads these designs before the rest of the folder. */

@@ -115,7 +115,7 @@ impl Library {
 
     /// Reads any designs that aren't known yet. Their pictures are left until
     /// they are needed, as drawing takes far longer than reading.
-    fn look_at(&self, folder: &Path, files: &[FileStamp]) -> Vec<Found> {
+    pub(crate) fn look_at(&self, folder: &Path, files: &[FileStamp]) -> Vec<Found> {
         let known = lock(&self.shared.cache).known(folder, files);
         let unknown: Vec<_> = files
             .iter()

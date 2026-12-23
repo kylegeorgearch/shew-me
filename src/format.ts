@@ -7,9 +7,11 @@ export function plural(count: number, one: string, many = `${one}s`) {
 /** Such as "108 KB". */
 export function fileSize(bytes: number) {
   const kilobytes = bytes / 1024;
-  return kilobytes < 1000
-    ? `${Math.ceil(kilobytes)} KB`
-    : `${(kilobytes / 1024).toFixed(1)} MB`;
+  if (kilobytes < 1000) return `${Math.ceil(kilobytes)} KB`;
+  const megabytes = kilobytes / 1024;
+  return megabytes < 1000
+    ? `${megabytes.toFixed(1)} MB`
+    : `${(megabytes / 1024).toFixed(1)} GB`;
 }
 
 /** Such as "64 × 120 mm". */

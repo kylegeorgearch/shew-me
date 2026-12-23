@@ -39,6 +39,7 @@ function Example(props: {
         designs: props.designs,
       }}
       outcomes={props.outcomes ?? new Map()}
+      emptyText="Nothing here."
       selection={selection}
       cutPaths={new Set()}
       onSelectionChange={setSelection}
