@@ -8,6 +8,7 @@ interface ToolbarProps {
   onBack: () => void;
   onForward: () => void;
   onRefresh: () => void;
+  onSearch: () => void;
   onOpen: (path: string) => void;
 }
 
@@ -58,6 +59,13 @@ export function Toolbar(props: ToolbarProps) {
         onClick={props.onRefresh}
       >
         Refresh
+      </button>
+      <button
+        type="button"
+        disabled={trail.length === 0}
+        onClick={props.onSearch}
+      >
+        Search
       </button>
     </header>
   );

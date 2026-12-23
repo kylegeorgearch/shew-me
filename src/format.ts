@@ -17,6 +17,14 @@ export function designSize({ width, height }: Summary) {
   return `${Math.round(width / 10)} × ${Math.round(height / 10)} mm`;
 }
 
+/** The folder that a file or folder is in. */
+export function parentPath(path: string) {
+  const parent = path.replace(/[\\/][^\\/]*$/, '');
+  // The top of a drive keeps its slash.
+  if (/^[a-z]:$/i.test(parent)) return `${parent}\\`;
+  return parent || '/';
+}
+
 /** The last part of a path. */
 export function fileName(path: string) {
   return path.split(/[\\/]/).at(-1)!;

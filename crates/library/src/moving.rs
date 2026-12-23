@@ -11,7 +11,8 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::{colour_lists, leftovers};
-use task::each;
+use task::THREADS;
+pub(crate) use task::each;
 pub use task::{Progress, Task};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -227,7 +228,10 @@ fn for_items<T: Send>(
         (!item.with.is_empty() && colour_lists::is_shared(&item.from))
             || fs::symlink_metadata(&item.from).is_ok_and(|metadata| metadata.is_dir())
     });
-    for (&index, result) in files.iter().zip(each(&files, |&index| work(&items[index]))) {
+    for (&index, result) in files
+        .iter()
+        .zip(each(THREADS, &files, |&index| work(&items[index])))
+    {
         results[index] = Some(result);
     }
     for index in in_turn {

@@ -98,6 +98,24 @@ export interface OpenFolder {
   designs: DesignFile[];
 }
 
+/** What to search for. Anything left out doesn't matter. */
+export interface SearchQuery {
+  /** Each has to be in the name of the design, or of a folder it's in. */
+  words: string;
+  minStitches?: number | undefined;
+  maxStitches?: number | undefined;
+  minColours?: number | undefined;
+  maxColours?: number | undefined;
+  /** Width and height in millimetres. */
+  hoop?: [number, number] | undefined;
+}
+
+export interface SearchFound {
+  designs: DesignFile[];
+  /** Everything looked at so far, whether it matched or not. */
+  progress: { designs: number; folders: number; unopened: number };
+}
+
 let lastVisit = 0;
 
 /** Goes up every time, even if the page reloads. */
@@ -131,6 +149,20 @@ export const api = {
       visit: nextVisit(),
       onRead: new Channel(onRead),
     }),
+  /** Searches a folder and every folder inside it, until something else is opened. */
+  search: (
+    path: string,
+    query: SearchQuery,
+    onFound: (found: SearchFound) => void,
+  ) =>
+    invoke<{ hasMore: boolean }>('search', {
+      path,
+      query,
+      visit: nextVisit(),
+      onFound: new Channel(onFound),
+    }),
+  /** The search then resolves, with whatever it had found. */
+  stopSearch: () => invoke<void>('stop_search', { visit: nextVisit() }),
   /** Reads these designs before the rest of the folder. */
   prioritise: (paths: string[]) => invoke<void>('prioritise', { paths }),
   /** Without `onClash`, nothing happens if any names are already taken. */

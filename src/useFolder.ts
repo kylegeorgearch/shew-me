@@ -7,14 +7,21 @@ const UPDATE_EVERY_MS = 120;
 
 const NOTHING_READ: ReadonlyMap<string, Outcome> = new Map();
 
-/** Opens a folder, then collects details of its designs as they are read. */
-export function useFolder(path: string | undefined, refreshes: number) {
+/**
+ * Opens a folder, then collects details of its designs as they are read. While
+ * paused, such as during a search, it leaves the folder as it was.
+ */
+export function useFolder(
+  path: string | undefined,
+  refreshes: number,
+  isPaused: boolean,
+) {
   const [folder, setFolder] = useState<OpenFolder>();
   const [outcomes, setOutcomes] = useState(NOTHING_READ);
   const [problem, setProblem] = useState<string>();
 
   useEffect(() => {
-    if (path === undefined) return undefined;
+    if (path === undefined || isPaused) return undefined;
     let isStale = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const read = new Map<string, Outcome>();
@@ -46,7 +53,7 @@ export function useFolder(path: string | undefined, refreshes: number) {
       clearTimeout(timer);
     };
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- refreshing reads again
-  }, [path, refreshes]);
+  }, [path, refreshes, isPaused]);
 
   return { folder, outcomes, problem };
 }

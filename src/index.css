@@ -174,6 +174,41 @@ ol {
   min-height: 0;
 }
 
+.search {
+  padding: 8px 12px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.search-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+}
+
+.search-row + .search-row {
+  margin-top: 8px;
+}
+
+.search input {
+  font: inherit;
+  color: var(--text);
+  background: var(--background);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 4px 8px;
+}
+
+.search input[type='search'] {
+  flex: 1;
+  min-width: 0;
+}
+
+.search input[type='number'] {
+  width: 84px;
+}
+
 .contents-bar {
   display: flex;
   align-items: center;

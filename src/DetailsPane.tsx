@@ -6,18 +6,20 @@ import {
   type Outcome,
   type Summary,
 } from './api';
-import { fileSize, plural } from './format';
+import { fileName, fileSize, parentPath, plural } from './format';
 
 interface DetailsProps {
   design: DesignFile;
   outcome: Outcome | null;
   onOpen: () => void;
+  /** Without this, its folder is already open. */
+  onShowInFolder?: (() => void) | undefined;
   onClose: () => void;
 }
 
 /** The right-hand pane, about the design that was clicked. */
 export function DetailsPane(props: DetailsProps) {
-  const { design, outcome, onOpen, onClose } = props;
+  const { design, outcome, onOpen, onShowInFolder, onClose } = props;
   return (
     <aside className="details" aria-label="Design details">
       <div className="details-top">
@@ -36,8 +38,16 @@ export function DetailsPane(props: DetailsProps) {
       <button type="button" onClick={onOpen}>
         Open in its usual program
       </button>
+      {onShowInFolder && (
+        <button type="button" onClick={onShowInFolder}>
+          Show in its folder
+        </button>
+      )}
       <h3>File</h3>
       <dl>
+        {onShowInFolder && (
+          <Fact name="Folder">{fileName(parentPath(design.path))}</Fact>
+        )}
         <Fact name="File size">{fileSize(design.size)}</Fact>
         <Fact name="Changed">
           {new Date(design.modified).toLocaleDateString('en-GB', {

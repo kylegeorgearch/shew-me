@@ -16,13 +16,13 @@ const MAX_THREADS: usize = 8;
 type Report = Arc<dyn Fn(PathBuf, Outcome) + Send + Sync>;
 
 pub struct Library {
-    shared: Arc<Shared>,
+    pub(crate) shared: Arc<Shared>,
     /// The copy or move in progress. There is only ever one.
     task: Task,
 }
 
-struct Shared {
-    cache: Mutex<Cache>,
+pub(crate) struct Shared {
+    pub(crate) cache: Mutex<Cache>,
     queue: Mutex<Queue>,
     changed: Condvar,
     /// Held while files are being changed. One job at a time.
@@ -46,11 +46,7 @@ impl Library {
             changed: Condvar::new(),
             job: Mutex::default(),
         });
-        // Leave a core free to keep the window responsive.
-        let threads = std::thread::available_parallelism()
-            .map_or(1, |cores| cores.get() - 1)
-            .clamp(1, MAX_THREADS);
-        for _ in 0..threads {
+        for _ in 0..threads() {
             let shared = Arc::clone(&shared);
             std::thread::spawn(move || shared.work());
         }
@@ -109,6 +105,24 @@ impl Library {
     /// Whether files are being copied, moved or put back.
     pub fn is_busy(&self) -> bool {
         matches!(self.shared.job.try_lock(), Err(TryLockError::WouldBlock))
+    }
+
+    /// Stops reading the open folder, to do something else instead. False if
+    /// something later has already started.
+    pub(crate) fn start_visit(&self, visit: u64) -> bool {
+        let mut queue = lock(&self.shared.queue);
+        if visit <= queue.visit {
+            return false;
+        }
+        queue.visit = visit;
+        queue.waiting.clear();
+        queue.report = None;
+        true
+    }
+
+    /// Whether nothing later has started.
+    pub(crate) fn is_visiting(&self, visit: u64) -> bool {
+        lock(&self.shared.queue).visit == visit
     }
 
     /// Reads these designs before any others that are waiting.
@@ -195,10 +209,7 @@ impl Shared {
                     lock(&self.cache).remember(&file, &examined);
                     examined.outcome
                 }
-                // Not remembered, because it may work next time.
-                Err(_) => Outcome::Failed {
-                    message: "this file could not be opened".to_owned(),
-                },
+                Err(_) => Outcome::unopened(),
             };
             report(file.path, outcome);
         }
@@ -224,8 +235,16 @@ impl Shared {
     }
 }
 
+/// How many designs to read at once. Leaves a core free to keep the window
+/// responsive.
+pub(crate) fn threads() -> usize {
+    std::thread::available_parallelism()
+        .map_or(1, |cores| cores.get() - 1)
+        .clamp(1, MAX_THREADS)
+}
+
 /// Carries on if another thread panicked while holding the lock. The cache and
 /// queue are never left half changed.
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }

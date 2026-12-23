@@ -8,6 +8,8 @@ use std::path::Path;
 
 use rusqlite::{Connection, OptionalExtension, params};
 
+use shew_design::Fingerprint;
+
 use crate::drives::without_letter;
 use crate::{Examined, FileStamp, Outcome};
 
@@ -20,6 +22,17 @@ const MAX_THUMBNAIL_BYTES: i64 = 1024 * 1024 * 1024;
 
 pub struct Cache {
     connection: Connection,
+}
+
+/// What is remembered about a design.
+pub(crate) type Known = (Outcome, Option<Fingerprint>);
+
+struct Row {
+    size: i64,
+    modified: i64,
+    colours: String,
+    outcome: String,
+    fingerprint: Option<Vec<u8>>,
 }
 
 impl Cache {
@@ -78,16 +91,38 @@ impl Cache {
     /// Finds the designs that are remembered and haven't changed. All of them
     /// must be in `folder`. The results are in the same order as `files`.
     pub fn outcomes(&self, folder: &Path, files: &[FileStamp]) -> Vec<Option<Outcome>> {
-        let known = self.folder(folder).unwrap_or_default();
+        self.find(folder, files, false)
+            .into_iter()
+            .map(|known| Some(known?.0))
+            .collect()
+    }
+
+    /// Like `outcomes`, with fingerprints as well.
+    pub(crate) fn known(&self, folder: &Path, files: &[FileStamp]) -> Vec<Option<Known>> {
+        self.find(folder, files, true)
+    }
+
+    fn find(
+        &self,
+        folder: &Path,
+        files: &[FileStamp],
+        with_fingerprints: bool,
+    ) -> Vec<Option<Known>> {
+        let known = self.folder(folder, with_fingerprints).unwrap_or_default();
         files
             .iter()
             .map(|file| {
-                let (size, modified, colours, outcome) =
-                    known.get(file.path.file_name()?.to_str()?)?;
-                if (*size, *modified, colours) != (file.size as i64, file.modified, &file.colours) {
+                let row = known.get(file.path.file_name()?.to_str()?)?;
+                if (row.size, row.modified, &row.colours)
+                    != (file.size as i64, file.modified, &file.colours)
+                {
                     return None;
                 }
-                serde_json::from_str(outcome).ok()
+                let fingerprint = row.fingerprint.as_deref();
+                Some((
+                    serde_json::from_str(&row.outcome).ok()?,
+                    fingerprint.and_then(Fingerprint::from_bytes),
+                ))
             })
             .collect()
     }
@@ -95,16 +130,27 @@ impl Cache {
     fn folder(
         &self,
         folder: &Path,
-    ) -> rusqlite::Result<HashMap<String, (i64, i64, String, String)>> {
+        with_fingerprints: bool,
+    ) -> rusqlite::Result<HashMap<String, Row>> {
         let mut statement = self.connection.prepare_cached(
-            "SELECT file, size, modified, colours, outcome FROM design WHERE folder = ?1",
+            "SELECT file, size, modified, colours, outcome, iif(?2, fingerprint, NULL)
+             FROM design WHERE folder = ?1",
         )?;
-        let rows = statement.query_map([folder.to_str().map(without_letter)], |row| {
-            Ok((
-                row.get(0)?,
-                (row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?),
-            ))
-        })?;
+        let rows = statement.query_map(
+            params![folder.to_str().map(without_letter), with_fingerprints],
+            |row| {
+                Ok((
+                    row.get(0)?,
+                    Row {
+                        size: row.get(1)?,
+                        modified: row.get(2)?,
+                        colours: row.get(3)?,
+                        outcome: row.get(4)?,
+                        fingerprint: row.get(5)?,
+                    },
+                ))
+            },
+        )?;
         rows.collect()
     }
 

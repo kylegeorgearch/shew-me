@@ -12,6 +12,8 @@ mod library;
 mod moving;
 mod naming;
 mod recycling;
+mod scan;
+mod search;
 
 pub use browse::{Contents, Folder, has_subfolders, is_design, list, trail};
 pub use cache::Cache;
@@ -21,6 +23,8 @@ pub use library::Library;
 pub use moving::{Failure, Move, MoveReport, OnClash, Progress, clashes, plan, plan_copy};
 pub use naming::create_folder;
 pub use recycling::recycle;
+pub use scan::{Found, ScanProgress};
+pub use search::Query;
 
 use std::fs::Metadata;
 use std::path::PathBuf;
