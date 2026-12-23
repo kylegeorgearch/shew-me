@@ -1,7 +1,7 @@
 mod support;
 
 use shew_design::{Error, Point, Rgb, read};
-use support::{ListedThread, PesBuilder};
+use support::{ListedThread, PesBuilder, Turned};
 
 #[test]
 fn reads_stitches_size_and_colours() {
@@ -176,11 +176,58 @@ fn rejects_other_files() {
     }
 }
 
+/// An "L": down the left side, then along the
+/// bottom.
+fn l_shape(across: i32, down: i32) -> PesBuilder {
+    PesBuilder::new("0020")
+        .colours(&[5])
+        .stitch(0, down)
+        .stitch(across, 0)
+}
+
+fn corners(builder: PesBuilder) -> Vec<(i32, i32)> {
+    let design = read(&builder.build()).unwrap();
+    design.blocks[0].runs[0]
+        .iter()
+        .map(|p| (p.x, p.y))
+        .collect()
+}
+
+#[test]
+fn turns_sideways_designs_upright() {
+    let turned = l_shape(300, 100).editable(Turned::Clockwise);
+    assert_eq!(corners(turned), [(0, 300), (100, 300), (100, 0)]);
+}
+
+#[test]
+fn turns_square_designs_by_comparing_stitches() {
+    let turned = l_shape(200, 200).editable(Turned::Clockwise);
+    assert_eq!(corners(turned), [(0, 200), (200, 200), (200, 0)]);
+}
+
+#[test]
+fn turns_designs_by_shape_when_stitches_cannot_be_compared() {
+    let turned = l_shape(300, 100).editable_size(Turned::Clockwise);
+    assert_eq!(corners(turned), [(0, 300), (100, 300), (100, 0)]);
+}
+
+#[test]
+fn leaves_upright_designs_alone() {
+    let upright = [(0, 0), (0, 100), (300, 100)];
+    assert_eq!(corners(l_shape(300, 100)), upright);
+    assert_eq!(corners(l_shape(300, 100).editable(Turned::No)), upright);
+    assert_eq!(
+        corners(l_shape(300, 100).editable_size(Turned::No)),
+        upright
+    );
+}
+
 fn busy_design() -> Vec<u8> {
     let mut builder = PesBuilder::new("0060")
         .header_name("Busy")
         .threads(vec![listed("1", (9, 9, 9), "One")])
-        .colours(&[5, 20, 7]);
+        .colours(&[5, 20, 7])
+        .editable(Turned::Clockwise);
     for i in 0..60 {
         builder = builder.stitch(i * 7 - 200, 90 - i * 3);
         if i % 20 == 19 {
