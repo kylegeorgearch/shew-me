@@ -1,0 +1,311 @@
+//! PES, the Brother and Babylock format.
+//!
+//! A PES file holds the design twice: once as editable shapes, and once as a
+//! "PEC" section with the exact stitches for the machine. Every version has the
+//! PEC section, so stitches come from there. Its colours are numbers in a fixed
+//! palette. Version 5 onwards also lists the real threads in the header, which
+//! we prefer when they can be read.
+//!
+//! The layout follows pyembroidery's reader (see THIRD_PARTY.md).
+
+use crate::reader::{Reader, clean_text};
+use crate::{Block, Design, Error, Point, Rgb, Thread, brother};
+
+const NAME: usize = 3;
+const NAME_LENGTH: usize = 16;
+const COLOUR_COUNT: usize = 48;
+const STITCHES: usize = 528;
+
+const LONG: u8 = 0x80;
+const TRIM: u8 = 0x20;
+const JUMP: u8 = 0x10;
+
+pub(crate) fn matches(data: &[u8]) -> bool {
+    data.starts_with(b"#PES") || data.starts_with(b"#PEC")
+}
+
+pub(crate) fn read(data: &[u8]) -> Result<Design, Error> {
+    let version = data
+        .get(4..8)
+        .and_then(|digits| std::str::from_utf8(digits).ok())
+        .and_then(|digits| digits.parse::<u16>().ok())
+        .ok_or(Error::Damaged("the version is missing"))?;
+
+    if data.starts_with(b"#PEC") {
+        return read_pec(data, 8, "PEC".to_owned(), Header::default());
+    }
+
+    let start = Reader::at(data, 8)
+        .u32()
+        .and_then(|start| usize::try_from(start).ok())
+        .ok_or(Error::Damaged("the header is incomplete"))?;
+    let format = match (version / 10, version % 10) {
+        // The first version is written 0001, not 0010.
+        (0, _) => "PES 1".to_owned(),
+        (major, 0) => format!("PES {major}"),
+        (major, minor) => format!("PES {major}.{minor}"),
+    };
+    read_pec(data, start, format, read_header(data, version))
+}
+
+#[derive(Default)]
+struct Header {
+    name: Option<String>,
+    threads: Vec<Thread>,
+}
+
+/// Reads the optional details in newer headers. Anything unreadable is left
+/// out, because the design can still be shown without it.
+fn read_header(data: &[u8], version: u16) -> Header {
+    let mut header = Header::default();
+    if version >= 40 {
+        let mut reader = Reader::at(data, 16);
+        header.name = reader.text().flatten();
+        // Category, author, keywords and comments.
+        let details = (0..4).try_for_each(|_| reader.text().map(|_| ()));
+        if details.is_some() {
+            header.threads = read_threads(&mut reader, version).unwrap_or_default();
+        }
+    }
+    header
+}
+
+fn read_threads(reader: &mut Reader, version: u16) -> Option<Vec<Thread>> {
+    let (before_image, after_image) = match version {
+        50..=59 => (24, 24),
+        60..=79 => (36, 24),
+        80..=89 => (38, 26),
+        90..=99 => (30, 34),
+        100..=109 => (38, 34),
+        _ => return None,
+    };
+    if version >= 90 {
+        reader.skip(14)?;
+        reader.text()?; // Hoop name
+    }
+    reader.skip(before_image)?;
+    reader.text()?; // Image file
+    reader.skip(after_image)?;
+
+    // Custom fills, motifs and feather patterns come before the threads, and
+    // their layout is not known. Without them the threads come next.
+    for _ in 0..3 {
+        if reader.u16()? != 0 {
+            return None;
+        }
+    }
+
+    let count = reader.u16()?;
+    // Not `with_capacity(count)`: the count cannot be trusted.
+    let mut threads = Vec::new();
+    for _ in 0..count {
+        let code = reader.text()?;
+        let rgb = reader.bytes(3)?;
+        let colour = Rgb {
+            r: rgb[0],
+            g: rgb[1],
+            b: rgb[2],
+        };
+        reader.skip(5)?;
+        threads.push(Thread {
+            colour,
+            code,
+            name: reader.text()?,
+            brand: reader.text()?,
+        });
+        reader.text()?; // Chart
+    }
+    Some(threads)
+}
+
+fn read_pec(data: &[u8], start: usize, format: String, header: Header) -> Result<Design, Error> {
+    let pec = data
+        .get(start..)
+        .filter(|pec| pec.len() > STITCHES)
+        .ok_or(Error::Damaged("the stitches are missing"))?;
+
+    let palette = read_palette(pec);
+    let threads = assign_threads(palette, header.threads);
+    let stitches = read_stitches(&pec[STITCHES..]);
+
+    // Blocks can outnumber the listed colours in a damaged file.
+    let blocks = stitches
+        .blocks
+        .into_iter()
+        .enumerate()
+        .map(|(index, runs)| Block {
+            thread: threads
+                .get(index)
+                .cloned()
+                .unwrap_or_else(|| brother::thread(0)),
+            runs,
+        })
+        .filter(|block| !block.runs.is_empty())
+        .collect();
+
+    Ok(Design {
+        format,
+        name: header
+            .name
+            .or_else(|| clean_text(&pec[NAME..NAME + NAME_LENGTH])),
+        blocks,
+        jumps: stitches.jumps,
+        trims: stitches.trims,
+        truncated: stitches.truncated,
+    })
+}
+
+/// The palette number of each block. The count is stored as one less than the
+/// real number, so 255 means none.
+fn read_palette(pec: &[u8]) -> &[u8] {
+    let count = usize::from(pec[COLOUR_COUNT].wrapping_add(1));
+    &pec[COLOUR_COUNT + 1..COLOUR_COUNT + 1 + count]
+}
+
+/// Works out the thread for each block. The header lists either one thread for
+/// each block, or one for each different colour.
+fn assign_threads(palette: &[u8], listed: Vec<Thread>) -> Vec<Thread> {
+    if listed.is_empty() {
+        return palette.iter().map(|&n| brother::thread(n)).collect();
+    }
+    if listed.len() >= palette.len() {
+        return listed;
+    }
+    let mut listed = listed.into_iter();
+    let mut known: Vec<(u8, Thread)> = Vec::new();
+    palette
+        .iter()
+        .map(|&number| {
+            if let Some((_, thread)) = known.iter().find(|(n, _)| *n == number) {
+                return thread.clone();
+            }
+            let thread = listed.next().unwrap_or_else(|| brother::thread(number));
+            known.push((number, thread.clone()));
+            thread
+        })
+        .collect()
+}
+
+struct Stitches {
+    /// The runs in each block, including blocks where nothing is sewn.
+    blocks: Vec<Vec<Vec<Point>>>,
+    jumps: usize,
+    trims: usize,
+    truncated: bool,
+}
+
+fn read_stitches(data: &[u8]) -> Stitches {
+    let mut reader = Reader::at(data, 0);
+    let mut result = Stitches {
+        blocks: Vec::new(),
+        jumps: 0,
+        trims: 0,
+        truncated: false,
+    };
+    let mut runs: Vec<Vec<Point>> = Vec::new();
+    let mut run: Vec<Point> = Vec::new();
+    let mut needle = Point::default();
+
+    loop {
+        let Some(command) = read_command(&mut reader) else {
+            result.truncated = true;
+            break;
+        };
+        match command {
+            Command::End => break,
+            Command::Stitch(dx, dy) => {
+                if run.is_empty() {
+                    run.push(needle);
+                }
+                needle = moved(needle, dx, dy);
+                run.push(needle);
+            }
+            Command::Jump(dx, dy) | Command::Trim(dx, dy) => {
+                if matches!(command, Command::Trim(..)) {
+                    result.trims += 1;
+                } else {
+                    result.jumps += 1;
+                }
+                needle = moved(needle, dx, dy);
+                if !run.is_empty() {
+                    runs.push(std::mem::take(&mut run));
+                }
+            }
+            Command::ColourChange => {
+                if !run.is_empty() {
+                    runs.push(std::mem::take(&mut run));
+                }
+                result.blocks.push(std::mem::take(&mut runs));
+            }
+        }
+    }
+    if !run.is_empty() {
+        runs.push(run);
+    }
+    result.blocks.push(runs);
+    result
+}
+
+fn moved(from: Point, dx: i32, dy: i32) -> Point {
+    Point {
+        x: from.x.saturating_add(dx),
+        y: from.y.saturating_add(dy),
+    }
+}
+
+enum Command {
+    Stitch(i32, i32),
+    Jump(i32, i32),
+    Trim(i32, i32),
+    ColourChange,
+    End,
+}
+
+fn read_command(reader: &mut Reader) -> Option<Command> {
+    let first = reader.u8()?;
+    let second = reader.u8()?;
+    match (first, second) {
+        (0xFF, 0x00) => return Some(Command::End),
+        (0xFE, 0xB0) => {
+            reader.skip(1)?;
+            return Some(Command::ColourChange);
+        }
+        _ => {}
+    }
+
+    // Each distance is one byte, or two when it is long. Only long distances
+    // have room for the jump and trim flags.
+    let mut flags = 0;
+    let (dx, second) = if first & LONG != 0 {
+        flags |= first;
+        (long_distance(first, second), reader.u8()?)
+    } else {
+        (short_distance(first), second)
+    };
+    let dy = if second & LONG != 0 {
+        flags |= second;
+        long_distance(second, reader.u8()?)
+    } else {
+        short_distance(second)
+    };
+
+    Some(if flags & JUMP != 0 {
+        Command::Jump(dx, dy)
+    } else if flags & TRIM != 0 {
+        Command::Trim(dx, dy)
+    } else {
+        Command::Stitch(dx, dy)
+    })
+}
+
+/// A signed 7-bit number.
+fn short_distance(byte: u8) -> i32 {
+    let value = i32::from(byte);
+    if value > 63 { value - 128 } else { value }
+}
+
+/// A signed 12-bit number, with its top four bits in the first byte.
+fn long_distance(high: u8, low: u8) -> i32 {
+    let value = i32::from(high & 0x0F) << 8 | i32::from(low);
+    if value > 0x7FF { value - 0x1000 } else { value }
+}

@@ -35,3 +35,5 @@ npm start          # run the app in development
 ## Licence
 
 [MIT](LICENSE)
+
+Work we rely on from other projects is credited in [THIRD_PARTY.md](THIRD_PARTY.md).
