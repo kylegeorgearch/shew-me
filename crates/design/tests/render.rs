@@ -105,6 +105,41 @@ fn extreme_sizes_are_safe() {
 }
 
 #[test]
+fn draws_lines_in_every_direction_without_gaps() {
+    for (dx, dy) in [
+        (900, 0),
+        (0, 900),
+        (900, 900),
+        (900, -900),
+        (900, 40),
+        (-40, 900),
+    ] {
+        let design = design(PesBuilder::new("0020").colours(&[5]).stitch(dx, dy));
+        let image = render(&design, 300).unwrap();
+        // Every column of a wide picture has part of the line, or every row of
+        // a tall one.
+        let (width, height) = (image.width(), image.height());
+        for along in 0..width.max(height) {
+            let across = 0..width.min(height);
+            let opacity = across.map(|across| {
+                let (x, y) = if width >= height {
+                    (along, across)
+                } else {
+                    (across, along)
+                };
+                image.pixel(x, y).unwrap().1
+            });
+            assert!(opacity.max().unwrap() > 100, "({dx}, {dy}) at {along}");
+        }
+        // Nothing is drawn away from the line.
+        if dx.abs() == dy.abs() {
+            let (x, y) = (image.width() / 4, image.height() / 2);
+            assert_eq!(image.pixel(x, y).unwrap().1, 0);
+        }
+    }
+}
+
+#[test]
 fn makes_a_png() {
     let design = design(PesBuilder::new("0020").colours(&[5]).stitch(100, 50));
     let png = render(&design, 64).unwrap().to_png().unwrap();

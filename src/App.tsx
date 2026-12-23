@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActionBar } from './ActionBar';
 import type { TransferKind } from './api';
 import { ClashDialog } from './ClashDialog';
@@ -102,8 +102,15 @@ export function App() {
     if (clipboard.kind === 'move' && clipboard.from === here.path) return;
     void files.transfer(clipboard.kind, clipboard.chosen, here);
   };
-  const dropItems: DropItems = (dropped, target) =>
-    void files.transfer('move', dropped, target);
+  // Stays the same function, so the whole folder tree isn't drawn every time.
+  const { transfer } = files;
+  const latestTransfer = useRef(transfer);
+  useEffect(() => {
+    latestTransfer.current = transfer;
+  }, [transfer]);
+  const dropItems: DropItems = useCallback((dropped, target) => {
+    void latestTransfer.current('move', dropped, target);
+  }, []);
   const undo = () => {
     if (files.canUndo) void files.undo();
   };

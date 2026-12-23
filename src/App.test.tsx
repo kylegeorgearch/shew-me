@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { api, type Folder, type OpenFolder } from './api';
@@ -146,4 +146,43 @@ test('folders keep their arrows if checking fails', async () => {
   expect(
     await screen.findByRole('button', { name: 'Expand Home' }),
   ).toBeVisible();
+});
+
+/** Pretends that whatever is being watched has been scrolled near. */
+let scrollNear: () => void;
+
+const row = (name: string) => tree().queryByRole('button', { name });
+
+test('only fills in a long list of folders when it is scrolled near', async () => {
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      constructor(callback: (entries: object[]) => void) {
+        scrollNear = () => callback([{ isIntersecting: true }]);
+      }
+      observe() {}
+      disconnect() {}
+    },
+  );
+  const paths = Array.from({ length: 250 }, (_, i) => `/Home/Many/${i}`);
+  disk['/Home']!.push('/Home/Many');
+  disk['/Home/Many'] = paths;
+  paths.forEach((path) => (disk[path] = []));
+  localStorage.setItem('lastFolder', '/Home/Many/249');
+  render(<App />);
+  // The open folder is always shown, however far down it is.
+  await vi.waitFor(() => expect(row('249')).toBeVisible());
+  expect(row('0')).toBeVisible();
+  expect(row('150')).toBeNull();
+  const checked = vi.mocked(api.withoutSubfolders).mock.calls.flat(2);
+  expect(checked).not.toContain('/Home/Many/150');
+
+  // It stays after opening another folder.
+  await userEvent.click(row('0')!);
+  await vi.waitFor(() => expect(trail()).toEqual(['Home', 'Many', '0']));
+  expect(row('249')).toBeVisible();
+
+  act(() => scrollNear());
+  expect(row('150')).toBeVisible();
+  vi.unstubAllGlobals();
 });

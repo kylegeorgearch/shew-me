@@ -12,7 +12,14 @@ pub fn run() {
                 .app_local_data_dir()
                 .and_then(|folder| {
                     std::fs::create_dir_all(&folder)?;
-                    Ok(Cache::open(&folder.join("cache.db")))
+                    let path = folder.join("cache.db");
+                    let cache = Cache::open(&path);
+                    std::thread::spawn(move || {
+                        // Let the first folder appear before using the disk.
+                        std::thread::sleep(std::time::Duration::from_secs(10));
+                        Cache::tidy(&path);
+                    });
+                    Ok(cache)
                 })
                 .unwrap_or_else(|_| Cache::in_memory());
             app.manage(Library::new(cache));
