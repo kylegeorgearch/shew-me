@@ -12,7 +12,7 @@ use crate::{Examined, FileStamp, Outcome};
 
 /// Increase this whenever designs would be read or drawn differently, or the
 /// table changes. Older caches are then thrown away.
-const VERSION: i32 = 1;
+const VERSION: i32 = 2;
 
 /// Past this, the oldest thumbnails are dropped and drawn again when needed.
 const MAX_THUMBNAIL_BYTES: i64 = 1024 * 1024 * 1024;

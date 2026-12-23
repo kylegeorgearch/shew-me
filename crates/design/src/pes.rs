@@ -165,6 +165,7 @@ fn read_pec(data: &[u8], start: usize, format: String, header: Header) -> Result
         jumps: stitches.jumps,
         trims: stitches.trims,
         truncated: stitches.truncated,
+        has_colours: true,
     })
 }
 
@@ -230,7 +231,7 @@ fn read_stitches(data: &[u8]) -> Stitches {
                 if run.is_empty() {
                     run.push(needle);
                 }
-                needle = moved(needle, dx, dy);
+                needle = needle.moved(dx, dy);
                 run.push(needle);
             }
             Command::Jump(dx, dy) | Command::Trim(dx, dy) => {
@@ -239,7 +240,7 @@ fn read_stitches(data: &[u8]) -> Stitches {
                 } else {
                     result.jumps += 1;
                 }
-                needle = moved(needle, dx, dy);
+                needle = needle.moved(dx, dy);
                 if !run.is_empty() {
                     runs.push(std::mem::take(&mut run));
                 }
@@ -257,13 +258,6 @@ fn read_stitches(data: &[u8]) -> Stitches {
     }
     result.blocks.push(runs);
     result
-}
-
-fn moved(from: Point, dx: i32, dy: i32) -> Point {
-    Point {
-        x: from.x.saturating_add(dx),
-        y: from.y.saturating_add(dy),
-    }
 }
 
 enum Command {

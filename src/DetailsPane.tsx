@@ -80,6 +80,12 @@ function Design(props: {
         <Fact name="Format">{summary.format}</Fact>
       </dl>
       <h3>{plural(summary.colours.length, 'colour')}</h3>
+      {!summary.hasColours && summary.colours.length > 0 && (
+        <p>
+          This file doesn’t say which colours to use, so the ones shown are only
+          examples. Some of them may be meant to be the same.
+        </p>
+      )}
       <ol className="threads">
         {summary.colours.map((colour, index) => (
           // Two threads can look the same, and the order never changes.

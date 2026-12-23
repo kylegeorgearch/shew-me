@@ -3,6 +3,7 @@
 //! This library must not depend on Tauri or on the app.
 
 mod brother;
+mod dst;
 mod fingerprint;
 mod pes;
 mod reader;
@@ -25,6 +26,15 @@ pub struct Rgb {
 pub struct Point {
     pub x: i32,
     pub y: i32,
+}
+
+impl Point {
+    pub(crate) fn moved(self, dx: i32, dy: i32) -> Self {
+        Self {
+            x: self.x.saturating_add(dx),
+            y: self.y.saturating_add(dy),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -56,6 +66,9 @@ pub struct Design {
     pub trims: usize,
     /// The file ended before the design did, so some of it is missing.
     pub truncated: bool,
+    /// False when the file doesn't say what the colours are, so the threads are
+    /// only stand-ins.
+    pub has_colours: bool,
 }
 
 /// The smallest box that contains every stitch.
@@ -147,13 +160,15 @@ impl fmt::Display for Error {
 impl std::error::Error for Error {}
 
 /// The file extensions this library can read, in lower case.
-pub const EXTENSIONS: [&str; 2] = ["pes", "pec"];
+pub const EXTENSIONS: [&str; 3] = ["pes", "pec", "dst"];
 
 /// Reads a design. The format is worked out from the contents, not the file
 /// name.
 pub fn read(data: &[u8]) -> Result<Design, Error> {
     if pes::matches(data) {
         pes::read(data)
+    } else if dst::matches(data) {
+        dst::read(data)
     } else {
         Err(Error::UnknownFormat)
     }
