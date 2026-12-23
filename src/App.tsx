@@ -12,6 +12,7 @@ import { choose, type Chosen } from './items';
 import { NameDialog } from './NameDialog';
 import { NOTHING_SELECTED, type Selection } from './selection';
 import { Toolbar } from './Toolbar';
+import { ProgressBar } from './ProgressBar';
 import { useFileActions } from './useFileActions';
 import { useFolder } from './useFolder';
 import { useHistory } from './useHistory';
@@ -220,6 +221,13 @@ export function App() {
         <p className="notice" role="status">
           {files.notice}
         </p>
+        {files.progress && (
+          <ProgressBar
+            progress={files.progress}
+            isCancelling={files.isCancelling}
+            onCancel={files.cancel}
+          />
+        )}
       </main>
       {design && (
         <DetailsPane

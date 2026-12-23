@@ -53,10 +53,19 @@ export interface Failure {
   message: string;
 }
 
+export interface Progress {
+  /** Files finished so far. */
+  done: number;
+  /** Zero until it's known. */
+  total: number;
+}
+
 export interface Report {
   /** What was moved, copied, renamed or put back. */
   moved: Move[];
   failed: Failure[];
+  /** The user stopped it. Anything in neither list hasn't been touched. */
+  cancelled: boolean;
 }
 
 export type TransferKind = 'copy' | 'move';
@@ -125,6 +134,10 @@ export const api = {
     }),
   /** Moves designs and folders to the bin. Resolves to any that are still there. */
   delete: (paths: string[]) => invoke<Failure[]>('delete', { paths }),
+  /** How the current copy or move is getting on. */
+  progress: () => invoke<Progress>('progress'),
+  /** Stops it. It then resolves, with whatever had been finished. */
+  cancel: () => invoke<void>('cancel'),
   /** Removes copies that are still the same as their originals. */
   undoCopy: (copied: Move[]) => invoke<Report>('undo_copy', { copied }),
   /** Resolves to where the new folder is. */

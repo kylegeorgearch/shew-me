@@ -4,8 +4,10 @@ use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::SystemTime;
 
+use super::task::{Task, try_each};
 use super::{copy_and_check, has_same_contents, is_taken};
 
 /// Something inside a folder.
@@ -56,25 +58,15 @@ fn is_system_file(name: &OsStr) -> bool {
 }
 
 /// Copies a folder and checks every file. Nothing is at `to` until it's all there.
-pub fn copy(from: &Path, to: &Path) -> io::Result<()> {
-    copy_contents(from, to).map(|_| ())
+pub fn copy(from: &Path, to: &Path, task: &Task) -> io::Result<()> {
+    copy_contents(from, to, task).map(|_| ())
 }
 
-fn copy_contents(from: &Path, to: &Path) -> io::Result<Vec<Entry>> {
+fn copy_contents(from: &Path, to: &Path, task: &Task) -> io::Result<Vec<Entry>> {
     let entries = contents(from)?;
     let part = hidden_name(to, "part");
     fs::create_dir(&part)?;
-    let copied = entries
-        .iter()
-        .try_for_each(|entry| {
-            let (source, target) = (from.join(&entry.path), part.join(&entry.path));
-            if entry.file.is_some() {
-                copy_and_check(&source, &target)
-            } else {
-                fs::create_dir(target)
-            }
-        })
-        .and_then(|()| rename(&part, to));
+    let copied = copy_entries(&entries, from, &part, task).and_then(|()| rename(&part, to));
     if let Err(error) = copied {
         let _ = fs::remove_dir_all(&part);
         return Err(error);
@@ -82,9 +74,37 @@ fn copy_contents(from: &Path, to: &Path) -> io::Result<Vec<Entry>> {
     Ok(entries)
 }
 
+fn copy_entries(entries: &[Entry], from: &Path, to: &Path, task: &Task) -> io::Result<()> {
+    let (files, folders): (Vec<_>, Vec<_>) = entries.iter().partition(|entry| entry.file.is_some());
+    for folder in folders {
+        fs::create_dir(to.join(&folder.path))?;
+    }
+    try_each(&files, |file| {
+        task.check()?;
+        copy_and_check(&from.join(&file.path), &to.join(&file.path))?;
+        task.finished_file();
+        Ok(())
+    })?;
+    // In case it was cancelled during the last few.
+    task.check()
+}
+
+/// The size of a file, or of every file in a folder.
+pub fn file_sizes(path: &Path) -> io::Result<Vec<u64>> {
+    let metadata = fs::symlink_metadata(path)?;
+    if !metadata.is_dir() {
+        return Ok(vec![metadata.len()]);
+    }
+    let entries = contents(path)?;
+    Ok(entries
+        .iter()
+        .filter_map(|entry| Some(entry.file?.0))
+        .collect())
+}
+
 /// Copies a folder, checks it, and only then removes the original.
-pub fn move_between_drives(from: &Path, to: &Path) -> io::Result<()> {
-    let entries = copy_contents(from, to)?;
+pub fn move_between_drives(from: &Path, to: &Path, task: &Task) -> io::Result<()> {
+    let entries = copy_contents(from, to, task)?;
     // Moving it aside first shows that nothing in it is in use or protected,
     // while it can still be put back whole.
     let aside = hidden_name(from, "old");
@@ -110,20 +130,32 @@ pub fn move_between_drives(from: &Path, to: &Path) -> io::Result<()> {
 }
 
 /// Whether two folders hold the same things, comparing every file.
-pub fn is_same(a: &Path, b: &Path) -> io::Result<bool> {
+pub fn is_same(a: &Path, b: &Path, task: &Task) -> io::Result<bool> {
     let (left, right) = (contents(a)?, contents(b)?);
-    if left.len() != right.len() {
+    let kinds = |entries: &[Entry]| -> Vec<(PathBuf, bool)> {
+        entries
+            .iter()
+            .map(|entry| (entry.path.clone(), entry.file.is_some()))
+            .collect()
+    };
+    if kinds(&left) != kinds(&right) {
         return Ok(false);
     }
-    for (x, y) in left.iter().zip(&right) {
-        if x.path != y.path || x.file.is_some() != y.file.is_some() {
-            return Ok(false);
+    let files: Vec<_> = left.iter().filter(|entry| entry.file.is_some()).collect();
+    task.expect(files.len());
+    let is_different = AtomicBool::new(false);
+    try_each(&files, |file| {
+        task.check()?;
+        if !is_different.load(Ordering::Relaxed)
+            && !has_same_contents(&a.join(&file.path), &b.join(&file.path))?
+        {
+            is_different.store(true, Ordering::Relaxed);
         }
-        if x.file.is_some() && !has_same_contents(&a.join(&x.path), &b.join(&y.path))? {
-            return Ok(false);
-        }
-    }
-    Ok(true)
+        task.finished_file();
+        Ok(())
+    })?;
+    task.check()?;
+    Ok(!is_different.into_inner())
 }
 
 /// Whether something at `to` would be inside the folder `from`.
