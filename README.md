@@ -12,6 +12,7 @@ Built with Rust, [Tauri](https://tauri.app) and React.
 - Opens a design in the program that normally opens it
 - Searches folders by name, stitch count, colours and hoop size
 - Converts designs to PES
+- Helps clear out files that aren't designs
 - Looks inside zip files without unpacking them, and unzips all or part of them
 
 ## Getting started

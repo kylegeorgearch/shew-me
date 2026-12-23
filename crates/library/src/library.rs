@@ -5,9 +5,9 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, TryLockError};
 
-use crate::leftovers;
 use crate::moving::{Progress, Task, copy_files, move_files, undo_copies};
 use crate::{Cache, Contents, FileStamp, Move, MoveReport, OnClash, Outcome, examine, list};
+use crate::{clutter, leftovers};
 
 /// Reading more at once than this mostly makes the drive the bottleneck.
 const MAX_THREADS: usize = 8;
@@ -19,6 +19,8 @@ pub struct Library {
     pub(crate) shared: Arc<Shared>,
     /// The copy or move in progress. There is only ever one.
     pub(crate) task: Task,
+    /// What the clean-up tool last found.
+    pub(crate) clutter: Mutex<clutter::Found>,
 }
 
 pub(crate) struct Shared {
@@ -53,6 +55,7 @@ impl Library {
         Self {
             shared,
             task: Task::default(),
+            clutter: Mutex::default(),
         }
     }
 

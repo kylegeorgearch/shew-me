@@ -115,6 +115,12 @@ To remove it, use **Settings > Apps**. Designs are never touched.
 - [ ] The embroidery machine reads a converted file, shows its picture, and stops at each colour
 - [ ] Sew a small converted design on scrap fabric before trusting it with a real project
 
+**Cleaning up**
+- [ ] Clean up a copy of a real folder, not the original. Nothing to do with sewing is listed
+- [ ] Remove a few kinds. They're in the Recycle Bin and can be restored
+- [ ] Try the C: drive and your own user folder. It refuses both
+- [ ] Look through the whole USB drive, and note how long it takes
+
 **The app itself**
 - [ ] Opening the app twice shows the window that's already open
 - [ ] It works after restarting the computer, and opens the last folder

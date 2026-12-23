@@ -10,6 +10,7 @@ interface ToolbarProps {
   onRefresh: () => void;
   onSearch: () => void;
   onFindDuplicates: () => void;
+  onCleanUp: () => void;
   onOpen: (path: string) => void;
 }
 
@@ -74,6 +75,13 @@ export function Toolbar(props: ToolbarProps) {
         onClick={props.onFindDuplicates}
       >
         Find duplicates
+      </button>
+      <button
+        type="button"
+        disabled={trail.length === 0}
+        onClick={props.onCleanUp}
+      >
+        Clean up
       </button>
     </header>
   );

@@ -102,6 +102,45 @@ export interface OpenFolder {
   archive: string | null;
 }
 
+/** One kind of file that isn't a design, such as every PDF. */
+export interface ClutterKind {
+  /** A file extension, or one of a few special names. */
+  kind: string;
+  group: 'safe' | 'maybeWanted' | 'program' | 'unknown';
+  count: number;
+  bytes: number;
+}
+
+export interface ClutterFile {
+  path: string;
+  size: number;
+}
+
+export interface ClutterProgress {
+  folders: number;
+  files: number;
+  unopened: number;
+  /** Folders left alone because a program is installed there. */
+  programs: number;
+}
+
+export interface ClutterReport {
+  /** It was stopped before it had looked everywhere, so nothing is listed. */
+  stopped: boolean;
+  kinds: ClutterKind[];
+  /** The size of the drive, which limits the size of its bin. */
+  driveBytes: number | null;
+}
+
+export interface CleanReport {
+  count: number;
+  bytes: number;
+  failed: Failure[];
+  cancelled: boolean;
+  /** What's still there. */
+  left: ClutterKind[];
+}
+
 export interface ExtractRequest {
   zip: string;
   /** Paths inside the zip file. Empty for everything. */
@@ -200,6 +239,22 @@ export const api = {
       visit: nextVisit(),
       onProgress: new Channel(onProgress),
     }),
+  /** Finds files that aren't designs. */
+  findClutter: (
+    path: string,
+    onProgress: (progress: ClutterProgress) => void,
+  ) =>
+    invoke<ClutterReport>('find_clutter', {
+      path,
+      visit: nextVisit(),
+      onProgress: new Channel(onProgress),
+    }),
+  /** The first files of one kind that `findClutter` found. */
+  clutterFiles: (kind: string) =>
+    invoke<ClutterFile[]>('clutter_files', { kind }),
+  /** Moves everything of some kinds to the bin, apart from the paths in `keep`. */
+  cleanUp: (kinds: string[], keep: string[]) =>
+    invoke<CleanReport>('clean_up', { kinds, keep }),
   /** Which of these files are still where they were. */
   whichExist: (paths: string[]) => invoke<string[]>('which_exist', { paths }),
   /** The search then resolves, with whatever it had found. */
