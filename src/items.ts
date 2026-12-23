@@ -1,7 +1,13 @@
 import type { DesignFile, Folder, Outcome, Summary } from './api';
 
 export type Item =
-  | { kind: 'folder'; path: string; folder: Folder }
+  | {
+      kind: 'folder';
+      path: string;
+      folder: Folder;
+      /** It's really a zip file. */
+      isArchive?: boolean;
+    }
   | {
       kind: 'design';
       path: string;
@@ -23,11 +29,12 @@ const measures: Record<
 };
 
 /**
- * Folders first, then designs in order. Designs arrive sorted by name, which
+ * Folders first, then zip files, then designs in order. Designs arrive sorted by name, which
  * settles ties. Any without details go last, whichever way round the rest are.
  */
 export function arrange(
   folders: Folder[],
+  archives: Folder[],
   designs: DesignFile[],
   outcomes: ReadonlyMap<string, Outcome>,
   sortBy: SortKey,
@@ -57,6 +64,12 @@ export function arrange(
       path: folder.path,
       folder,
     })),
+    ...archives.map((folder) => ({
+      kind: 'folder' as const,
+      path: folder.path,
+      folder,
+      isArchive: true,
+    })),
     ...items,
   ];
 }
@@ -81,8 +94,12 @@ export interface Chosen {
   noun: 'design' | 'folder' | 'item';
 }
 
-export function choose(items: Pick<Item, 'kind' | 'path'>[]): Chosen {
-  const kinds = new Set(items.map((item) => item.kind));
+export function choose(items: Item[]): Chosen {
+  const kinds = new Set(
+    items.map((item) =>
+      item.kind === 'folder' && item.isArchive ? 'item' : item.kind,
+    ),
+  );
   const [kind = 'item'] = kinds;
   return {
     paths: items.map((item) => item.path),

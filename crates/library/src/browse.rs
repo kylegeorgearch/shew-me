@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 
 use crate::leftovers::is_leftover;
-use crate::{FileStamp, colour_lists};
+use crate::{FileStamp, archive, colour_lists};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Folder {
@@ -21,15 +21,21 @@ pub struct Folder {
 pub struct Contents {
     pub folders: Vec<Folder>,
     pub designs: Vec<FileStamp>,
+    /// Zip files, which can be listed too.
+    pub archives: Vec<Folder>,
     /// What's left of any copies and moves that were cut short.
     pub(crate) leftovers: Vec<PathBuf>,
 }
 
 /// Lists the folders and designs directly inside a folder, sorted by name.
-/// Hidden items, and names that aren't valid text, are left out.
+/// Hidden items, and names that aren't valid text, are left out. The folder can
+/// also be a zip file, or a folder inside one.
 pub fn list(folder: &Path) -> io::Result<Contents> {
+    if let Some((zip, inside)) = archive::split(folder) {
+        return archive::list(zip, inside);
+    }
     let mut contents = Contents::default();
-    let mut lists: HashMap<String, Vec<FileStamp>> = HashMap::new();
+    let mut lists = Vec::new();
     for entry in std::fs::read_dir(folder)? {
         // One unreadable item shouldn't hide the rest of the folder.
         let Ok(entry) = entry else { continue };
@@ -56,35 +62,47 @@ pub fn list(folder: &Path) -> io::Result<Contents> {
         };
         let Ok(metadata) = metadata else { continue };
         if is_colour_list && metadata.is_file() {
-            lists
-                .entry(stem(&path))
-                .or_default()
-                .push(FileStamp::new(path, &metadata));
+            lists.push(FileStamp::new(path, &metadata));
         } else if is_hidden {
             // A folder that only looks like a colour list.
         } else if metadata.is_dir() {
             contents.folders.push(Folder { name, path });
         } else if is_design(&path) {
             contents.designs.push(FileStamp::new(path, &metadata));
+        } else if archive::is_archive(&path) {
+            contents.archives.push(Folder { name, path });
         }
+    }
+    attach_colour_lists(&mut contents.designs, lists);
+    sort(&mut contents);
+    Ok(contents)
+}
+
+/// Notes which colour lists go with each design, by their names.
+pub(crate) fn attach_colour_lists(designs: &mut [FileStamp], files: Vec<FileStamp>) {
+    let mut lists: HashMap<String, Vec<FileStamp>> = HashMap::new();
+    for file in files {
+        lists.entry(stem(&file.path)).or_default().push(file);
     }
     for lists in lists.values_mut() {
         lists.sort_by_key(|list| colour_lists::rank(&list.path));
     }
-    for design in &mut contents.designs {
+    for design in designs {
         if colour_lists::may_have_one(&design.path)
             && let Some(lists) = lists.get(&stem(&design.path))
         {
             design.colours = colour_lists::stamp(lists);
         }
     }
-    contents
-        .folders
-        .sort_by(|a, b| natural_order(&a.name, &b.name));
+}
+
+pub(crate) fn sort(contents: &mut Contents) {
+    for folders in [&mut contents.folders, &mut contents.archives] {
+        folders.sort_by(|a, b| natural_order(&a.name, &b.name));
+    }
     contents
         .designs
         .sort_by(|a, b| natural_order(&file_name(&a.path), &file_name(&b.path)));
-    Ok(contents)
 }
 
 /// Whether `list` would find any folders. Stops at the first one. A folder that
@@ -164,7 +182,7 @@ fn is_hidden(name: &str, _entry: &DirEntry) -> bool {
 }
 
 /// Orders names the way people expect, so "Rose 2" comes before "Rose 10".
-fn natural_order(a: &str, b: &str) -> Ordering {
+pub(crate) fn natural_order(a: &str, b: &str) -> Ordering {
     let (mut left, mut right) = (a.chars().peekable(), b.chars().peekable());
     loop {
         let (Some(x), Some(y)) = (left.peek().copied(), right.peek().copied()) else {

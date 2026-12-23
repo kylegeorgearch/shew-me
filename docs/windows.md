@@ -103,6 +103,13 @@ To remove it, use **Settings > Apps**. Designs are never touched.
 - [ ] Double-clicking a design opens it in the installed embroidery program
 - [ ] A kind of file with no program set up gives a clear message
 
+**Zip files**
+- [ ] A real zip file opens like a folder, with pictures of the designs in it
+- [ ] Unzip a whole zip file, then undo. The unzipped folder is in the Recycle Bin
+- [ ] Unzip two designs from a zip file to a folder on the USB drive
+- [ ] Unzip with "Move the zip file to the Recycle Bin afterwards" ticked
+- [ ] A zip file with a password says that it needs one
+
 **The app itself**
 - [ ] Opening the app twice shows the window that's already open
 - [ ] It works after restarting the computer, and opens the last folder

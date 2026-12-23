@@ -46,14 +46,10 @@ Never commit straight to `main` after the initial setup commit. Never merge with
 - **Platform:** the app runs on Windows. Development is on macOS. Release builds are made by hand.
 - **Users:** the main user is not technical, so use plain wording and make mistakes easy to undo.
 - **Layout:** folder tree on the left; large thumbnails in the middle, each with stitch count, design size and colours underneath; a details pane on the right that opens when a design is clicked.
-- **MVP:** the open issues labelled `mvp`. Folder browsing, details, previews, copying, moving, renaming, deleting and reading the common formats are done. Still to come, in this order:
-  1. Opening a design in its default program
-  2. Warning before closing during a copy or move, then a first Windows build
-  3. Search and filters, which need whole folder trees to be read in the background
-  4. Finding duplicates, with options such as "ignore colours"
-  5. Zip files: listing, previewing and extracting
-  6. Converting to PES. Other target formats come later
-  7. Cleaning up files that aren't designs
+- **MVP:** the open issues labelled `mvp`. Folder browsing, details, previews, copying, moving, renaming, deleting, opening designs, search, finding duplicates, zip files and reading the common formats are done. Still to come, in this order:
+  1. Converting to PES. Other target formats come later
+  2. Cleaning up files that aren't designs
+- **Zip files** open like folders, but nothing inside one can be changed. Unzipping never replaces anything, and nothing appears until all of it has been unpacked and checked.
 - **Later:** the issues labelled `later`, such as rar files and rarer formats.
 - **Colour count** means the number of colours used in a design.
 

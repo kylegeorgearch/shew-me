@@ -27,6 +27,8 @@ function open(path: string): OpenFolder {
     path,
     trail: trail.map(folder),
     folders: disk[path]!.map(folder),
+    archives: [],
+    archive: null,
     designs: [],
   };
 }
@@ -192,6 +194,8 @@ test('opens designs in another program', async () => {
   localStorage.setItem('lastFolder', '/Home/Designs/Flowers');
   vi.mocked(api.openFolder).mockImplementation(async (path) => ({
     ...open(path),
+    archives: [],
+    archive: null,
     designs: [design('/f/1.pes', ready()), design('/f/2.pes', ready())],
   }));
   vi.mocked(api.openDesign).mockReset().mockResolvedValue(undefined);

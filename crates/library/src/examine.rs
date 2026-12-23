@@ -2,12 +2,12 @@
 
 use std::io::{self, Read};
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use shew_design::{Design, Fingerprint, read_colour_list, render};
 
-use crate::colour_lists;
+use crate::{archive, colour_lists};
 
 /// Real designs are far smaller than this.
 const MAX_FILE_SIZE: u64 = 64 * 1024 * 1024;
@@ -72,6 +72,16 @@ pub struct Examined {
     pub fingerprint: Option<Fingerprint>,
 }
 
+impl Examined {
+    fn failed(message: String) -> Self {
+        Self {
+            outcome: Outcome::Failed { message },
+            thumbnail: None,
+            fingerprint: None,
+        }
+    }
+}
+
 /// Reads a design and draws its thumbnail.
 ///
 /// An `Err` means the file could not be opened, which may be temporary. A file
@@ -88,7 +98,13 @@ pub(crate) fn look(path: &Path) -> io::Result<Examined> {
 }
 
 fn examine_and(path: &Path, draw: impl FnOnce(&Design) -> Option<Vec<u8>>) -> io::Result<Examined> {
-    let data = read_file(path, MAX_FILE_SIZE)?;
+    let data = match read_file(path, MAX_FILE_SIZE) {
+        // Something is wrong with its zip file, which won't change by itself.
+        Err(error) if error.kind() == io::ErrorKind::Other && archive::split(path).is_some() => {
+            return Ok(Examined::failed(error.to_string()));
+        }
+        data => data?,
+    };
     let examined = protect(|| {
         let (design, colours_from) = parse(path, &data)?;
         Ok(Examined {
@@ -99,11 +115,7 @@ fn examine_and(path: &Path, draw: impl FnOnce(&Design) -> Option<Vec<u8>>) -> io
             },
         })
     });
-    Ok(examined.unwrap_or_else(|message| Examined {
-        outcome: Outcome::Failed { message },
-        thumbnail: None,
-        fingerprint: None,
-    }))
+    Ok(examined.unwrap_or_else(Examined::failed))
 }
 
 /// Draws a design as a PNG with its longest side `side` pixels long. `None`
@@ -117,6 +129,9 @@ pub fn picture(path: &Path, side: u32) -> io::Result<Option<Vec<u8>>> {
 
 /// Returns `None` if the file is bigger than `limit`.
 fn read_file(path: &Path, limit: u64) -> io::Result<Option<Vec<u8>>> {
+    if let Some((zip, inside)) = archive::split(path) {
+        return archive::read(zip, inside, limit);
+    }
     let mut data = Vec::new();
     std::fs::File::open(path)?
         .take(limit + 1)
@@ -133,19 +148,30 @@ fn parse(path: &Path, data: &Option<Vec<u8>>) -> Result<(Design, Option<String>)
     let mut colours_from = None;
     if !design.has_colours {
         // Skips any that turn out to be something else.
-        let list = colour_lists::beside(path)
-            .into_iter()
-            .find_map(|(path, _)| {
-                let data = read_file(&path, MAX_COLOUR_LIST_SIZE).ok()??;
-                let threads = read_colour_list(path.extension()?.to_str()?, &data)?;
-                Some((path.file_name()?.to_string_lossy().into_owned(), threads))
-            });
+        let list = colour_list_paths(path).into_iter().find_map(|path| {
+            let data = read_file(&path, MAX_COLOUR_LIST_SIZE).ok()??;
+            let threads = read_colour_list(path.extension()?.to_str()?, &data)?;
+            Some((path.file_name()?.to_string_lossy().into_owned(), threads))
+        });
         if let Some((name, threads)) = list {
             design.use_colours(&threads);
             colours_from = Some(name);
         }
     }
     Ok((design, colours_from))
+}
+
+fn colour_list_paths(design: &Path) -> Vec<PathBuf> {
+    match archive::split(design) {
+        Some((zip, inside)) => archive::colour_lists_beside(zip, inside)
+            .into_iter()
+            .map(|list| list.path)
+            .collect(),
+        None => colour_lists::beside(design)
+            .into_iter()
+            .map(|(path, _)| path)
+            .collect(),
+    }
 }
 
 /// The parser should never panic, but if it does, only this design is lost.

@@ -28,6 +28,8 @@ beforeEach(() => {
         path.startsWith(item.path),
       ),
       folders: path === '/A' ? [folder('/A/Roses')] : [],
+      archives: [],
+      archive: null,
       designs: path === '/A' ? [design('/A/top.pes', ready())] : [rose],
     }));
   vi.mocked(api.findElsewhere).mockResolvedValue([]);

@@ -28,6 +28,8 @@ import { Tile } from './Tile';
 interface GridProps {
   folderPath: string;
   items: Item[];
+  /** Nothing can be moved out of here. */
+  isFixed: boolean;
   selection: Selection;
   /** Folders and designs waiting to be pasted somewhere else. */
   cutPaths: ReadonlySet<string>;
@@ -174,7 +176,7 @@ export function DesignGrid(props: GridProps) {
             },
           };
           const dragging = {
-            draggable: true,
+            draggable: !props.isFixed,
             onDragStart: (event: DragEvent) => {
               const dragged = isSelected
                 ? items.filter(({ path }) => selection.paths.has(path))
@@ -192,7 +194,12 @@ export function DesignGrid(props: GridProps) {
                 attributes={{ ...attributes, ...dragging }}
                 isCut={isCut}
                 onOpen={onOpenFolder}
-                onDropItems={props.onDropItems}
+                // Nothing can be put in a zip file.
+                onDropItems={
+                  props.isFixed || item.isArchive
+                    ? undefined
+                    : props.onDropItems
+                }
               />
             );
           }
@@ -250,7 +257,7 @@ interface FolderTileProps {
   attributes: HTMLAttributes<HTMLDivElement>;
   isCut: boolean;
   onOpen: (path: string) => void;
-  onDropItems: DropItems;
+  onDropItems: DropItems | undefined;
 }
 
 function FolderTile(props: FolderTileProps) {

@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActionBar } from './ActionBar';
-import { api, type Outcome, type SearchQuery, type TransferKind } from './api';
+import {
+  api,
+  type ExtractRequest,
+  type Outcome,
+  type SearchQuery,
+  type TransferKind,
+} from './api';
 import { ClashDialog } from './ClashDialog';
 import { CloseDialog } from './CloseDialog';
 import { Contents } from './Contents';
@@ -10,12 +16,13 @@ import type { DropItems } from './dragging';
 import { DuplicatesBar } from './DuplicatesBar';
 import { FolderPicker } from './FolderPicker';
 import { FolderTree } from './FolderTree';
-import { choose, type Chosen } from './items';
-import { parentPath } from './format';
+import { arrange, choose, type Chosen } from './items';
+import { fileName, parentPath } from './format';
 import { NameDialog } from './NameDialog';
 import { NOTHING_SELECTED, type Selection } from './selection';
 import { Problem } from './Problem';
 import { SearchBar } from './SearchBar';
+import { UnzipDialog } from './UnzipDialog';
 import { Toolbar } from './Toolbar';
 import { ProgressBar } from './ProgressBar';
 import { useDuplicates, type DuplicatesQuery } from './useDuplicates';
@@ -27,7 +34,7 @@ import { isBlank, useSearch } from './useSearch';
 
 /** What the user is choosing a name for. */
 interface Naming {
-  kind: 'new' | 'folder' | 'design';
+  kind: 'new' | 'folder' | 'design' | 'zip';
   /** The item to rename, or where to put the new folder. */
   path: string;
   name: string;
@@ -56,6 +63,7 @@ const titles = {
   new: 'New folder',
   folder: 'Rename folder',
   design: 'Rename design',
+  zip: 'Rename zip file',
 };
 
 export function App() {
@@ -84,10 +92,11 @@ export function App() {
       // Not a real one, so nothing is mistaken for being in it.
       path: `found ${JSON.stringify(asked ?? matching)}`,
       folders: [],
+      archives: [],
       designs: asked ? search.designs : duplicates.sets.flat(),
     };
   }, [asked, matching, opened.folder, search.designs, duplicates.sets]);
-  let emptyText = 'There are no designs in this folder.';
+  let emptyText = `There are no designs in this ${opened.folder?.archive ? 'zip file' : 'folder'}.`;
   if (asked) emptyText = search.isSearching ? '' : 'No designs found.';
   if (matching) {
     emptyText = duplicates.status === 'done' ? 'No duplicates found.' : '';
@@ -111,32 +120,49 @@ export function App() {
 
   const trail = folder?.trail ?? [];
   const here = trail.at(-1);
+  /** Without any zip file, as the folder tree doesn't have those. */
+  const realTrail = useMemo(() => {
+    const all = opened.folder?.trail ?? [];
+    const zip = opened.folder?.archive;
+    const end = all.findIndex((item) => item.path === zip);
+    return end < 0 ? all : all.slice(0, end);
+  }, [opened.folder]);
   const designs = problem || !folder ? [] : folder.designs;
   const folders = problem || !folder ? [] : folder.folders;
+  const zips = problem || !folder ? [] : folder.archives;
+  /** Nothing in a zip file can change, only be unzipped. */
+  const archive = (!problem && opened.folder?.archive) || undefined;
   const isSelected = (item: { path: string }) => selection.paths.has(item.path);
   const chosenDesigns = designs.filter(isSelected);
   const chosenFolders = folders.filter(isSelected);
+  const chosenZips = zips.filter(isSelected);
   // Details are about one design, so not when a folder is selected as well.
   const design = selection.paths.size === 1 ? chosenDesigns[0] : undefined;
 
   const [naming, setNaming] = useState<Naming>();
-  const chosenFolder =
-    selection.paths.size === 1 ? chosenFolders[0] : undefined;
-  const canRename = (design ?? chosenFolder) !== undefined && !files.isBusy;
+  const isOne = selection.paths.size === 1;
+  const chosenFolder = isOne ? chosenFolders[0] : undefined;
+  const chosenZip = isOne ? chosenZips[0] : undefined;
+  const canChange = !archive && !files.isBusy;
+  const canRename =
+    (design ?? chosenFolder ?? chosenZip) !== undefined && canChange;
   const rename = () => {
     if (!canRename) return;
-    if (design) {
-      const name = design.name.replace(/\.[^.]+$/, '');
-      setNaming({ kind: 'design', path: design.path, name });
+    const file = design ?? chosenZip;
+    if (file) {
+      const name = file.name.replace(/\.[^.]+$/, '');
+      const kind = design ? 'design' : 'zip';
+      setNaming({ kind, path: file.path, name });
     } else setNaming({ kind: 'folder', ...chosenFolder! });
   };
 
   const [picking, setPicking] = useState<Picking>();
-  const chosen = choose([
-    ...chosenFolders.map(({ path }) => ({ kind: 'folder' as const, path })),
-    ...chosenDesigns.map(({ path }) => ({ kind: 'design' as const, path })),
-  ]);
-  const canTransfer = chosen.paths.length > 0 && !files.isBusy;
+  const chosen = choose(
+    arrange(chosenFolders, chosenZips, chosenDesigns, outcomes, 'name', false),
+  );
+  const canTransfer = chosen.paths.length > 0 && canChange;
+  const [unzipping, setUnzipping] =
+    useState<Pick<ExtractRequest, 'zip' | 'chosen'>>();
   const [deleting, setDeleting] = useState<Deleting>();
   const askToDelete = () => {
     if (!canTransfer) return;
@@ -147,7 +173,7 @@ export function App() {
   };
   const paste = () => {
     const { clipboard } = files;
-    if (!clipboard || !here || problem || files.isBusy || isFromMany) return;
+    if (!clipboard || !here || problem || !canChange || isFromMany) return;
     // Pasting something back where it was cut from changes nothing.
     if (clipboard.kind === 'move' && clipboard.from === here.path) return;
     void files.transfer(clipboard.kind, clipboard.chosen, here);
@@ -166,7 +192,9 @@ export function App() {
   };
   const selectAll = () => {
     setSelection({
-      paths: new Set([...folders, ...designs].map((item) => item.path)),
+      paths: new Set(
+        [...folders, ...zips, ...designs].map((item) => item.path),
+      ),
     });
   };
   const deselect = () => {
@@ -252,7 +280,7 @@ export function App() {
       />
       <FolderTree
         places={places}
-        trail={trail}
+        trail={realTrail}
         refreshes={refreshes}
         onOpen={visit}
         onDropItems={dropItems}
@@ -261,12 +289,17 @@ export function App() {
         <ActionBar
           canTransfer={canTransfer}
           canUndo={files.canUndo}
-          canCreate={
-            here !== undefined && !problem && !files.isBusy && !isFromMany
-          }
+          canCreate={here !== undefined && !problem && canChange && !isFromMany}
           canRename={canRename}
           onCopyTo={() => setPicking({ kind: 'copy', chosen })}
           onMoveTo={() => setPicking({ kind: 'move', chosen })}
+          canUnzip={(archive ?? chosenZip) !== undefined && !files.isBusy}
+          onUnzip={() =>
+            setUnzipping({
+              zip: archive ?? chosenZip!.path,
+              chosen: archive ? chosen.paths : [],
+            })
+          }
           onDelete={askToDelete}
           onUndo={undo}
           onCreate={() =>
@@ -373,6 +406,23 @@ export function App() {
           onCancel={() => setPicking(undefined)}
         />
       )}
+      {unzipping && (
+        <UnzipDialog
+          zipName={fileName(unzipping.zip)}
+          chosenCount={unzipping.chosen.length}
+          places={places}
+          trail={realTrail}
+          onUnzip={({ folder: target, newFolder, deleteZip }) => {
+            setUnzipping(undefined);
+            void files.unzip(
+              { ...unzipping, folder: target.path, newFolder, deleteZip },
+              target,
+              () => visit(target.path),
+            );
+          }}
+          onCancel={() => setUnzipping(undefined)}
+        />
+      )}
       {deleting && (
         <DeleteDialog
           {...deleting}
@@ -399,9 +449,7 @@ export function App() {
           kind={clash.kind}
           names={clash.names}
           folderName={clash.folder.name}
-          onChoose={(choice) =>
-            void files.transfer(clash.kind, clash.chosen, clash.folder, choice)
-          }
+          onChoose={(choice) => clash.retry(choice)}
           onCancel={files.cancelClash}
         />
       )}
