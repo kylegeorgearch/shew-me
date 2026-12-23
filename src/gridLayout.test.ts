@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import {
   gridLayout,
+  keepInPlace,
   moveSelection,
   TILE_HEIGHT,
   TILE_WIDTH,
@@ -38,4 +39,18 @@ test('moves the selection with the keyboard', () => {
   expect(move('End', 0)).toBe(9);
   expect(move('ArrowDown', -1)).toBe(0);
   expect(move('a', 0)).toBeUndefined();
+});
+
+test('keeps tiles in place when the number of columns changes', () => {
+  const height = TILE_HEIGHT * 3;
+  // Tile 401 is in row 100 of 4 columns, or row 133 of 3.
+  const scrollTop = TILE_HEIGHT * 99 + 10;
+  expect(keepInPlace(scrollTop, height, 401, 4, 3)).toBe(
+    scrollTop + TILE_HEIGHT * 33,
+  );
+  // Tile 0 is far away, so the first row on screen (tile 396) stays instead.
+  expect(keepInPlace(scrollTop, height, 0, 4, 3)).toBe(
+    scrollTop + TILE_HEIGHT * 33,
+  );
+  expect(keepInPlace(0, height, -1, 4, 3)).toBe(0);
 });

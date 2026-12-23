@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { api, type Folder, type OpenFolder } from './api';
 import { App } from './App';
+import { design, ready } from './testData';
 
 vi.mock('./api');
 
@@ -86,4 +87,27 @@ test('explains when a folder cannot be opened, and can recover', async () => {
   await user.click(await screen.findByRole('button', { name: 'Home' }));
   expect(await screen.findByRole('listbox')).toBeVisible();
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+
+test('clicking a design opens its details until they are closed', async () => {
+  localStorage.setItem('lastFolder', '/Home');
+  const hare = design('/Home/hare.pes', null);
+  vi.mocked(api.openFolder).mockImplementation(async (path, onRead) => {
+    setTimeout(() => onRead({ path: hare.path, outcome: ready() }));
+    return { ...open(path), designs: [hare] };
+  });
+  const user = userEvent.setup();
+  render(<App />);
+  const tile = await screen.findByRole('option', { name: /hare/ });
+  expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
+
+  await user.click(tile);
+  const details = within(screen.getByRole('complementary'));
+  expect(await details.findByText('64.1 mm')).toBeVisible();
+
+  await user.click(details.getByRole('button', { name: 'Close details' }));
+  expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
+  await user.click(tile);
+  await user.keyboard('{Escape}');
+  expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
 });

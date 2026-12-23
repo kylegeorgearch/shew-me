@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, type Folder } from './api';
 import { Contents } from './Contents';
+import { DetailsPane } from './DetailsPane';
 import { FolderTree } from './FolderTree';
 import { Toolbar } from './Toolbar';
 import { useFolder } from './useFolder';
@@ -25,6 +26,7 @@ export function App() {
       if (event.altKey && event.key === 'ArrowLeft') back();
       else if (event.altKey && event.key === 'ArrowRight') forward();
       else if (event.key === 'F5') refresh();
+      else if (event.key === 'Escape') setSelected(undefined);
       else return;
       event.preventDefault();
     };
@@ -33,6 +35,9 @@ export function App() {
   }, [back, forward, refresh]);
 
   const trail = folder?.trail ?? [];
+  const design = problem
+    ? undefined
+    : folder?.designs.find((item) => item.path === selected);
   return (
     <div className="app">
       <Toolbar
@@ -71,6 +76,13 @@ export function App() {
           />
         )}
       </main>
+      {design && (
+        <DetailsPane
+          design={design}
+          outcome={outcomes.get(design.path) ?? design.outcome}
+          onClose={() => setSelected(undefined)}
+        />
+      )}
     </div>
   );
 }

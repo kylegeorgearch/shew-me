@@ -54,3 +54,27 @@ export function moveSelection(
   if (next >= count) return key === 'ArrowDown' ? count - 1 : index;
   return next < 0 ? index : next;
 }
+
+/**
+ * Where to scroll to when the number of columns changes, so that what the user
+ * is looking at stays put: the selected tile if it's on screen, or else the
+ * first one that is.
+ */
+export function keepInPlace(
+  scrollTop: number,
+  height: number,
+  selected: number,
+  before: number,
+  after: number,
+) {
+  const top = (index: number, columns: number) =>
+    Math.floor(index / columns) * TILE_HEIGHT;
+  const isOnScreen =
+    selected >= 0 &&
+    top(selected, before) + TILE_HEIGHT > scrollTop &&
+    top(selected, before) < scrollTop + height;
+  const index = isOnScreen
+    ? selected
+    : Math.floor(scrollTop / TILE_HEIGHT) * before;
+  return Math.max(0, scrollTop + top(index, after) - top(index, before));
+}

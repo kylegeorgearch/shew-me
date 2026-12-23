@@ -64,6 +64,12 @@ function nextVisit() {
   return lastVisit;
 }
 
+/** Changes when the file does, so an old picture is never shown. */
+function pictureAddress(design: DesignFile, size: 'small' | 'large') {
+  const file = convertFileSrc(design.path, 'preview');
+  return `${file}?size=${size}&v=${design.modified}-${design.size}`;
+}
+
 /** Everything the interface asks of the app. Failures reject with a message. */
 export const api = {
   places: () => invoke<Folder[]>('places'),
@@ -77,7 +83,8 @@ export const api = {
     }),
   /** Reads these designs before the rest of the folder. */
   prioritise: (paths: string[]) => invoke<void>('prioritise', { paths }),
-  /** The address of a picture of the design. It changes when the file does. */
-  thumbnail: (design: DesignFile) =>
-    `${convertFileSrc(design.path, 'preview')}?v=${design.modified}-${design.size}`,
+  /** The address of a small picture, for the grid. */
+  thumbnail: (design: DesignFile) => pictureAddress(design, 'small'),
+  /** The address of a large picture, for the details pane. */
+  largePicture: (design: DesignFile) => pictureAddress(design, 'large'),
 };
