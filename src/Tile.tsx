@@ -1,0 +1,77 @@
+import { memo } from 'react';
+import { api, type Colour } from './api';
+import { designSize, plural } from './format';
+import type { Item } from './items';
+
+const MAX_SWATCHES = 7;
+
+export const Tile = memo(function Tile({ item }: { item: Item }) {
+  if (item.kind === 'folder') {
+    return (
+      <>
+        <div className="picture folder-picture" aria-hidden="true" />
+        <div className="tile-name">{item.folder.name}</div>
+        <div className="tile-detail">Folder</div>
+      </>
+    );
+  }
+
+  const { design, outcome } = item;
+  if (outcome === null) {
+    return (
+      <>
+        <div className="picture reading" />
+        <div className="tile-name">{design.name}</div>
+        <div className="tile-detail">Reading…</div>
+      </>
+    );
+  }
+  if (outcome.status === 'failed') {
+    return (
+      <>
+        <div className="picture unreadable" aria-hidden="true">
+          ?
+        </div>
+        <div className="tile-name">{design.name}</div>
+        <div className="tile-detail">Can’t be read</div>
+      </>
+    );
+  }
+
+  const { summary } = outcome;
+  return (
+    <>
+      <div className="picture">
+        {summary.stitches > 0 && (
+          <img src={api.thumbnail(design)} alt="" draggable={false} />
+        )}
+      </div>
+      <div className="tile-name">{design.name}</div>
+      <div className="tile-detail">
+        {plural(summary.stitches, 'stitch', 'stitches')}
+      </div>
+      <div className="tile-detail">{designSize(summary)}</div>
+      <div className="tile-detail tile-colours">
+        {plural(summary.colours.length, 'colour')}
+        <Swatches colours={summary.colours} />
+      </div>
+    </>
+  );
+});
+
+function Swatches({ colours }: { colours: Colour[] }) {
+  return (
+    <span className="swatches" aria-hidden="true">
+      {colours.slice(0, MAX_SWATCHES).map((colour, index) => (
+        <span
+          // Two threads can look the same, and the order never changes.
+          // oxlint-disable-next-line react/no-array-index-key
+          key={index}
+          className="swatch"
+          style={{ background: colour.hex }}
+        />
+      ))}
+      {colours.length > MAX_SWATCHES && '…'}
+    </span>
+  );
+}

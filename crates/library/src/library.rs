@@ -1,0 +1,156 @@
+//! Reads designs in the background, most urgent first.
+
+use std::collections::{HashSet, VecDeque};
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+
+use crate::{Cache, Contents, FileStamp, Outcome, examine, list};
+
+/// Reading more at once than this mostly makes the drive the bottleneck.
+const MAX_THREADS: usize = 8;
+
+/// Called from a background thread each time a design has been read.
+type Report = Arc<dyn Fn(PathBuf, Outcome) + Send + Sync>;
+
+pub struct Library {
+    shared: Arc<Shared>,
+}
+
+struct Shared {
+    cache: Mutex<Cache>,
+    queue: Mutex<Queue>,
+    changed: Condvar,
+}
+
+#[derive(Default)]
+struct Queue {
+    waiting: VecDeque<FileStamp>,
+    report: Option<Report>,
+    /// The most recent visit to a folder.
+    visit: u64,
+    is_closed: bool,
+}
+
+impl Library {
+    pub fn new(cache: Cache) -> Self {
+        let shared = Arc::new(Shared {
+            cache: Mutex::new(cache),
+            queue: Mutex::default(),
+            changed: Condvar::new(),
+        });
+        // Leave a core free to keep the window responsive.
+        let threads = std::thread::available_parallelism()
+            .map_or(1, |cores| cores.get() - 1)
+            .clamp(1, MAX_THREADS);
+        for _ in 0..threads {
+            let shared = Arc::clone(&shared);
+            std::thread::spawn(move || shared.work());
+        }
+        Self { shared }
+    }
+
+    /// Lists a folder, with what is already known about each design. The rest
+    /// are read in the background and passed to `report`. Reading for any
+    /// folder opened earlier stops.
+    ///
+    /// `visit` must go up each time. Requests can arrive out of order, and an
+    /// old one must not take over from the folder now on screen.
+    pub fn open(
+        &self,
+        folder: &Path,
+        visit: u64,
+        report: impl Fn(PathBuf, Outcome) + Send + Sync + 'static,
+    ) -> io::Result<(Contents, Vec<Option<Outcome>>)> {
+        let contents = list(folder)?;
+        let known = lock(&self.shared.cache).outcomes(folder, &contents.designs);
+        let waiting = contents
+            .designs
+            .iter()
+            .zip(&known)
+            .filter(|(_, outcome)| outcome.is_none())
+            .map(|(design, _)| design.clone())
+            .collect();
+        let mut queue = lock(&self.shared.queue);
+        if visit > queue.visit {
+            queue.visit = visit;
+            queue.waiting = waiting;
+            queue.report = Some(Arc::new(report));
+            self.shared.changed.notify_all();
+        }
+        Ok((contents, known))
+    }
+
+    /// Reads these designs before any others that are waiting.
+    pub fn prioritise(&self, paths: &HashSet<PathBuf>) {
+        let mut queue = lock(&self.shared.queue);
+        let (mut first, rest): (VecDeque<_>, VecDeque<_>) = queue
+            .waiting
+            .drain(..)
+            .partition(|file| paths.contains(&file.path));
+        first.extend(rest);
+        queue.waiting = first;
+    }
+
+    /// The design's thumbnail as a PNG, or `None` if there is nothing to draw.
+    pub fn thumbnail(&self, path: &Path) -> io::Result<Option<Vec<u8>>> {
+        let file = FileStamp::of(path)?;
+        let known = lock(&self.shared.cache).thumbnail(&file);
+        if known.is_some() {
+            return Ok(known);
+        }
+        let examined = examine(path)?;
+        lock(&self.shared.cache).remember(&file, &examined);
+        Ok(examined.thumbnail)
+    }
+}
+
+impl Drop for Library {
+    fn drop(&mut self) {
+        lock(&self.shared.queue).is_closed = true;
+        self.shared.changed.notify_all();
+    }
+}
+
+impl Shared {
+    fn work(&self) {
+        while let Some((file, report)) = self.next() {
+            let outcome = match examine(&file.path) {
+                Ok(examined) => {
+                    lock(&self.cache).remember(&file, &examined);
+                    examined.outcome
+                }
+                // Not remembered, because it may work next time.
+                Err(_) => Outcome::Failed {
+                    message: "this file could not be opened".to_owned(),
+                },
+            };
+            report(file.path, outcome);
+        }
+    }
+
+    /// Waits for the next design. `None` means the library has closed.
+    fn next(&self) -> Option<(FileStamp, Report)> {
+        let mut queue = lock(&self.queue);
+        loop {
+            if queue.is_closed {
+                return None;
+            }
+            if let Some(report) = queue.report.clone()
+                && let Some(file) = queue.waiting.pop_front()
+            {
+                return Some((file, report));
+            }
+            queue = self
+                .changed
+                .wait(queue)
+                .unwrap_or_else(PoisonError::into_inner);
+        }
+    }
+}
+
+/// Carries on if another thread panicked while holding the lock. The cache and
+/// queue are never left half changed.
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}

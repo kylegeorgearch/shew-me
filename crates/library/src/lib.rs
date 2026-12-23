@@ -5,10 +5,12 @@
 mod browse;
 mod cache;
 mod examine;
+mod library;
 
 pub use browse::{Contents, Folder, list, trail};
 pub use cache::Cache;
 pub use examine::{Colour, Examined, Outcome, Summary, examine, picture};
+pub use library::Library;
 
 use std::fs::Metadata;
 use std::path::PathBuf;

@@ -1,10 +1,32 @@
 mod commands;
+mod previews;
+
+use shew_library::{Cache, Library};
+use tauri::{Manager, WebviewWindowBuilder};
 
 pub fn run() {
     tauri::Builder::default()
+        .setup(|app| {
+            let cache = app
+                .path()
+                .app_local_data_dir()
+                .and_then(|folder| {
+                    std::fs::create_dir_all(&folder)?;
+                    Ok(Cache::open(&folder.join("cache.db")))
+                })
+                .unwrap_or_else(|_| Cache::in_memory());
+            app.manage(Library::new(cache));
+            // Only now, because the window asks for the library straight away.
+            for window in &app.config().app.windows {
+                WebviewWindowBuilder::from_config(app, window)?.build()?;
+            }
+            Ok(())
+        })
+        .register_asynchronous_uri_scheme_protocol(previews::SCHEME, previews::respond)
         .invoke_handler(tauri::generate_handler![
             commands::open_folder,
             commands::places,
+            commands::prioritise,
             commands::subfolders,
         ])
         .run(tauri::generate_context!())

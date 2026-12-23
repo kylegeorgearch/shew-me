@@ -1,11 +1,13 @@
 //! What the interface can ask the app to do.
 
+use std::collections::HashSet;
 use std::io;
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
-use shew_library::Folder;
-use tauri::{AppHandle, Manager};
+use shew_library::{Folder, Library, Outcome};
+use tauri::ipc::Channel;
+use tauri::{AppHandle, Manager, State};
 
 #[derive(Serialize)]
 pub struct OpenFolder {
@@ -22,20 +24,41 @@ pub struct DesignFile {
     path: PathBuf,
     size: u64,
     modified: i64,
+    /// Missing until the design has been read.
+    outcome: Option<Outcome>,
+}
+
+#[derive(Clone, Serialize)]
+pub struct DesignRead {
+    path: PathBuf,
+    outcome: Outcome,
 }
 
 // `async` keeps slow disks from freezing the window.
 #[tauri::command(async)]
-pub fn open_folder(path: PathBuf) -> Result<OpenFolder, String> {
-    let contents = shew_library::list(&path).map_err(|error| explain(&error))?;
+pub fn open_folder(
+    path: PathBuf,
+    visit: u64,
+    on_read: Channel<DesignRead>,
+    library: State<Library>,
+) -> Result<OpenFolder, String> {
+    let report = move |path, outcome| {
+        // This only fails when the window has closed.
+        let _ = on_read.send(DesignRead { path, outcome });
+    };
+    let (contents, outcomes) = library
+        .open(&path, visit, report)
+        .map_err(|error| explain(&error))?;
     let designs = contents
         .designs
         .into_iter()
-        .map(|file| DesignFile {
+        .zip(outcomes)
+        .map(|(file, outcome)| DesignFile {
             name: name_of(&file.path),
             path: file.path,
             size: file.size,
             modified: file.modified,
+            outcome,
         })
         .collect();
     Ok(OpenFolder {
@@ -44,6 +67,12 @@ pub fn open_folder(path: PathBuf) -> Result<OpenFolder, String> {
         designs,
         path,
     })
+}
+
+/// Reads the designs on screen before the rest of the folder.
+#[tauri::command(async)]
+pub fn prioritise(paths: HashSet<PathBuf>, library: State<Library>) {
+    library.prioritise(&paths);
 }
 
 #[tauri::command(async)]

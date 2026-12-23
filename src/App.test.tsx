@@ -84,6 +84,6 @@ test('explains when a folder cannot be opened, and can recover', async () => {
   render(<App />);
   expect(await screen.findByRole('alert')).toHaveTextContent('It has gone.');
   await user.click(await screen.findByRole('button', { name: 'Home' }));
-  expect(await screen.findByText(/no designs/)).toBeVisible();
+  expect(await screen.findByRole('listbox')).toBeVisible();
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 });

@@ -1,0 +1,110 @@
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
+import { beforeEach, expect, test, vi } from 'vitest';
+import { api, type DesignFile, type Outcome } from './api';
+import { Contents } from './Contents';
+import { design, ready } from './testData';
+
+vi.mock('./api');
+
+const onOpenFolder = vi.fn<(path: string) => void>();
+
+beforeEach(() => {
+  onOpenFolder.mockClear();
+  vi.mocked(api.prioritise).mockReset().mockResolvedValue();
+});
+
+function Example(props: {
+  designs: DesignFile[];
+  outcomes?: Map<string, Outcome>;
+}) {
+  const [selected, setSelected] = useState<string>();
+  return (
+    <Contents
+      folder={{
+        path: '/a',
+        trail: [],
+        folders: [{ name: 'More', path: '/a/More' }],
+        designs: props.designs,
+      }}
+      outcomes={props.outcomes ?? new Map()}
+      selected={selected}
+      onSelect={setSelected}
+      onOpenFolder={onOpenFolder}
+    />
+  );
+}
+
+// The sort menu has options too, so look only in the grid.
+const grid = () => within(screen.getByRole('listbox'));
+
+const names = () =>
+  grid()
+    .getAllByRole('option')
+    .map((option) => option.querySelector('.tile-name')?.textContent);
+
+test('shows stitches, size and colours under each design', () => {
+  const stitches = 17871;
+  render(<Example designs={[design('/a/hare.pes', ready({ stitches }))]} />);
+  const tile = grid().getByRole('option', { name: /hare/ });
+  expect(tile).toHaveTextContent('17,871 stitches');
+  expect(tile).toHaveTextContent('64 × 120 mm');
+  expect(tile).toHaveTextContent('2 colours');
+});
+
+test('shows designs being read, then their details or failure', () => {
+  const designs = [design('/a/1.pes', null), design('/a/2.pes', null)];
+  const { rerender } = render(<Example designs={designs} />);
+  expect(screen.getAllByText('Reading…')).toHaveLength(2);
+  expect(screen.getByText(/2 still to read/)).toBeVisible();
+
+  const outcomes = new Map<string, Outcome>([
+    ['/a/1.pes', ready({ stitches: 1 })],
+    ['/a/2.pes', { status: 'failed', message: 'damaged' }],
+  ]);
+  rerender(<Example designs={designs} outcomes={outcomes} />);
+  expect(screen.getByText('1 stitch')).toBeVisible();
+  expect(screen.getByText('Can’t be read')).toBeVisible();
+  expect(screen.queryByText(/still to read/)).not.toBeInTheDocument();
+});
+
+test('sorts by details, with folders first and unread designs last', async () => {
+  const user = userEvent.setup();
+  render(
+    <Example
+      designs={[
+        design('/a/many.pes', ready({ stitches: 900 })),
+        design('/a/unread.pes', null),
+        design('/a/few.pes', ready({ stitches: 5 })),
+      ]}
+    />,
+  );
+  await user.selectOptions(screen.getByLabelText('Sort by'), 'Stitches');
+  expect(names()).toEqual(['More', 'few.pes', 'many.pes', 'unread.pes']);
+  await user.click(screen.getByRole('button', { name: 'Fewest first' }));
+  expect(names()).toEqual(['More', 'many.pes', 'few.pes', 'unread.pes']);
+});
+
+test('draws and prioritises only what is on screen', async () => {
+  const designs = Array.from({ length: 5000 }, (_, i) =>
+    design(`/a/${i}.pes`, null),
+  );
+  render(<Example designs={designs} />);
+  const drawn = grid().getAllByRole('option').length;
+  expect(drawn).toBeLessThan(40);
+  await vi.waitFor(() => expect(api.prioritise).toHaveBeenCalledOnce());
+  expect(vi.mocked(api.prioritise).mock.calls[0]![0]).toHaveLength(drawn - 1);
+});
+
+test('works with the keyboard', async () => {
+  const user = userEvent.setup();
+  render(<Example designs={[design('/a/1.pes', ready())]} />);
+  await user.click(screen.getByRole('listbox'));
+  await user.keyboard('{ArrowRight}{ArrowRight}');
+  expect(grid().getByRole('option', { selected: true })).toHaveTextContent(
+    '1.pes',
+  );
+  await user.keyboard('{Home}{Enter}');
+  expect(onOpenFolder).toHaveBeenCalledExactlyOnceWith('/a/More');
+});
