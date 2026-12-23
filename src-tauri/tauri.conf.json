@@ -12,6 +12,7 @@
     "windows": [
       {
         "create": false,
+        "dragDropEnabled": false,
         "title": "Shew Me",
         "width": 1280,
         "height": 800,

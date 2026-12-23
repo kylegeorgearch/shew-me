@@ -5,7 +5,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
-use shew_library::{Folder, Library, Outcome};
+use shew_library::{Folder, Library, Move, MoveReport, OnClash, Outcome};
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State};
 
@@ -67,6 +67,50 @@ pub fn open_folder(
         designs,
         path,
     })
+}
+
+#[derive(Serialize)]
+#[serde(tag = "result", rename_all = "camelCase")]
+pub enum MoveResult {
+    /// Nothing has moved yet. The user needs to choose what to do about files
+    /// with these names.
+    Clash {
+        names: Vec<String>,
+    },
+    Done(MoveReport),
+}
+
+/// Moves designs into a folder. Without `on_clash`, nothing moves if any names
+/// are already taken.
+#[tauri::command(async)]
+pub fn move_designs(
+    paths: Vec<PathBuf>,
+    folder: PathBuf,
+    on_clash: Option<OnClash>,
+    library: State<Library>,
+) -> MoveResult {
+    let moves = shew_library::plan(&paths, &folder);
+    if on_clash.is_none() {
+        let names = shew_library::clashes(&moves);
+        if !names.is_empty() {
+            return MoveResult::Clash { names };
+        }
+    }
+    MoveResult::Done(library.move_files(moves, on_clash.unwrap_or(OnClash::Refuse)))
+}
+
+/// Puts files back where they came from.
+#[tauri::command(async)]
+pub fn undo_move(moved: Vec<Move>, library: State<Library>) -> MoveReport {
+    let back = moved
+        .into_iter()
+        .rev()
+        .map(|item| Move {
+            from: item.to,
+            to: item.from,
+        })
+        .collect();
+    library.move_files(back, OnClash::Refuse)
 }
 
 /// Reads the designs on screen before the rest of the folder.

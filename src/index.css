@@ -393,3 +393,82 @@ select {
   border: 1px solid #c18c38;
   border-radius: 6px;
 }
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 12px 0;
+}
+
+.actions button,
+.choices button {
+  background: var(--surface);
+  border-color: var(--border);
+}
+
+.notice {
+  margin: 0;
+  padding: 8px 12px;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+}
+
+.notice:empty {
+  display: none;
+}
+
+.tile.cut {
+  opacity: 0.45;
+}
+
+.tile.drop-here,
+.branch.drop-here {
+  background: var(--selected);
+  outline: 2px dashed var(--accent);
+  outline-offset: -4px;
+}
+
+.drag-label {
+  position: fixed;
+  top: -100px;
+  padding: 6px 12px;
+  color: #ffffff;
+  background: #7b2d5b;
+  border-radius: 6px;
+}
+
+dialog {
+  width: 440px;
+  padding: 20px 24px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+dialog::backdrop {
+  background: rgb(0 0 0 / 40%);
+}
+
+dialog h2 {
+  margin: 0 0 12px;
+  font-size: 18px;
+}
+
+.names {
+  padding-left: 16px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.choices {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.choices .main {
+  color: light-dark(#ffffff, #2a2327);
+  background: var(--accent);
+}
