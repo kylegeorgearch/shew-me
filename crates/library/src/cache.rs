@@ -8,11 +8,12 @@ use std::path::Path;
 
 use rusqlite::{Connection, OptionalExtension, params};
 
+use crate::drives::without_letter;
 use crate::{Examined, FileStamp, Outcome};
 
 /// Increase this whenever designs would be read or drawn differently, or the
 /// table changes. Older caches are then thrown away.
-const VERSION: i32 = 3;
+const VERSION: i32 = 4;
 
 /// Past this, the oldest thumbnails are dropped and drawn again when needed.
 const MAX_THUMBNAIL_BYTES: i64 = 1024 * 1024 * 1024;
@@ -98,7 +99,7 @@ impl Cache {
         let mut statement = self.connection.prepare_cached(
             "SELECT file, size, modified, colours, outcome FROM design WHERE folder = ?1",
         )?;
-        let rows = statement.query_map([folder.to_str()], |row| {
+        let rows = statement.query_map([folder.to_str().map(without_letter)], |row| {
             Ok((
                 row.get(0)?,
                 (row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?),
@@ -188,6 +189,7 @@ impl Cache {
     /// inside it, when it is moved or renamed.
     pub fn folder_moved(&self, from: &Path, to: &Path) {
         if let (Some(from), Some(to)) = (from.to_str(), to.to_str()) {
+            let (from, to) = (without_letter(from), without_letter(to));
             let _ = self.connection.execute(
                 "UPDATE OR REPLACE design SET folder = ?2 || substr(folder, length(?1) + 1)
                  WHERE folder = ?1 OR substr(folder, 1, length(?1) + 1) = ?1 || ?3",
@@ -199,6 +201,7 @@ impl Cache {
     /// Uses what is known about the designs in a folder for a copy of it.
     pub fn folder_copied(&self, from: &Path, to: &Path) {
         if let (Some(from), Some(to)) = (from.to_str(), to.to_str()) {
+            let (from, to) = (without_letter(from), without_letter(to));
             let _ = self.connection.execute(
                 "INSERT OR REPLACE INTO design
                  SELECT ?2 || substr(folder, length(?1) + 1), file, size, modified, colours, outcome,
@@ -224,8 +227,10 @@ impl Cache {
     }
 }
 
+/// The folder, as it's stored in the cache, and the file name.
 fn split(path: &Path) -> Option<(&str, &str)> {
-    Some((path.parent()?.to_str()?, path.file_name()?.to_str()?))
+    let folder = without_letter(path.parent()?.to_str()?);
+    Some((folder, path.file_name()?.to_str()?))
 }
 
 fn remove(path: &Path) {
@@ -257,6 +262,38 @@ mod tests {
             thumbnail,
             fingerprint: None,
         }
+    }
+
+    /// Stands in for Windows paths, which only Windows can split up.
+    #[test]
+    fn a_changed_drive_letter_makes_no_difference() {
+        let cache = Cache::in_memory();
+        let on = |drive: &str| {
+            let mut file = stamp("a.pes");
+            file.path = Path::new(&format!(r"{drive}:\Roses")).join("a.pes");
+            file
+        };
+        cache.remember(&on("E"), &examined(Some(vec![1])));
+        let known = |drive: &str| {
+            let folder = format!(r"{drive}:\Roses");
+            cache.outcomes(Path::new(&folder), &[on(drive)])[0].is_some()
+        };
+        assert!(known("E") && known("F"));
+        assert_eq!(cache.thumbnail(&on("F")), Some(vec![1]));
+
+        // The same place on another drive, but a different file.
+        let other = FileStamp {
+            size: 11,
+            ..on("C")
+        };
+        assert_eq!(cache.thumbnail(&other), None);
+
+        let (from, to) = (Path::new(r"F:\Roses"), Path::new(r"C:\Tulips"));
+        cache.folder_moved(from, to);
+        assert!(!known("E"));
+        let mut moved = on("G");
+        moved.path = Path::new(r"G:\Tulips").join("a.pes");
+        assert!(cache.thumbnail(&moved).is_some());
     }
 
     #[test]

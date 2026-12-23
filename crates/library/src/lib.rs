@@ -5,6 +5,7 @@
 mod browse;
 mod cache;
 mod colour_lists;
+mod drives;
 mod examine;
 mod library;
 mod moving;
@@ -13,6 +14,7 @@ mod recycling;
 
 pub use browse::{Contents, Folder, has_subfolders, list, trail};
 pub use cache::Cache;
+pub use drives::{find_elsewhere, is_unplugged};
 pub use examine::{Colour, Examined, Outcome, Summary, examine, picture};
 pub use library::Library;
 pub use moving::{Failure, Move, MoveReport, OnClash, Progress, clashes, plan, plan_copy};
