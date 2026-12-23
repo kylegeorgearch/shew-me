@@ -34,6 +34,8 @@ pub fn run() {
             commands::without_subfolders,
             commands::transfer,
             commands::undo_copy,
+            commands::progress,
+            commands::cancel,
             commands::undo_move,
         ])
         .run(tauri::generate_context!())

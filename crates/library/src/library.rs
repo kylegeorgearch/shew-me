@@ -5,7 +5,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 
-use crate::moving::{copy_files, move_files};
+use crate::moving::{Progress, Task, copy_files, move_files, undo_copies};
 use crate::{Cache, Contents, FileStamp, Move, MoveReport, OnClash, Outcome, examine, list};
 
 /// Reading more at once than this mostly makes the drive the bottleneck.
@@ -16,6 +16,8 @@ type Report = Arc<dyn Fn(PathBuf, Outcome) + Send + Sync>;
 
 pub struct Library {
     shared: Arc<Shared>,
+    /// The copy or move in progress. There is only ever one.
+    task: Task,
 }
 
 struct Shared {
@@ -48,7 +50,10 @@ impl Library {
             let shared = Arc::clone(&shared);
             std::thread::spawn(move || shared.work());
         }
-        Self { shared }
+        Self {
+            shared,
+            task: Task::default(),
+        }
     }
 
     /// Lists a folder, with what is already known about each design. The rest
@@ -95,7 +100,8 @@ impl Library {
 
     /// Moves or renames files and folders, never overwriting anything.
     pub fn move_files(&self, moves: Vec<Move>, on_clash: OnClash) -> MoveReport {
-        move_files(moves, on_clash, |item| {
+        self.task.restart();
+        move_files(moves, on_clash, &self.task, |item| {
             let cache = lock(&self.shared.cache);
             if item.to.is_dir() {
                 cache.folder_moved(&item.from, &item.to);
@@ -107,7 +113,8 @@ impl Library {
 
     /// Copies files and folders, never overwriting anything.
     pub fn copy_files(&self, copies: Vec<Move>, on_clash: OnClash) -> MoveReport {
-        copy_files(copies, on_clash, |item| {
+        self.task.restart();
+        copy_files(copies, on_clash, &self.task, |item| {
             let cache = lock(&self.shared.cache);
             if item.to.is_dir() {
                 cache.folder_copied(&item.from, &item.to);
@@ -115,6 +122,22 @@ impl Library {
                 cache.file_copied(&item.from, &item.to);
             }
         })
+    }
+
+    /// Removes copies that are still the same as their originals.
+    pub fn undo_copies(&self, copies: Vec<Move>) -> MoveReport {
+        self.task.restart();
+        undo_copies(copies, &self.task)
+    }
+
+    /// How the current copy or move is getting on.
+    pub fn progress(&self) -> Progress {
+        self.task.progress()
+    }
+
+    /// Stops the current copy or move. Whatever is unfinished stays where it was.
+    pub fn cancel(&self) {
+        self.task.cancel();
     }
 
     /// The design's thumbnail as a PNG, or `None` if there is nothing to draw.

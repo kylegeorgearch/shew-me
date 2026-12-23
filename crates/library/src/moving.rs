@@ -2,13 +2,17 @@
 //! losing one.
 
 mod folders;
+mod task;
 
 use std::ffi::OsString;
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, Read};
+use std::io::{self, Read, Seek, Write};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+
+use task::each;
+pub use task::{Progress, Task};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Move {
@@ -33,6 +37,21 @@ pub struct MoveReport {
     /// Where each file came from and ended up.
     pub moved: Vec<Move>,
     pub failed: Vec<Failure>,
+    /// The user stopped it. Anything in neither list hasn't been touched.
+    pub cancelled: bool,
+}
+
+impl MoveReport {
+    fn fail(&mut self, path: PathBuf, error: &io::Error) {
+        if error.kind() == io::ErrorKind::Interrupted {
+            self.cancelled = true;
+        } else {
+            self.failed.push(Failure {
+                path,
+                message: explain(error),
+            });
+        }
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -85,36 +104,137 @@ pub fn clashes(moves: &[Move]) -> Vec<String> {
         .collect()
 }
 
-/// Moves each file. One failure doesn't stop the rest. `on_moved` is called
-/// after each success.
+/// What happened to one item.
+enum Outcome {
+    /// It's now here.
+    Done(PathBuf),
+    /// The user chose to leave it out.
+    Skipped,
+    /// It has to be copied instead, because it's going to another drive.
+    OtherDrive,
+}
+
+/// Moves each file or folder. One failure doesn't stop the rest. `on_moved` is
+/// called for each success.
 pub fn move_files(
     moves: Vec<Move>,
     on_clash: OnClash,
-    mut on_moved: impl FnMut(&Move),
+    task: &Task,
+    on_moved: impl FnMut(&Move),
+) -> MoveReport {
+    let mut outcomes = for_items(&moves, task, |item| move_file(item, on_clash));
+    let (places, others): (Vec<_>, Vec<_>) = outcomes
+        .iter()
+        .zip(&moves)
+        .enumerate()
+        .filter(|(_, (outcome, _))| matches!(outcome, Ok(Outcome::OtherDrive)))
+        .map(|(place, (_, item))| (place, item.clone()))
+        .unzip();
+    let copied = with_space(&others, on_clash, task, |item| {
+        move_to_other_drive(item, on_clash, task)
+    });
+    for (place, outcome) in places.into_iter().zip(copied) {
+        outcomes[place] = outcome;
+    }
+    report(moves, outcomes, on_moved)
+}
+
+/// Copies each file or folder. One failure doesn't stop the rest. `on_copied`
+/// is called for each success.
+pub fn copy_files(
+    copies: Vec<Move>,
+    on_clash: OnClash,
+    task: &Task,
+    on_copied: impl FnMut(&Move),
+) -> MoveReport {
+    let outcomes = with_space(&copies, on_clash, task, |item| {
+        copy_file(item, on_clash, task)
+    });
+    report(copies, outcomes, on_copied)
+}
+
+/// Does something to every item, unless cancelled first. Files are shared
+/// between threads. Folders take turns, as each one shares out its own files.
+fn for_items<T: Send>(
+    items: &[Move],
+    task: &Task,
+    work: impl Fn(&Move) -> io::Result<T> + Sync,
+) -> Vec<io::Result<T>> {
+    let work = |item: &Move| task.check().and_then(|()| work(item));
+    let mut results: Vec<Option<io::Result<T>>> = items.iter().map(|_| None).collect();
+    let (folders, files): (Vec<usize>, Vec<usize>) = (0..items.len()).partition(|&index| {
+        fs::symlink_metadata(&items[index].from).is_ok_and(|metadata| metadata.is_dir())
+    });
+    for (&index, result) in files.iter().zip(each(&files, |&index| work(&items[index]))) {
+        results[index] = Some(result);
+    }
+    for index in folders {
+        results[index] = Some(work(&items[index]));
+    }
+    results.into_iter().flatten().collect()
+}
+
+/// Counts what is about to be copied, and only starts if there is room for it.
+fn with_space(
+    items: &[Move],
+    on_clash: OnClash,
+    task: &Task,
+    work: impl Fn(&Move) -> io::Result<Outcome> + Sync,
+) -> Vec<io::Result<Outcome>> {
+    // They all go in the same folder.
+    let Some(folder) = items.first().and_then(|item| item.to.parent()) else {
+        return Vec::new();
+    };
+    // Even a small file fills a whole block, which can be 128 KB or more.
+    let block = fs4::allocation_granularity(folder).unwrap_or(1).max(1);
+    let mut needed = 0;
+    for item in items {
+        if on_clash == OnClash::Skip && item.from != item.to && is_taken(&item.to) {
+            continue;
+        }
+        // Anything that can't be counted is reported when it's copied.
+        let sizes = folders::file_sizes(&item.from).unwrap_or_default();
+        task.expect(sizes.len());
+        needed += sizes
+            .iter()
+            .map(|size| size.div_ceil(block) * block)
+            .sum::<u64>();
+    }
+    if fs4::available_space(folder).is_ok_and(|free| free < needed) {
+        return items
+            .iter()
+            .map(|_| Err(io::ErrorKind::StorageFull.into()))
+            .collect();
+    }
+    for_items(items, task, work)
+}
+
+fn report(
+    items: Vec<Move>,
+    outcomes: Vec<io::Result<Outcome>>,
+    mut on_done: impl FnMut(&Move),
 ) -> MoveReport {
     let mut report = MoveReport::default();
-    for item in moves {
-        match move_file(&item.from, &item.to, on_clash) {
-            Ok(Some(to)) => {
+    for (item, outcome) in items.into_iter().zip(outcomes) {
+        match outcome {
+            Ok(Outcome::Done(to)) => {
                 let item = Move {
                     from: item.from,
                     to,
                 };
-                on_moved(&item);
+                on_done(&item);
                 report.moved.push(item);
             }
-            Ok(None) => {}
-            Err(error) => report.failed.push(Failure {
-                path: item.from,
-                message: explain(&error),
-            }),
+            Ok(Outcome::Skipped | Outcome::OtherDrive) => {}
+            Err(error) => report.fail(item.from, &error),
         }
     }
     report
 }
 
-/// Returns where the file went, or `None` if it was skipped.
-fn move_file(from: &Path, to: &Path, on_clash: OnClash) -> io::Result<Option<PathBuf>> {
+/// Moves a file or folder, if it's staying on the same drive.
+fn move_file(item: &Move, on_clash: OnClash) -> io::Result<Outcome> {
+    let Move { from, to } = item;
     let kind = fs::symlink_metadata(from)?.file_type();
     if !kind.is_file() && !kind.is_dir() {
         return Err(io::Error::other("it's a link, which can't be moved"));
@@ -122,111 +242,103 @@ fn move_file(from: &Path, to: &Path, on_clash: OnClash) -> io::Result<Option<Pat
     // Changing only the capitals in a name finds the file itself in the way.
     if from != to && is_same_file(from, to) {
         fs::rename(from, to)?;
-        return Ok(Some(to.to_owned()));
+        return Ok(Outcome::Done(to.clone()));
     }
-    if kind.is_dir() {
+    let (renamed, to) = if kind.is_dir() {
         let Some(to) = folder_name(from, to, on_clash)? else {
-            return Ok(None);
+            return Ok(Outcome::Skipped);
         };
-        match folders::rename(from, &to) {
-            Err(error) if error.kind() == io::ErrorKind::CrossesDevices => {
-                folders::move_between_drives(from, &to)?;
-            }
-            result => result?,
+        (folders::rename(from, &to), to)
+    } else {
+        let Some(place) = claim(to, on_clash)? else {
+            return Ok(Outcome::Skipped);
+        };
+        let renamed = fs::rename(from, &place.path);
+        let to = place.path.clone();
+        if renamed.is_ok() {
+            place.keep();
         }
-        return Ok(Some(to));
+        (renamed, to)
+    };
+    match renamed {
+        Err(error) if error.kind() == io::ErrorKind::CrossesDevices => Ok(Outcome::OtherDrive),
+        result => result.map(|()| Outcome::Done(to)),
+    }
+}
+
+fn move_to_other_drive(item: &Move, on_clash: OnClash, task: &Task) -> io::Result<Outcome> {
+    let Move { from, to } = item;
+    if fs::symlink_metadata(from)?.is_dir() {
+        let Some(to) = folder_name(from, to, on_clash)? else {
+            return Ok(Outcome::Skipped);
+        };
+        folders::move_between_drives(from, &to, task)?;
+        return Ok(Outcome::Done(to));
     }
     let Some(place) = claim(to, on_clash)? else {
-        return Ok(None);
+        return Ok(Outcome::Skipped);
     };
-    match fs::rename(from, &place.path) {
-        Err(error) if error.kind() == io::ErrorKind::CrossesDevices => {
-            move_between_drives(from, &place.path)?;
-        }
-        result => result?,
-    }
-    Ok(Some(place.keep()))
+    move_between_drives(from, &place.path)?;
+    task.finished_file();
+    Ok(Outcome::Done(place.keep()))
 }
 
-/// Copies each file. One failure doesn't stop the rest. `on_copied` is called
-/// after each success.
-pub fn copy_files(
-    copies: Vec<Move>,
-    on_clash: OnClash,
-    mut on_copied: impl FnMut(&Move),
-) -> MoveReport {
-    let mut report = MoveReport::default();
-    for item in copies {
-        // A copy in the same folder always needs a new name.
-        let on_clash = if item.from == item.to {
-            OnClash::KeepBoth
-        } else {
-            on_clash
-        };
-        match copy_file(&item.from, &item.to, on_clash) {
-            Ok(Some(to)) => {
-                let item = Move {
-                    from: item.from,
-                    to,
-                };
-                on_copied(&item);
-                report.moved.push(item);
-            }
-            Ok(None) => {}
-            Err(error) => report.failed.push(Failure {
-                path: item.from,
-                message: explain(&error),
-            }),
-        }
-    }
-    report
-}
-
-/// Returns where the copy is, or `None` if it was skipped.
-fn copy_file(from: &Path, to: &Path, on_clash: OnClash) -> io::Result<Option<PathBuf>> {
+fn copy_file(item: &Move, on_clash: OnClash, task: &Task) -> io::Result<Outcome> {
+    let Move { from, to } = item;
+    // A copy in the same folder always needs a new name.
+    let on_clash = if from == to {
+        OnClash::KeepBoth
+    } else {
+        on_clash
+    };
     let kind = fs::symlink_metadata(from)?.file_type();
     if kind.is_dir() {
         let Some(to) = folder_name(from, to, on_clash)? else {
-            return Ok(None);
+            return Ok(Outcome::Skipped);
         };
-        folders::copy(from, &to)?;
-        return Ok(Some(to));
+        folders::copy(from, &to, task)?;
+        return Ok(Outcome::Done(to));
     }
     if !kind.is_file() {
         return Err(io::Error::other("it's a link, which can't be copied"));
     }
     let Some(place) = claim(to, on_clash)? else {
-        return Ok(None);
+        return Ok(Outcome::Skipped);
     };
     copy_into_place(from, &place.path)?;
-    Ok(Some(place.keep()))
+    task.finished_file();
+    Ok(Outcome::Done(place.keep()))
 }
 
 /// Removes copies, but only while the original exists and is identical. The
 /// report says which original each copy matched.
-pub fn undo_copies(copies: Vec<Move>) -> MoveReport {
+pub fn undo_copies(copies: Vec<Move>, task: &Task) -> MoveReport {
+    // Folders count what's in them when they are compared.
+    task.expect(copies.iter().filter(|item| item.to.is_file()).count());
+    let outcomes = for_items(&copies, task, |item| {
+        remove_copy(&item.from, &item.to, task)
+    });
     let mut report = MoveReport::default();
-    for Move { from, to } in copies {
-        match remove_copy(&from, &to) {
+    for (Move { from, to }, outcome) in copies.into_iter().zip(outcomes) {
+        match outcome {
             Ok(()) => report.moved.push(Move { from: to, to: from }),
-            Err(error) => report.failed.push(Failure {
-                path: to,
-                message: explain(&error),
-            }),
+            Err(error) => report.fail(to, &error),
         }
     }
     report
 }
 
-fn remove_copy(original: &Path, copy: &Path) -> io::Result<()> {
+fn remove_copy(original: &Path, copy: &Path, task: &Task) -> io::Result<()> {
     let kind = fs::symlink_metadata(copy)?.file_type();
     if !(kind.is_file() || kind.is_dir()) || is_same_file(original, copy) {
         return Err(io::Error::other("it isn't a copy any more"));
     }
     let is_same = if kind.is_dir() {
-        original.is_dir() && folders::is_same(original, copy)?
+        original.is_dir() && folders::is_same(original, copy, task)?
     } else {
-        original.is_file() && has_same_contents(original, copy)?
+        let is_same = original.is_file() && has_same_contents(original, copy)?;
+        task.finished_file();
+        is_same
     };
     if !is_same {
         return Err(io::Error::other(
@@ -344,38 +456,56 @@ fn copy_into_place(from: &Path, to: &Path) -> io::Result<()> {
     copied
 }
 
+/// Each file is only opened once. Antivirus programs check a file every time
+/// it's opened, which can take far longer than copying it.
 fn copy_and_check(from: &Path, to: &Path) -> io::Result<()> {
-    let metadata = fs::metadata(from)?;
-    let modified = metadata.modified()?;
-    fs::copy(from, to)?;
-    // The copy is protected too, which would stop its date being set.
-    let is_protected = metadata.permissions().readonly();
-    if is_protected {
-        let mut permissions = metadata.permissions();
-        #[allow(clippy::permissions_set_readonly_false)]
-        permissions.set_readonly(false);
-        fs::set_permissions(to, permissions)?;
+    let mut original = File::open(from)?;
+    let metadata = original.metadata()?;
+    let mut options = OpenOptions::new();
+    options.read(true).write(true).create(true).truncate(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
+        // Read-only, hidden, system and archive.
+        options.attributes(metadata.file_attributes() & 0x27);
     }
-    let copy = OpenOptions::new().read(true).write(true).open(to)?;
-    copy.set_modified(modified)?;
+    let mut copy = options.open(to)?;
+
+    let mut buffer = vec![0; BUFFER];
+    loop {
+        let count = original.read(&mut buffer)?;
+        if count == 0 {
+            break;
+        }
+        copy.write_all(&buffer[..count])?;
+    }
+    copy.set_modified(metadata.modified()?)?;
+    // Some drives can't store permissions, which doesn't matter for designs.
+    #[cfg(unix)]
+    let _ = copy.set_permissions(metadata.permissions());
     // Make sure it's really on the drive before the original goes.
     copy.sync_all()?;
-    drop(copy);
-    if is_protected {
-        fs::set_permissions(to, metadata.permissions())?;
-    }
-    if !has_same_contents(from, to)? {
+
+    original.rewind()?;
+    copy.rewind()?;
+    if !are_same(&mut original, &mut copy)? {
         return Err(io::Error::other("the copy didn't match the original"));
     }
     Ok(())
 }
 
+const BUFFER: usize = 128 * 1024;
+
 fn has_same_contents(a: &Path, b: &Path) -> io::Result<bool> {
-    let (mut a, mut b) = (File::open(a)?, File::open(b)?);
+    are_same(&mut File::open(a)?, &mut File::open(b)?)
+}
+
+/// Compares two files that are at their start.
+fn are_same(a: &mut File, b: &mut File) -> io::Result<bool> {
     if a.metadata()?.len() != b.metadata()?.len() {
         return Ok(false);
     }
-    let (mut left, mut right) = (vec![0; 64 * 1024], vec![0; 64 * 1024]);
+    let (mut left, mut right) = (vec![0; BUFFER], vec![0; BUFFER]);
     loop {
         let count = a.read(&mut left)?;
         if count == 0 {
@@ -418,7 +548,7 @@ pub(crate) fn explain(error: &io::Error) -> String {
             "it can't be found. It may have been moved, or its drive unplugged".to_owned()
         }
         io::ErrorKind::PermissionDenied => "it's protected, or open in another program".to_owned(),
-        io::ErrorKind::StorageFull => "the drive is full".to_owned(),
+        io::ErrorKind::StorageFull => "there isn't enough space on the drive".to_owned(),
         io::ErrorKind::ReadOnlyFilesystem => "the drive can't be written to".to_owned(),
         _ => error.to_string(),
     }
@@ -461,7 +591,7 @@ mod tests {
     fn moves_files_and_back_again() {
         let (_root, a, b) = folders();
         let files = [write(&a, "1.pes", "one"), write(&a, "2.pes", "two")];
-        let report = move_files(plan(&files, &b), OnClash::Refuse, |_| {});
+        let report = move_files(plan(&files, &b), OnClash::Refuse, &Task::default(), |_| {});
         assert!(report.failed.is_empty());
         assert_eq!((names(&a).len(), names(&b).len()), (0, 2));
         assert_eq!(read(&b.join("1.pes")), "one");
@@ -474,7 +604,7 @@ mod tests {
                 to: item.from,
             })
             .collect();
-        move_files(back, OnClash::Refuse, |_| {});
+        move_files(back, OnClash::Refuse, &Task::default(), |_| {});
         assert_eq!((names(&a).len(), names(&b).len()), (2, 0));
     }
 
@@ -491,7 +621,7 @@ mod tests {
             let moves = plan(&[file], &b);
             assert_eq!(clashes(&moves), ["1.pes"]);
 
-            let report = move_files(moves, on_clash, |_| {});
+            let report = move_files(moves, on_clash, &Task::default(), |_| {});
             assert_eq!(report.failed.len(), failures);
             assert_eq!(names(&b), expected);
             assert_eq!(read(&b.join("1.pes")), "old");
@@ -511,7 +641,12 @@ mod tests {
             write(&b, name, "old");
         }
         let file = write(&a, "1.pes", "new");
-        let report = move_files(plan(&[file], &b), OnClash::KeepBoth, |_| {});
+        let report = move_files(
+            plan(&[file], &b),
+            OnClash::KeepBoth,
+            &Task::default(),
+            |_| {},
+        );
         assert_eq!(report.moved[0].to, b.join("1 (4).pes"));
     }
 
@@ -534,13 +669,18 @@ mod tests {
     fn a_failure_leaves_nothing_behind_and_does_not_stop_the_rest() {
         let (_root, a, b) = folders();
         let files = [a.join("gone.pes"), write(&a, "1.pes", "one")];
-        let report = move_files(plan(&files, &b), OnClash::Refuse, |_| {});
+        let report = move_files(plan(&files, &b), OnClash::Refuse, &Task::default(), |_| {});
         assert_eq!(report.failed.len(), 1);
         assert_eq!(names(&b), ["1.pes"]);
 
         let file = b.join("1.pes");
         let missing = b.join("no such folder");
-        let report = move_files(plan(&[file], &missing), OnClash::Refuse, |_| {});
+        let report = move_files(
+            plan(&[file], &missing),
+            OnClash::Refuse,
+            &Task::default(),
+            |_| {},
+        );
         assert_eq!(report.failed.len(), 1);
         assert_eq!(names(&b), ["1.pes"]);
     }
@@ -551,7 +691,11 @@ mod tests {
         let from = write(&a, "rose.pes", "one");
         let to = a.join("Rose.pes");
         let moves = vec![Move { from, to }];
-        assert!(move_files(moves, OnClash::Refuse, |_| {}).failed.is_empty());
+        assert!(
+            move_files(moves, OnClash::Refuse, &Task::default(), |_| {})
+                .failed
+                .is_empty()
+        );
         assert_eq!(names(&a), ["Rose.pes"]);
         assert_eq!(read(&a.join("Rose.pes")), "one");
     }
@@ -597,13 +741,18 @@ mod tests {
     fn copies_and_undoes_it() {
         let (_root, a, b) = folders();
         let file = write(&a, "1.pes", "one");
-        let report = copy_files(plan_copy(&[file], &b), OnClash::Refuse, |_| {});
+        let report = copy_files(
+            plan_copy(&[file], &b),
+            OnClash::Refuse,
+            &Task::default(),
+            |_| {},
+        );
         assert_eq!(
             (read(&a.join("1.pes")), read(&b.join("1.pes"))),
             ("one".into(), "one".into())
         );
 
-        let undone = undo_copies(report.moved);
+        let undone = undo_copies(report.moved, &Task::default());
         assert!(undone.failed.is_empty());
         assert_eq!((names(&a), names(&b)), (vec!["1.pes".to_owned()], vec![]));
     }
@@ -614,7 +763,7 @@ mod tests {
         let file = write(&a, "1.pes", "one");
         let copies = plan_copy(&[file], &a);
         assert!(clashes(&copies).is_empty());
-        copy_files(copies, OnClash::Refuse, |_| {});
+        copy_files(copies, OnClash::Refuse, &Task::default(), |_| {});
         assert_eq!(names(&a), ["1 (2).pes", "1.pes"]);
     }
 
@@ -625,10 +774,10 @@ mod tests {
         write(&b, "1.pes", "old");
         let copies = plan_copy(&[file], &b);
         assert_eq!(clashes(&copies), ["1.pes"]);
-        let report = copy_files(copies.clone(), OnClash::Refuse, |_| {});
+        let report = copy_files(copies.clone(), OnClash::Refuse, &Task::default(), |_| {});
         assert_eq!(report.failed.len(), 1);
         assert_eq!(read(&b.join("1.pes")), "old");
-        copy_files(copies, OnClash::KeepBoth, |_| {});
+        copy_files(copies, OnClash::KeepBoth, &Task::default(), |_| {});
         assert_eq!(read(&b.join("1 (2).pes")), "new");
         assert_eq!(read(&b.join("1.pes")), "old");
     }
@@ -647,12 +796,17 @@ mod tests {
             from: original.clone(),
             to: original.clone(),
         };
-        let report = undo_copies(vec![copy("changed.pes"), itself]);
+        let report = undo_copies(vec![copy("changed.pes"), itself], &Task::default());
         assert_eq!(report.failed.len(), 2);
         assert_eq!(read(&original), "one");
 
         fs::remove_file(&original).unwrap();
-        assert_eq!(undo_copies(vec![copy("same.pes")]).failed.len(), 1);
+        assert_eq!(
+            undo_copies(vec![copy("same.pes")], &Task::default())
+                .failed
+                .len(),
+            1
+        );
         assert_eq!(names(&b), ["changed.pes", "same.pes"]);
     }
 
@@ -688,13 +842,13 @@ mod tests {
         let (_root, a, b) = folders();
         let from = animals(&a);
         let moves = plan(std::slice::from_ref(&from), &b);
-        let report = move_files(moves, OnClash::Refuse, |_| {});
+        let report = move_files(moves, OnClash::Refuse, &Task::default(), |_| {});
         assert_eq!(report.moved[0].to, b.join("Animals"));
         assert!(names(&a).is_empty());
         assert_animals(&b.join("Animals"));
 
         let back = plan(&[b.join("Animals")], &a);
-        move_files(back, OnClash::Refuse, |_| {});
+        move_files(back, OnClash::Refuse, &Task::default(), |_| {});
         assert!(names(&b).is_empty());
         assert_animals(&from);
     }
@@ -703,7 +857,7 @@ mod tests {
     fn moves_a_folder_between_drives() {
         let (_root, a, b) = folders();
         let from = animals(&a);
-        folders::move_between_drives(&from, &b.join("Animals")).unwrap();
+        folders::move_between_drives(&from, &b.join("Animals"), &Task::default()).unwrap();
         assert!(names(&a).is_empty());
         assert_eq!(names(&b), ["Animals"]);
         assert_animals(&b.join("Animals"));
@@ -716,13 +870,18 @@ mod tests {
         let report = copy_files(
             plan_copy(std::slice::from_ref(&from), &b),
             OnClash::Refuse,
+            &Task::default(),
             |_| {},
         );
         assert_animals(&from);
         assert_animals(&b.join("Animals"));
         assert_eq!(names(&b), ["Animals"]);
 
-        assert!(undo_copies(report.moved).failed.is_empty());
+        assert!(
+            undo_copies(report.moved, &Task::default())
+                .failed
+                .is_empty()
+        );
         assert_animals(&from);
         assert!(names(&b).is_empty());
     }
@@ -734,16 +893,20 @@ mod tests {
         let copied = copy_files(
             plan_copy(std::slice::from_ref(&from), &b),
             OnClash::Refuse,
+            &Task::default(),
             |_| {},
         )
         .moved;
         let extra = write(&b.join("Animals/Cats"), "new.pes", "new");
-        assert_eq!(undo_copies(copied.clone()).failed.len(), 1);
+        assert_eq!(
+            undo_copies(copied.clone(), &Task::default()).failed.len(),
+            1
+        );
         assert_eq!(read(&extra), "new");
 
         fs::remove_file(&extra).unwrap();
         write(&b.join("Animals"), "hare.pes", "HARE");
-        assert_eq!(undo_copies(copied).failed.len(), 1);
+        assert_eq!(undo_copies(copied, &Task::default()).failed.len(), 1);
         assert_eq!(read(&b.join("Animals/hare.pes")), "HARE");
     }
 
@@ -755,19 +918,19 @@ mod tests {
         let moves = plan(std::slice::from_ref(&from), &b);
         assert_eq!(clashes(&moves), ["Animals"]);
         assert_eq!(
-            move_files(moves.clone(), OnClash::Refuse, |_| {})
+            move_files(moves.clone(), OnClash::Refuse, &Task::default(), |_| {})
                 .failed
                 .len(),
             1
         );
         assert!(
-            move_files(moves.clone(), OnClash::Skip, |_| {})
+            move_files(moves.clone(), OnClash::Skip, &Task::default(), |_| {})
                 .moved
                 .is_empty()
         );
         assert_animals(&from);
 
-        move_files(moves, OnClash::KeepBoth, |_| {});
+        move_files(moves, OnClash::KeepBoth, &Task::default(), |_| {});
         assert!(names(&b.join("Animals")).is_empty());
         assert_animals(&b.join("Animals (2)"));
     }
@@ -777,7 +940,12 @@ mod tests {
         let (_root, a, _b) = folders();
         let folder = a.join("Dr. Rose");
         fs::create_dir(&folder).unwrap();
-        copy_files(plan_copy(&[folder], &a), OnClash::Refuse, |_| {});
+        copy_files(
+            plan_copy(&[folder], &a),
+            OnClash::Refuse,
+            &Task::default(),
+            |_| {},
+        );
         assert_eq!(names(&a), ["Dr. Rose", "Dr. Rose (2)"]);
     }
 
@@ -787,8 +955,18 @@ mod tests {
         let from = animals(&a);
         for target in [from.clone(), from.join("Cats")] {
             let paths = [from.clone()];
-            let moved = move_files(plan(&paths, &target), OnClash::KeepBoth, |_| {});
-            let copied = copy_files(plan_copy(&paths, &target), OnClash::KeepBoth, |_| {});
+            let moved = move_files(
+                plan(&paths, &target),
+                OnClash::KeepBoth,
+                &Task::default(),
+                |_| {},
+            );
+            let copied = copy_files(
+                plan_copy(&paths, &target),
+                OnClash::KeepBoth,
+                &Task::default(),
+                |_| {},
+            );
             for report in [moved, copied] {
                 assert_eq!(report.failed[0].message, "a folder can't go inside itself");
             }
@@ -805,18 +983,18 @@ mod tests {
         let to = b.join("Animals");
         let link = from.join("Cats/link");
         symlink("/", &link).unwrap();
-        assert!(folders::move_between_drives(&from, &to).is_err());
+        assert!(folders::move_between_drives(&from, &to, &Task::default()).is_err());
         fs::remove_file(&link).unwrap();
 
         // Can't be read.
         let hare = from.join("hare.pes");
         fs::set_permissions(&hare, fs::Permissions::from_mode(0o000)).unwrap();
-        assert!(folders::move_between_drives(&from, &to).is_err());
+        assert!(folders::move_between_drives(&from, &to, &Task::default()).is_err());
         fs::set_permissions(&hare, fs::Permissions::from_mode(0o644)).unwrap();
 
         // Can be copied, but not removed.
         fs::set_permissions(&a, fs::Permissions::from_mode(0o555)).unwrap();
-        assert!(folders::move_between_drives(&from, &to).is_err());
+        assert!(folders::move_between_drives(&from, &to, &Task::default()).is_err());
         fs::set_permissions(&a, fs::Permissions::from_mode(0o755)).unwrap();
 
         assert!(names(&b).is_empty());
@@ -831,9 +1009,70 @@ mod tests {
         let mut permissions = fs::metadata(&file).unwrap().permissions();
         permissions.set_readonly(true);
         fs::set_permissions(&file, permissions).unwrap();
-        let report = copy_files(plan_copy(&[file], &b), OnClash::Refuse, |_| {});
+        let report = copy_files(
+            plan_copy(&[file], &b),
+            OnClash::Refuse,
+            &Task::default(),
+            |_| {},
+        );
         assert!(report.failed.is_empty(), "{:?}", report.failed);
         let copy = fs::metadata(b.join("1.pes")).unwrap();
         assert!(copy.permissions().readonly());
+    }
+
+    #[test]
+    fn counts_files_and_copies_many_at_once() {
+        let (_root, a, b) = folders();
+        let mut paths: Vec<_> = (0..100)
+            .map(|number| write(&a, &format!("{number}.pes"), &number.to_string()))
+            .collect();
+        paths.push(animals(&a));
+        let task = Task::default();
+        let report = copy_files(plan_copy(&paths, &b), OnClash::Refuse, &task, |_| {});
+        // In the order they were asked for.
+        assert_eq!(
+            report
+                .moved
+                .iter()
+                .map(|item| &item.from)
+                .collect::<Vec<_>>(),
+            paths.iter().collect::<Vec<_>>()
+        );
+        for number in 0..100 {
+            assert_eq!(read(&b.join(format!("{number}.pes"))), number.to_string());
+        }
+        // Three of them are in the folder.
+        let (done, total) = (103, 103);
+        assert_eq!(task.progress(), Progress { done, total });
+        assert_eq!(names(&b).len(), 101);
+    }
+
+    #[test]
+    fn cancelling_leaves_no_part_of_a_folder() {
+        let (_root, a, b) = folders();
+        let from = animals(&a);
+        for number in 0..500 {
+            write(&from.join("Cats/Empty"), &format!("{number}.pes"), "x");
+        }
+        let task = Task::default();
+        let report = std::thread::scope(|scope| {
+            scope.spawn(|| {
+                while task.progress().done < 5 {
+                    std::thread::yield_now();
+                }
+                task.cancel();
+            });
+            folders::move_between_drives(&from, &b.join("Animals"), &task)
+        });
+        assert_eq!(report.unwrap_err().kind(), io::ErrorKind::Interrupted);
+        assert!(task.progress().done < 503);
+        assert!(names(&b).is_empty());
+        assert_eq!(names(&a), ["Animals"]);
+        assert_eq!(names(&from.join("Cats/Empty")).len(), 500);
+
+        // Nothing starts once it's cancelled.
+        let report = copy_files(plan_copy(&[from], &b), OnClash::Refuse, &task, |_| {});
+        assert!(report.cancelled && report.moved.is_empty() && report.failed.is_empty());
+        assert!(names(&b).is_empty());
     }
 }

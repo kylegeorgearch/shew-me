@@ -5,7 +5,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
-use shew_library::{Failure, Folder, Library, Move, MoveReport, OnClash, Outcome};
+use shew_library::{Failure, Folder, Library, Move, MoveReport, OnClash, Outcome, Progress};
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State};
 
@@ -148,8 +148,20 @@ pub fn delete(paths: Vec<PathBuf>) -> Vec<Failure> {
 
 /// Removes copies that are still the same as their originals.
 #[tauri::command(async)]
-pub fn undo_copy(copied: Vec<Move>) -> MoveReport {
-    shew_library::undo_copies(copied)
+pub fn undo_copy(copied: Vec<Move>, library: State<Library>) -> MoveReport {
+    library.undo_copies(copied)
+}
+
+/// How the current copy or move is getting on.
+#[tauri::command]
+pub fn progress(library: State<Library>) -> Progress {
+    library.progress()
+}
+
+/// Stops the current copy or move, which then reports what it had finished.
+#[tauri::command]
+pub fn cancel(library: State<Library>) {
+    library.cancel();
 }
 
 /// Reads the designs on screen before the rest of the folder.

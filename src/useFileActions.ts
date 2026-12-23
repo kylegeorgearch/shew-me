@@ -5,6 +5,7 @@ import {
   type Folder,
   type Move,
   type OnClash,
+  type Progress,
   type Report,
   type TransferKind,
 } from './api';
@@ -50,6 +51,9 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
   const [clash, setClash] = useState<Clash>();
   const [notice, setNotice] = useState<string>();
   const [isBusy, setBusy] = useState(false);
+  /** Only while something is being copied, moved or undone. */
+  const [progress, setProgress] = useState<Progress>();
+  const [isCancelling, setCancelling] = useState(false);
   /** Everything that can be undone, latest last. */
   const [done, setDone] = useState<Done[]>([]);
 
@@ -66,10 +70,33 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
     }
   };
 
+  /** Shows how a copy or move is getting on, unless it's over quickly. */
+  const follow = async <T>(work: Promise<T>) => {
+    let isOver = false;
+    const timer = setInterval(async () => {
+      const latest = await api.progress();
+      if (!isOver) setProgress(latest);
+    }, 250);
+    try {
+      return await work;
+    } finally {
+      isOver = true;
+      clearInterval(timer);
+      setProgress(undefined);
+      setCancelling(false);
+    }
+  };
+
   /** `success` is false if nothing worked. */
   const finish = (report: Report, success: string | false, failure: string) => {
     setNotice(
-      [success, explain(report.failed, failure)].filter(Boolean).join(' '),
+      [
+        report.cancelled && 'Cancelled.',
+        success,
+        explain(report.failed, failure),
+      ]
+        .filter(Boolean)
+        .join(' '),
     );
     onChanged(report.moved.map((item) => item.to));
   };
@@ -83,11 +110,8 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
     run(async () => {
       setClash(undefined);
       setNotice(kind === 'copy' ? 'Copying…' : 'Moving…');
-      const result = await api.transfer(
-        kind,
-        chosen.paths,
-        folder.path,
-        onClash,
+      const result = await follow(
+        api.transfer(kind, chosen.paths, folder.path, onClash),
       );
       if (result.result === 'clash') {
         setNotice(undefined);
@@ -108,7 +132,8 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
       const success = `${verb} ${count} to “${folder.name}”.`;
       finish(result, result.moved.length > 0 && success, past);
       if (result.moved.length + result.failed.length === 0) {
-        setNotice(`Nothing was ${past}.`);
+        const start = result.cancelled ? 'Cancelled. ' : '';
+        setNotice(`${start}Nothing was ${past}.`);
       }
     });
 
@@ -124,13 +149,14 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
         );
         return;
       }
-      const report =
-        last.kind === 'copied'
-          ? await api.undoCopy(last.moves)
-          : await api.undoMove(last.moves);
-      // Keep any that failed, so they can be tried again.
-      const failed = new Set(report.failed.map((item) => item.path));
-      const moves = last.moves.filter((item) => failed.has(item.to));
+      const isCopy = last.kind === 'copied';
+      setNotice('Undoing…');
+      const report = await follow(
+        isCopy ? api.undoCopy(last.moves) : api.undoMove(last.moves),
+      );
+      // Keep any that failed or were cancelled, so they can be tried again.
+      const undone = new Set(report.moved.map((item) => item.from));
+      const moves = last.moves.filter((item) => !undone.has(item.to));
       const rest = done.slice(0, -1);
       setDone(moves.length > 0 ? [...rest, { ...last, moves }] : rest);
       const count = report.moved.length;
@@ -139,11 +165,7 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
         moved: `Undone: ${plural(count, last.noun)} put back.`,
         renamed: `Undone: the name is “${fileName(last.moves[0]!.from)}” again.`,
       }[last.kind];
-      finish(
-        report,
-        count > 0 && success,
-        last.kind === 'copied' ? 'removed' : 'put back',
-      );
+      finish(report, count > 0 && success, isCopy ? 'removed' : 'put back');
     });
 
   const deleteChosen = ({ paths, noun }: Chosen) =>
@@ -153,7 +175,11 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
       const count = paths.length - failed.length;
       if (count > 0) setDone([...done, { kind: 'deleted', noun }]);
       const success = `Moved ${plural(count, noun)} to the ${BIN}.`;
-      finish({ moved: [], failed }, count > 0 && success, 'deleted');
+      finish(
+        { moved: [], failed, cancelled: false },
+        count > 0 && success,
+        'deleted',
+      );
     });
 
   // These two reject with a message, for the dialog that asked for the name.
@@ -178,6 +204,13 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
     clash,
     notice,
     isBusy,
+    progress,
+    isCancelling,
+    /** Stops the current copy or move. */
+    cancel: () => {
+      setCancelling(true);
+      void api.cancel();
+    },
     canUndo: done.length > 0 && !isBusy,
     /** Remembers folders and designs until they are pasted. */
     pickUp: (kind: TransferKind, chosen: Chosen, from: string) => {

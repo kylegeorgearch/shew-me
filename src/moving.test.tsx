@@ -1,7 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, test, vi } from 'vitest';
-import { api, type Folder, type Report } from './api';
+import { api, type Folder, type Report, type TransferResult } from './api';
 import { App } from './App';
 import { design, ready } from './testData';
 
@@ -19,7 +19,7 @@ function transfer(moves: { from: string; to: string }[]): Report {
     files.delete(from);
     files.add(to);
   }
-  return { moved: moves, failed: [] };
+  return { moved: moves, failed: [], cancelled: false };
 }
 
 beforeEach(() => {
@@ -54,6 +54,7 @@ beforeEach(() => {
     return {
       moved: copied.map(({ from, to }) => ({ from: to, to: from })),
       failed: [],
+      cancelled: false,
     };
   });
   vi.mocked(api.undoMove).mockImplementation(async (moved) =>
@@ -196,6 +197,7 @@ test('says what could not be moved, and why', async () => {
     result: 'done',
     moved: [],
     failed: [{ path: '/A/1.pes', message: 'the drive is full' }],
+    cancelled: false,
   });
   const user = userEvent.setup();
   render(<App />);
@@ -344,4 +346,40 @@ test('warns that deleting a folder deletes everything in it', async () => {
   );
   await user.click(button('Undo'));
   expect(status()).toHaveTextContent('To get deleted items back');
+});
+
+test('shows progress, and can be cancelled part-way', async () => {
+  const waiting: ((result: TransferResult) => void)[] = [];
+  vi.mocked(api.transfer).mockReturnValueOnce(
+    new Promise((resolve) => {
+      waiting.push(resolve);
+    }),
+  );
+  vi.mocked(api.progress).mockResolvedValue({ done: 1200, total: 5000 });
+  vi.mocked(api.cancel).mockReset().mockResolvedValue();
+  const user = userEvent.setup();
+  render(<App />);
+  await screen.findByRole('option', { name: /1\.pes/ });
+  await user.keyboard('{Control>}a{/Control}');
+  await user.click(button('Move to…'));
+  const dialog = within(screen.getByRole('dialog'));
+  await user.click(dialog.getByRole('button', { name: 'B' }));
+  await user.click(dialog.getByRole('button', { name: 'Move here' }));
+
+  expect(await screen.findByText('1,200 of 5,000 files')).toBeVisible();
+  expect(screen.getByRole('progressbar')).toHaveValue(1200);
+  expect(button('Move to…')).toBeDisabled();
+  await user.click(button('Cancel'));
+  expect(api.cancel).toHaveBeenCalledOnce();
+  expect(screen.getByText('Cancelling…')).toBeVisible();
+
+  const moves = [{ from: '/A/1.pes', to: '/B/1.pes' }];
+  waiting[0]!({ result: 'done', ...transfer(moves), cancelled: true });
+  await vi.waitFor(() =>
+    expect(status()).toHaveTextContent('Cancelled. Moved 1 item to “B”.'),
+  );
+  expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+  // What had already moved can still be put back.
+  await user.click(button('Undo'));
+  await vi.waitFor(() => expect(files).toEqual(new Set(START)));
 });

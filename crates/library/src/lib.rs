@@ -14,7 +14,7 @@ pub use browse::{Contents, Folder, has_subfolders, list, trail};
 pub use cache::Cache;
 pub use examine::{Colour, Examined, Outcome, Summary, examine, picture};
 pub use library::Library;
-pub use moving::{Failure, Move, MoveReport, OnClash, clashes, plan, plan_copy, undo_copies};
+pub use moving::{Failure, Move, MoveReport, OnClash, Progress, clashes, plan, plan_copy};
 pub use naming::create_folder;
 pub use recycling::recycle;
 

@@ -54,6 +54,7 @@ test('renames a design without showing its extension, and undoes it', async () =
   vi.mocked(api.undoMove).mockImplementation(async ([move]) => ({
     moved: [{ from: move!.to, to: move!.from }],
     failed: [],
+    cancelled: false,
   }));
   const user = userEvent.setup();
   render(<App />);
