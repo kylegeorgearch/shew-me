@@ -32,12 +32,11 @@ function Example(props: {
   const [selection, setSelection] = useState(NOTHING_SELECTED);
   return (
     <Contents
-      folder={{
+      shown={{
+        id: '/a',
         path: '/a',
-        trail: [],
         folders: [{ name: 'More', path: '/a/More' }],
         archives: [],
-        archive: null,
         designs: props.designs,
       }}
       outcomes={props.outcomes ?? new Map()}

@@ -26,7 +26,8 @@ import type { SelectOptions, Selection } from './selection';
 import { Tile } from './Tile';
 
 interface GridProps {
-  folderPath: string;
+  /** The folder it's all in. Missing if it came from many folders. */
+  folderPath: string | undefined;
   items: Item[];
   /** Nothing can be moved out of here. */
   isFixed: boolean;
