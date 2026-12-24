@@ -19,7 +19,7 @@ mod scan;
 mod search;
 
 pub use archive::{archive_of, is_in_archive};
-pub use browse::{Contents, Folder, has_subfolders, is_design, list, trail};
+pub use browse::{Contents, Folder, has_subfolders, is_design, list, subfolders, trail};
 pub use cache::Cache;
 pub use clutter::{CleanReport, ClutterFile, ClutterKind, ClutterProgress, Group};
 pub use drives::{drive_size, find_elsewhere, is_unplugged};

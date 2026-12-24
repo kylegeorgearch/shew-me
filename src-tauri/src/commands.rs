@@ -446,9 +446,7 @@ pub fn prioritise(paths: HashSet<PathBuf>, library: State<Library>) {
 
 #[tauri::command(async)]
 pub fn subfolders(path: PathBuf) -> Result<Vec<Folder>, String> {
-    shew_library::list(&path)
-        .map(|contents| contents.folders)
-        .map_err(|error| explain(&path, &error))
+    shew_library::subfolders(&path).map_err(|error| explain(&path, &error))
 }
 
 /// Whether a folder can be reached at the moment.
