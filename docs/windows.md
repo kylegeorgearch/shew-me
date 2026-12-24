@@ -89,6 +89,7 @@ To remove it, use **Settings > Apps**. Designs are never touched.
 - [ ] Close the window during a large copy. It asks first
 
 **Deleting**
+- [ ] Delete a few hundred designs at once, and try to close the window. It shows how it's getting on, and asks before closing
 - [ ] Delete a design from C:. It's in the Recycle Bin and can be restored
 - [ ] Delete a design from the USB drive. It's in the Recycle Bin and can be restored
 - [ ] Delete a design from a drive with no Recycle Bin, such as a memory stick. It says why it can't, and the design is still there
@@ -106,6 +107,7 @@ To remove it, use **Settings > Apps**. Designs are never touched.
 **Zip files**
 - [ ] A real zip file opens like a folder, with pictures of the designs in it
 - [ ] Unzip a whole zip file, then undo. The unzipped folder is in the Recycle Bin
+- [ ] Unzip a design into a folder that already has a colour list with the same name, then undo. The colour list is still there
 - [ ] Unzip two designs from a zip file to a folder on the USB drive
 - [ ] Unzip with "Move the zip file to the Recycle Bin afterwards" ticked
 - [ ] A zip file with a password says that it needs one

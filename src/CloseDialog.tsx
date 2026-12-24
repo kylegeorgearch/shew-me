@@ -6,17 +6,17 @@ interface CloseProps {
   onCancel: () => void;
 }
 
-/** Shown when the window is closed while files are being copied or moved. */
+/** Shown when the window is closed while files are being changed. */
 export function CloseDialog({ onClose, onCancel }: CloseProps) {
   const [isClosing, setClosing] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   // So pressing Enter by mistake doesn't stop anything.
   useEffect(() => button.current!.focus(), []);
   return (
-    <Modal title="Files are still being copied or moved" onCancel={onCancel}>
+    <Modal title="Files are still being changed" onCancel={onCancel}>
       <p>
-        If you close now, whatever has finished will be in its new place, and
-        the rest will stay where it is. <strong>Nothing will be lost.</strong>
+        If you close now, whatever has finished will stay that way, and the rest
+        will be left as it was. <strong>Nothing will be lost.</strong>
       </p>
       <div className="choices side-by-side">
         <button

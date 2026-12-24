@@ -26,7 +26,13 @@ beforeEach(() => {
   vi.mocked(api.isThere).mockResolvedValue(true);
   vi.mocked(api.withoutSubfolders).mockResolvedValue([]);
   vi.mocked(api.subfolders).mockResolvedValue([]);
-  vi.mocked(api.delete).mockReset().mockResolvedValue([]);
+  vi.mocked(api.undoNew)
+    .mockReset()
+    .mockImplementation(async (made) => ({
+      deleted: made.map((item) => item.to),
+      failed: [],
+      cancelled: false,
+    }));
   vi.mocked(api.openFolder).mockImplementation(async (path) => ({
     path,
     trail: path === ZIP ? [folder('/A'), folder(ZIP)] : [folder('/A')],
@@ -66,7 +72,7 @@ test('unzips to a new folder beside the zip file, and undoes it', async () => {
     expect(status).toHaveTextContent('Unzipped “Roses.zip” to “A”.'),
   );
   await user.click(button('Undo'));
-  expect(api.delete).toHaveBeenCalledWith(['/A/Roses']);
+  expect(api.undoNew).toHaveBeenCalledWith([{ from: ZIP, to: '/A/Roses' }]);
   expect(status).toHaveTextContent('Undone');
 });
 
@@ -130,10 +136,30 @@ test('undo puts the zip file first if it was deleted', async () => {
   await user.click(dialog().getByRole('button', { name: 'Unzip here' }));
   await vi.waitFor(() => expect(button('Undo')).toBeEnabled());
   await user.click(button('Undo'));
-  expect(api.delete).not.toHaveBeenCalled();
+  expect(api.undoNew).not.toHaveBeenCalled();
   expect(screen.getByRole('status')).toHaveTextContent(
     /To get deleted zip files back, restore them/,
   );
   await user.click(button('Undo'));
-  expect(api.delete).toHaveBeenCalledWith(['/A/Roses']);
+  expect(api.undoNew).toHaveBeenCalledWith([{ from: ZIP, to: '/A/Roses' }]);
+});
+
+test('undo carries on after being cancelled, but gives up on failures', async () => {
+  vi.mocked(api.extract).mockResolvedValue(unzipped('1.pes', '2.pes', '3.pes'));
+  vi.mocked(api.undoNew).mockResolvedValueOnce({
+    deleted: ['/A/1.pes'],
+    failed: [{ path: '/A/2.pes', message: 'it can’t be found' }],
+    cancelled: true,
+  });
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(await tile(/Roses\.zip/));
+  await user.click(button('Unzip…'));
+  await user.click(dialog().getByRole('button', { name: 'Unzip here' }));
+  await vi.waitFor(() => expect(button('Undo')).toBeEnabled());
+  await user.click(button('Undo'));
+  await vi.waitFor(() => expect(button('Undo')).toBeEnabled());
+  await user.click(button('Undo'));
+  expect(api.undoNew).toHaveBeenLastCalledWith([{ from: ZIP, to: '/A/3.pes' }]);
+  await vi.waitFor(() => expect(button('Undo')).toBeDisabled());
 });

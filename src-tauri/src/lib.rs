@@ -68,6 +68,7 @@ pub fn run() {
             commands::without_subfolders,
             commands::transfer,
             commands::undo_copy,
+            commands::undo_new,
             commands::extract,
             commands::convert,
             commands::progress,

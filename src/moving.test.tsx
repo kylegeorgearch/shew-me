@@ -241,7 +241,7 @@ test('deletes, and undo explains instead of undoing something older', async () =
     .mockReset()
     .mockImplementation(async (paths) => {
       paths.forEach((path) => files.delete(path));
-      return [];
+      return { deleted: paths, failed: [], cancelled: false };
     });
   vi.mocked(api.undoMove).mockClear();
   const user = userEvent.setup();
@@ -271,7 +271,11 @@ test('deletes, and undo explains instead of undoing something older', async () =
 test('explains when a design cannot be deleted', async () => {
   vi.mocked(api.delete)
     .mockReset()
-    .mockResolvedValue([{ path: '/A/1.pes', message: 'there is no bin' }]);
+    .mockResolvedValue({
+      deleted: [],
+      failed: [{ path: '/A/1.pes', message: 'there is no bin' }],
+      cancelled: false,
+    });
   const user = userEvent.setup();
   render(<App />);
   await choose(user, /1\.pes/);
@@ -327,7 +331,13 @@ test('copies a folder with the usual keys', async () => {
 });
 
 test('warns that deleting a folder deletes everything in it', async () => {
-  vi.mocked(api.delete).mockReset().mockResolvedValue([]);
+  vi.mocked(api.delete)
+    .mockReset()
+    .mockImplementation(async (paths) => ({
+      deleted: paths,
+      failed: [],
+      cancelled: false,
+    }));
   const warning = /Everything inside a folder will be deleted too/;
   const user = userEvent.setup();
   render(<App />);

@@ -18,7 +18,8 @@ pub use kinds::Group;
 use kinds::{Designs, kind_of};
 
 use crate::library::lock;
-use crate::{Failure, Library, browse::natural_order, is_in_archive, is_unplugged, recycle};
+use crate::recycling::recycle;
+use crate::{Failure, Library, browse::natural_order, is_in_archive, is_unplugged};
 
 const REPORT_EVERY: Duration = Duration::from_millis(150);
 
@@ -170,14 +171,14 @@ impl Library {
     /// Moves everything of these kinds to the Recycle Bin, apart from `keep`.
     /// Leaves anything that has changed since it was found.
     pub fn clean_up(&self, kinds: &[String], keep: &HashSet<PathBuf>) -> CleanReport {
-        self.clean_up_with(kinds, keep, |path| recycle(vec![path.to_owned()]))
+        self.clean_up_with(kinds, keep, recycle)
     }
 
     fn clean_up_with(
         &self,
         kinds: &[String],
         keep: &HashSet<PathBuf>,
-        remove: impl Fn(&Path) -> Vec<Failure>,
+        remove: impl Fn(&Path) -> Result<(), Failure>,
     ) -> CleanReport {
         let _job = lock(&self.shared.job);
         self.task.restart();
@@ -201,24 +202,24 @@ impl Library {
                     report.cancelled = true;
                     return true;
                 }
-                let failures = match item.check(name) {
+                let removed = match item.check(name) {
                     Check::Gone => return false,
-                    Check::Changed => vec![Failure {
+                    Check::Changed => Err(Failure {
                         path: item.path.clone(),
                         message: "it has changed since it was found".to_owned(),
-                    }],
+                    }),
                     Check::Same => remove(&item.path),
                 };
                 self.task.finished_file();
-                if failures.is_empty() {
-                    failed_in_a_row = 0;
-                    report.count += 1;
-                    report.bytes += item.size;
-                    return false;
+                if let Err(failure) = removed {
+                    failed_in_a_row += 1;
+                    report.failed.push(failure);
+                    return true;
                 }
-                failed_in_a_row += 1;
-                report.failed.extend(failures);
-                true
+                failed_in_a_row = 0;
+                report.count += 1;
+                report.bytes += item.size;
+                false
             });
         }
         report.left = summarise(&found);
@@ -420,13 +421,13 @@ mod tests {
     }
 
     /// Stands in for the real bin, so tests don't fill it up.
-    fn remove(path: &Path) -> Vec<Failure> {
+    fn remove(path: &Path) -> Result<(), Failure> {
         if path.is_dir() {
             fs::remove_dir_all(path).unwrap();
         } else {
             fs::remove_file(path).unwrap();
         }
-        Vec::new()
+        Ok(())
     }
 
     #[test]
@@ -550,10 +551,10 @@ mod tests {
         let library = library();
         find(&library, root.path());
         let report = library.clean_up_with(&["pdf".to_owned()], &HashSet::new(), |path| {
-            vec![Failure {
+            Err(Failure {
                 path: path.to_owned(),
                 message: "there is no bin".to_owned(),
-            }]
+            })
         });
         assert_eq!((report.count, report.failed.len()), (0, GIVE_UP_AFTER));
         assert_eq!(report.left[0].count, 50);

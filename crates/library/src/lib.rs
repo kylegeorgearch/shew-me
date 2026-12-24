@@ -32,7 +32,7 @@ pub use moving::{
     extraction_clashes, plan, plan_copy,
 };
 pub use naming::{check_name, create_folder};
-pub use recycling::recycle;
+pub use recycling::DeleteReport;
 pub use scan::{Found, ScanProgress};
 pub use search::Query;
 
