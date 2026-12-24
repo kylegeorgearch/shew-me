@@ -5,7 +5,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, TryLockError};
 
-use crate::moving::{Progress, Task, copy_files, move_files, undo_copies};
+use crate::moving::{copy_files, move_files, undo_copies};
+use crate::task::{Progress, Task};
 use crate::{Cache, Contents, FileStamp, Move, MoveReport, OnClash, Outcome, examine, list};
 use crate::{clutter, leftovers};
 

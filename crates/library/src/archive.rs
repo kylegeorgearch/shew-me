@@ -15,7 +15,7 @@ use zip::ZipArchive;
 use zip::result::ZipError;
 
 use crate::browse::{Contents, is_design, natural_order, sort};
-use crate::moving::is_system_file;
+use crate::naming::is_system_file;
 use crate::{FileStamp, Folder, colour_lists, modified};
 
 /// Far more than any real collection of designs has.

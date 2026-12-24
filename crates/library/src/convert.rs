@@ -5,9 +5,11 @@ use std::fs::File;
 use std::io::{self, Read, Seek, Write};
 use std::path::{Path, PathBuf};
 
-use super::task::{THREADS, Task, each};
-use super::{Move, MoveReport, OnClash, Outcome, Transfer, claim, fill, is_taken, report};
-use crate::{Library, examine, leftovers};
+use crate::moving::files::is_taken;
+use crate::moving::places::{Transfer, claim, fill};
+use crate::moving::{Outcome, report};
+use crate::task::{THREADS, Task, each};
+use crate::{Library, Move, MoveReport, OnClash, examine, leftovers};
 
 /// Where the converted copy of each design goes.
 fn plan(designs: &[PathBuf], folder: &Path) -> Vec<Move> {

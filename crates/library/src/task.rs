@@ -9,7 +9,7 @@ use serde::Serialize;
 /// Each file means several short waits for the drive and for antivirus checks.
 /// Doing a few at once overlaps the waits. Eight was only slightly faster than
 /// four, which leaves more room for everything else on a slower computer.
-pub(super) const THREADS: usize = 4;
+pub(crate) const THREADS: usize = 4;
 
 /// How a long job is getting on. Can be used from any thread.
 #[derive(Debug, Default)]
@@ -91,7 +91,7 @@ pub(crate) fn each<T: Sync, R: Send>(
 }
 
 /// Like `each`, but stops at the first failure and returns it.
-pub(super) fn try_each<T: Sync>(
+pub(crate) fn try_each<T: Sync>(
     items: &[T],
     work: impl Fn(&T) -> io::Result<()> + Sync,
 ) -> io::Result<()> {
