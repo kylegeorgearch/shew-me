@@ -46,6 +46,7 @@ struct Item {
 
 /// One kind of file, such as every PDF.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct ClutterKind {
     /// A file extension, or one of a few special names.
     pub kind: String,
@@ -55,12 +56,14 @@ pub struct ClutterKind {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct ClutterFile {
     pub path: PathBuf,
     pub size: u64,
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct ClutterProgress {
     pub folders: usize,
     pub files: usize,
@@ -71,6 +74,7 @@ pub struct ClutterProgress {
 }
 
 #[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct CleanReport {
     pub count: usize,
     pub bytes: u64,

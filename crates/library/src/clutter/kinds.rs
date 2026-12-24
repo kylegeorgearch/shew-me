@@ -13,6 +13,7 @@ use crate::{colour_lists, leftovers};
 
 /// How careful to be about removing something.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub enum Group {
     /// Made by a computer or a web browser for itself.

@@ -14,6 +14,7 @@ use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State, WebviewWindow};
 
 #[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct OpenFolder {
     path: PathBuf,
     /// This folder and everything above it, from the top down.
@@ -27,10 +28,12 @@ pub struct OpenFolder {
 }
 
 #[derive(Clone, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct DesignFile {
     name: String,
     path: PathBuf,
     size: u64,
+    /// In milliseconds since 1970, or 0 if it isn't known.
     modified: i64,
     /// Changes when the design's colour lists do.
     colours: String,
@@ -52,6 +55,7 @@ impl DesignFile {
 }
 
 #[derive(Clone, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct DesignRead {
     path: PathBuf,
     outcome: Outcome,
@@ -92,12 +96,14 @@ pub fn open_folder(
 const MAX_FOUND: usize = 5000;
 
 #[derive(Clone, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct SearchFound {
     designs: Vec<DesignFile>,
     progress: ScanProgress,
 }
 
 #[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct SearchReport {
     /// There were too many, so it stopped looking.
@@ -139,6 +145,7 @@ pub fn search(
 }
 
 #[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct DuplicatesReport {
     /// It was stopped before the end, so nothing was compared.
     stopped: bool,
@@ -180,6 +187,7 @@ pub fn find_duplicates(
 }
 
 #[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct ClutterReport {
     /// It was stopped before it had looked everywhere, so nothing is listed.
@@ -243,6 +251,7 @@ pub fn stop_search(visit: u64, library: State<Library>) {
 }
 
 #[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(tag = "result", rename_all = "camelCase")]
 pub enum MoveResult {
     /// Nothing has happened yet. The user needs to choose what to do about files
@@ -272,6 +281,7 @@ fn unless_taken<T, E>(
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub enum TransferKind {
     Copy,
@@ -368,6 +378,7 @@ pub fn undo_copy(copied: Vec<Move>, library: State<Library>) -> MoveReport {
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct ExtractRequest {
     zip: PathBuf,

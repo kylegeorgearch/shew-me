@@ -11,6 +11,7 @@ use crate::task::Task;
 use crate::{Failure, Library, Move, colour_lists};
 
 #[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct DeleteReport {
     pub deleted: Vec<PathBuf>,
     /// Can include a colour list whose design did go.

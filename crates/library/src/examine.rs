@@ -18,6 +18,7 @@ const MAX_COLOUR_LIST_SIZE: u64 = 256 * 1024;
 const THUMBNAIL_SIDE: u32 = 256;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct Summary {
     pub format: String,
@@ -40,6 +41,7 @@ pub struct Summary {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct Colour {
     /// Such as "#ff0000".
     pub hex: String,
@@ -50,6 +52,7 @@ pub struct Colour {
 
 /// What came of reading a design.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(tag = "status", rename_all = "camelCase")]
 pub enum Outcome {
     Ready { summary: Summary },

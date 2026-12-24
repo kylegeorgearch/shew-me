@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use serde::Serialize;
 
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct Failure {
     pub path: PathBuf,
     pub message: String,

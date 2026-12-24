@@ -1,5 +1,7 @@
 mod commands;
 mod previews;
+#[cfg(test)]
+mod types;
 
 use shew_library::{Cache, Library};
 use tauri::{Emitter, Manager, WebviewWindowBuilder, WindowEvent};

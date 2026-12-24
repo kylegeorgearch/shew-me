@@ -19,11 +19,13 @@ use files::{copy_into_place, is_same_file, is_taken, move_between_drives, remove
 use places::{Transfer, claim, fill, folder_name, is_already_there};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct Move {
     pub from: PathBuf,
     pub to: PathBuf,
     /// Files that go along with a design, such as a list of its colours.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "typescript", ts(as = "Option<Vec<Move>>", optional))]
     pub with: Vec<Move>,
 }
 
@@ -68,6 +70,7 @@ impl Move {
 
 /// What to do when there is already a file with the same name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub enum OnClash {
     /// Leave the file where it is, and say so.
@@ -79,6 +82,7 @@ pub enum OnClash {
 }
 
 #[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct MoveReport {
     /// Where each file came from and ended up.
     pub moved: Vec<Move>,

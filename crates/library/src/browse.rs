@@ -11,6 +11,7 @@ use crate::leftovers::is_leftover;
 use crate::{FileStamp, archive, colour_lists};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct Folder {
     pub name: String,
     pub path: PathBuf,

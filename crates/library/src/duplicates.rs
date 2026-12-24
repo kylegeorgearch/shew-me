@@ -12,6 +12,7 @@ use crate::{FileStamp, Library, Outcome, ScanProgress, Summary};
 
 /// What has to match for two designs to count as the same.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub enum Sameness {
     /// The file type, stitching and colours.
@@ -40,6 +41,7 @@ pub struct Duplicates {
 
 /// Counts everything, even if there were too many to return.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct Totals {
     pub sets: usize,
