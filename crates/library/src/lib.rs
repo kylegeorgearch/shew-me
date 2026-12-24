@@ -55,37 +55,34 @@ pub struct FileStamp {
 impl FileStamp {
     /// Leaves out any colour lists.
     pub(crate) fn new(path: PathBuf, metadata: &Metadata) -> Self {
-        let modified = metadata
-            .modified()
-            .ok()
-            .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
-            .and_then(|age| i64::try_from(age.as_millis()).ok())
-            .unwrap_or(0);
         Self {
             path,
             size: metadata.len(),
-            modified,
+            modified: modified(metadata),
             colours: String::new(),
         }
     }
 
     pub fn of(path: impl Into<PathBuf>) -> std::io::Result<Self> {
         let path = path.into();
-        if let Some((zip, inside)) = archive::split(&path) {
-            let mut stamp = archive::stamp_of(zip, inside)?;
-            if colour_lists::may_have_one(&path) {
-                stamp.colours = colour_lists::stamp(&archive::colour_lists_beside(zip, inside));
+        let colours = colour_lists::stamp(&colour_lists::beside(&path));
+        let stamp = match archive::split(&path) {
+            Some((zip, inside)) => archive::stamp_of(zip, inside)?,
+            None => {
+                let metadata = std::fs::metadata(&path)?;
+                Self::new(path, &metadata)
             }
-            return Ok(stamp);
-        }
-        let metadata = std::fs::metadata(&path)?;
-        let lists: Vec<Self> = colour_lists::beside(&path)
-            .into_iter()
-            .map(|(path, metadata)| Self::new(path, &metadata))
-            .collect();
-        Ok(Self {
-            colours: colour_lists::stamp(&lists),
-            ..Self::new(path, &metadata)
-        })
+        };
+        Ok(Self { colours, ..stamp })
     }
+}
+
+/// In milliseconds since 1970, or 0 if it isn't known.
+pub(crate) fn modified(metadata: &Metadata) -> i64 {
+    metadata
+        .modified()
+        .ok()
+        .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+        .and_then(|age| i64::try_from(age.as_millis()).ok())
+        .unwrap_or(0)
 }

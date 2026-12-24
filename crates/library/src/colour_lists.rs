@@ -1,12 +1,13 @@
 //! Finds the colour lists saved beside designs, such as "Rose.rgb" for
 //! "Rose.dst".
 
-use std::fs::{self, Metadata};
+use std::collections::HashMap;
+use std::fs;
 use std::path::{Path, PathBuf};
 
 use shew_design::{COLOUR_LISTS, WITHOUT_COLOURS};
 
-use crate::FileStamp;
+use crate::{FileStamp, archive};
 
 /// Whether a design of this kind may have a colour list beside it.
 pub(crate) fn may_have_one(design: &Path) -> bool {
@@ -17,11 +18,47 @@ pub(crate) fn is_colour_list(path: &Path) -> bool {
     known_extension(path, &COLOUR_LISTS).is_some()
 }
 
+/// What a design and its colour lists have in common: the name, without its
+/// extension or capitals.
+pub(crate) fn shared_name(path: &Path) -> String {
+    path.file_stem()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .to_lowercase()
+}
+
+/// Notes which colour lists go with each design. They must all be in the same
+/// folder.
+pub(crate) fn attach(designs: &mut [FileStamp], files: Vec<FileStamp>) {
+    let mut lists: HashMap<String, Vec<FileStamp>> = HashMap::new();
+    for file in files {
+        lists.entry(shared_name(&file.path)).or_default().push(file);
+    }
+    for lists in lists.values_mut() {
+        sort(lists);
+    }
+    for design in designs {
+        if may_have_one(&design.path)
+            && let Some(lists) = lists.get(&shared_name(&design.path))
+        {
+            design.colours = stamp(lists);
+        }
+    }
+}
+
+/// The best first.
+pub(crate) fn sort(lists: &mut [FileStamp]) {
+    lists.sort_by_key(|list| rank(&list.path));
+}
+
 /// The colour lists beside a design, best first. There are none for a design
-/// that stores its own colours.
-pub(crate) fn beside(design: &Path) -> Vec<(PathBuf, Metadata)> {
+/// that stores its own colours. The design can be inside a zip file.
+pub(crate) fn beside(design: &Path) -> Vec<FileStamp> {
     if !may_have_one(design) {
         return Vec::new();
+    }
+    if let Some((zip, inside)) = archive::split(design) {
+        return archive::colour_lists_beside(zip, inside);
     }
     // Windows and Macs ignore capitals, so this finds "Rose.RGB" too.
     COLOUR_LISTS
@@ -29,7 +66,7 @@ pub(crate) fn beside(design: &Path) -> Vec<(PathBuf, Metadata)> {
         .map(|extension| design.with_extension(extension))
         .filter_map(|path| {
             let metadata = fs::metadata(&path).ok()?;
-            metadata.is_file().then_some((path, metadata))
+            metadata.is_file().then(|| FileStamp::new(path, &metadata))
         })
         .collect()
 }
@@ -43,8 +80,8 @@ pub(crate) fn files_beside(design: &Path) -> Vec<PathBuf> {
     beside(design)
         .into_iter()
         // A link could lead anywhere, so it's left alone.
-        .filter(|(path, _)| fs::symlink_metadata(path).is_ok_and(|file| file.is_file()))
-        .map(|(path, _)| with_real_capitals(path))
+        .filter(|list| fs::symlink_metadata(&list.path).is_ok_and(|file| file.is_file()))
+        .map(|list| with_real_capitals(list.path))
         .collect()
 }
 
@@ -68,9 +105,9 @@ fn with_real_capitals(path: PathBuf) -> PathBuf {
 }
 
 /// Changes whenever the lists do. The best must come first.
-pub(crate) fn stamp<'a>(lists: impl IntoIterator<Item = &'a FileStamp>) -> String {
+pub(crate) fn stamp(lists: &[FileStamp]) -> String {
     lists
-        .into_iter()
+        .iter()
         .map(|list| {
             let extension = known_extension(&list.path, &COLOUR_LISTS).unwrap_or_default();
             format!("{extension} {} {};", list.size, list.modified)
@@ -79,7 +116,7 @@ pub(crate) fn stamp<'a>(lists: impl IntoIterator<Item = &'a FileStamp>) -> Strin
 }
 
 /// Where this kind of list comes in the order of preference.
-pub(crate) fn rank(list: &Path) -> Option<usize> {
+fn rank(list: &Path) -> Option<usize> {
     let extension = known_extension(list, &COLOUR_LISTS)?;
     COLOUR_LISTS.iter().position(|&known| known == extension)
 }

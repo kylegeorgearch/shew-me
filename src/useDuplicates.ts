@@ -1,19 +1,18 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import {
   api,
   type DesignFile,
   type DuplicatesReport,
   type Sameness,
 } from './api';
+import { useLookup, type Lookup } from './useLookup';
 
-export interface Duplicates {
+export interface Duplicates extends Lookup {
   sets: DesignFile[][];
   /** Missing until everything has been compared. */
   totals?: DuplicatesReport['totals'] | undefined;
   /** Designs and folders looked at so far. */
   looked: { designs: number; folders: number; unopened: number };
-  status: 'looking' | 'stopped' | 'done';
-  problem?: string | undefined;
 }
 
 const NOTHING_FOUND: Duplicates = {
@@ -27,38 +26,31 @@ export interface DuplicatesQuery {
   sameness: Sameness;
 }
 
+async function look(
+  root: string,
+  { sameness }: DuplicatesQuery,
+  update: (change: Partial<Duplicates>) => void,
+): Promise<Partial<Duplicates>> {
+  const { stopped, sets, totals } = await api.findDuplicates(
+    root,
+    sameness,
+    (looked) => update({ looked }),
+  );
+  return stopped ? { status: 'stopped' } : { status: 'done', sets, totals };
+}
+
 /** Finds matching designs in a folder and every folder inside it. */
 export function useDuplicates(
   root: string | undefined,
   query: DuplicatesQuery | undefined,
   refreshes: number,
 ) {
-  const [duplicates, setDuplicates] = useState(NOTHING_FOUND);
-  const [lastQuery, setLastQuery] = useState(query);
-  if (query !== lastQuery) {
-    setLastQuery(query);
-    setDuplicates(NOTHING_FOUND);
-  }
-
-  useEffect(() => {
-    if (root === undefined || !query) return undefined;
-    let isStale = false;
-    const update = (change: Partial<Duplicates>) => {
-      if (!isStale) setDuplicates((old) => ({ ...old, ...change }));
-    };
-    api
-      .findDuplicates(root, query.sameness, (looked) => update({ looked }))
-      .then(
-        ({ stopped, sets, totals }) =>
-          update(
-            stopped ? { status: 'stopped' } : { status: 'done', sets, totals },
-          ),
-        (error) => update({ status: 'stopped', problem: String(error) }),
-      );
-    return () => {
-      isStale = true;
-    };
-  }, [root, query]);
+  const [duplicates, setDuplicates] = useLookup(
+    NOTHING_FOUND,
+    root,
+    query,
+    look,
+  );
 
   // Comparing everything again after each deletion would take too long, so just
   // leave out whatever has gone.
@@ -89,7 +81,7 @@ export function useDuplicates(
       isStale = true;
     };
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- refreshing checks again
-  }, [root, refreshes]);
+  }, [root, refreshes, setDuplicates]);
 
   return duplicates;
 }

@@ -31,3 +31,25 @@ export function parentPath(path: string) {
 export function fileName(path: string) {
   return path.split(/[\\/]/).at(-1)!;
 }
+
+/** "Rose.pes" becomes "Rose". */
+export function withoutExtension(name: string) {
+  return name.replace(/\.[^.]+$/, '');
+}
+
+/** What a search has got through. */
+export function checked(
+  count: number,
+  one: string,
+  looked: { folders: number },
+) {
+  return `${plural(count, one)} in ${plural(looked.folders, 'folder')}`;
+}
+
+/** Says so if any folders couldn't be looked in. */
+export function unopened(looked: { unopened: number }) {
+  return (
+    looked.unopened > 0 &&
+    `${plural(looked.unopened, 'folder')} couldn’t be opened.`
+  );
+}

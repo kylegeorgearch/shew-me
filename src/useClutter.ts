@@ -1,12 +1,10 @@
-import { useEffect, useState } from 'react';
 import { api, type ClutterKind, type ClutterProgress } from './api';
+import { useLookup, type Lookup } from './useLookup';
 
-export interface Clutter {
-  status: 'looking' | 'stopped' | 'done';
+export interface Clutter extends Lookup {
   kinds: ClutterKind[];
   looked: ClutterProgress;
   driveBytes: number | null;
-  problem?: string | undefined;
 }
 
 const NOTHING_FOUND: Clutter = {
@@ -16,6 +14,17 @@ const NOTHING_FOUND: Clutter = {
   driveBytes: null,
 };
 
+async function look(
+  root: string,
+  _query: object,
+  update: (change: Partial<Clutter>) => void,
+): Promise<Partial<Clutter>> {
+  const { stopped, kinds, driveBytes } = await api.findClutter(root, (looked) =>
+    update({ looked }),
+  );
+  return { status: stopped ? 'stopped' : 'done', kinds, driveBytes };
+}
+
 /**
  * Finds files that aren't designs, in a folder and every folder inside it. A
  * new `query`, even if it's the same, looks again.
@@ -24,30 +33,7 @@ export function useClutter(
   root: string | undefined,
   query: object | undefined,
 ) {
-  const [clutter, setClutter] = useState(NOTHING_FOUND);
-  const [lastQuery, setLastQuery] = useState(query);
-  if (query !== lastQuery) {
-    setLastQuery(query);
-    setClutter(NOTHING_FOUND);
-  }
-
-  useEffect(() => {
-    if (root === undefined || !query) return undefined;
-    let isStale = false;
-    const update = (change: Partial<Clutter>) => {
-      if (!isStale) setClutter((old) => ({ ...old, ...change }));
-    };
-    api
-      .findClutter(root, (looked) => update({ looked }))
-      .then(
-        ({ stopped, kinds, driveBytes }) =>
-          update({ status: stopped ? 'stopped' : 'done', kinds, driveBytes }),
-        (error) => update({ status: 'stopped', problem: String(error) }),
-      );
-    return () => {
-      isStale = true;
-    };
-  }, [root, query]);
+  const [clutter, setClutter] = useLookup(NOTHING_FOUND, root, query, look);
 
   /** After some of it has gone. */
   const setKinds = (kinds: ClutterKind[]) =>

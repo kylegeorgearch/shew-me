@@ -134,7 +134,7 @@ impl Designs {
         let designs = paths.into_iter().filter(is_sewing);
         Self(
             designs
-                .filter_map(|path| path.file_stem().map(lowercase))
+                .map(|path| colour_lists::shared_name(&path))
                 .collect(),
         )
     }
@@ -147,8 +147,7 @@ impl Designs {
     }
 
     fn has(&self, list: &Path) -> bool {
-        list.file_stem()
-            .is_none_or(|stem| self.0.contains(&lowercase(stem)))
+        self.0.contains(&colour_lists::shared_name(list))
     }
 }
 

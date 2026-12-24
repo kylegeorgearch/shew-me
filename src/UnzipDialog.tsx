@@ -1,8 +1,7 @@
 import { useState } from 'react';
 import type { Folder } from './api';
-import { FolderTree } from './FolderTree';
-import { plural } from './format';
-import { Modal } from './Modal';
+import { ChooseFolder } from './ChooseFolder';
+import { plural, withoutExtension } from './format';
 import { BIN } from './platform';
 
 export interface UnzipChoices {
@@ -25,63 +24,44 @@ interface UnzipProps {
 
 /** Asks where to put what's in a zip file. */
 export function UnzipDialog(props: UnzipProps) {
-  const { zipName, chosenCount, places, trail, onUnzip, onCancel } = props;
+  const { zipName, chosenCount, onUnzip } = props;
   const isAll = chosenCount === 0;
-  const [folder, setFolder] = useState(trail.at(-1));
   const [hasNewFolder, setNewFolder] = useState(isAll);
   const [deleteZip, setDeleteZip] = useState(false);
-  const name = zipName.replace(/\.[^.]+$/, '');
+  const name = withoutExtension(zipName);
   const what = isAll ? `“${zipName}”` : plural(chosenCount, 'item');
   return (
-    <Modal title={`Unzip ${what} to…`} onCancel={onCancel}>
-      <div className="picker">
-        <FolderTree
-          places={places}
-          trail={trail}
-          chosen={folder?.path}
-          refreshes={0}
-          onOpen={(_path, opened) => setFolder(opened)}
-        />
-      </div>
-      <p className="picker-note">{folder?.path ?? 'Choose a folder.'}</p>
-      <label className="option">
-        <input
-          type="checkbox"
-          checked={hasNewFolder}
-          onChange={(event) => setNewFolder(event.target.checked)}
-        />
-        Put everything in a new folder called “{name}”
-      </label>
-      {isAll && (
-        <label className="option">
-          <input
-            type="checkbox"
-            checked={deleteZip}
-            onChange={(event) => setDeleteZip(event.target.checked)}
-          />
-          Move the zip file to the {BIN} afterwards
-        </label>
-      )}
-      <div className="choices side-by-side">
-        <button type="button" onClick={onCancel}>
-          Cancel
-        </button>
-        <button
-          type="button"
-          className="main"
-          disabled={!folder}
-          onClick={() =>
-            folder &&
-            onUnzip({
-              folder,
-              newFolder: hasNewFolder ? name : null,
-              deleteZip,
-            })
-          }
-        >
-          Unzip here
-        </button>
-      </div>
-    </Modal>
+    <ChooseFolder
+      title={`Unzip ${what} to…`}
+      action="Unzip here"
+      places={props.places}
+      trail={props.trail}
+      options={
+        <>
+          <label className="option">
+            <input
+              type="checkbox"
+              checked={hasNewFolder}
+              onChange={(event) => setNewFolder(event.target.checked)}
+            />
+            Put everything in a new folder called “{name}”
+          </label>
+          {isAll && (
+            <label className="option">
+              <input
+                type="checkbox"
+                checked={deleteZip}
+                onChange={(event) => setDeleteZip(event.target.checked)}
+              />
+              Move the zip file to the {BIN} afterwards
+            </label>
+          )}
+        </>
+      }
+      onChoose={(folder) =>
+        onUnzip({ folder, newFolder: hasNewFolder ? name : null, deleteZip })
+      }
+      onCancel={props.onCancel}
+    />
   );
 }

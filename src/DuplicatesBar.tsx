@@ -1,5 +1,5 @@
 import type { Sameness } from './api';
-import { fileSize, plural } from './format';
+import { checked, fileSize, plural, unopened } from './format';
 import type { Duplicates, DuplicatesQuery } from './useDuplicates';
 
 interface DuplicatesBarProps {
@@ -63,19 +63,15 @@ export function DuplicatesBar(props: DuplicatesBarProps) {
 }
 
 function describe({ sets, totals, looked, status }: Duplicates) {
-  const where = `${plural(looked.designs, 'design')} in ${plural(looked.folders, 'folder')}`;
+  const where = checked(looked.designs, 'design', looked);
   if (status === 'looking') return `Looking… Checked ${where} so far.`;
   if (status === 'stopped') return `Stopped after checking ${where}.`;
-  const unopened =
-    looked.unopened > 0
-      ? ` ${plural(looked.unopened, 'folder')} couldn’t be opened.`
-      : '';
-  if (!totals) return `${plural(sets.length, 'set')} left.${unopened}`;
-  const { extra, extraBytes } = totals;
-  const found = `Found ${plural(totals.sets, 'set')}, with ${plural(extra, 'extra copy', 'extra copies')} using ${fileSize(extraBytes)}.`;
-  const shown =
-    totals.sets > sets.length
-      ? ` Only the first ${plural(sets.length, 'set')} can be shown at once.`
-      : '';
-  return `${found}${shown}${unopened}`;
+  const parts = totals
+    ? [
+        `Found ${plural(totals.sets, 'set')}, with ${plural(totals.extra, 'extra copy', 'extra copies')} using ${fileSize(totals.extraBytes)}.`,
+        totals.sets > sets.length &&
+          `Only the first ${plural(sets.length, 'set')} can be shown at once.`,
+      ]
+    : [`${plural(sets.length, 'set')} left.`];
+  return [...parts, unopened(looked)].filter(Boolean).join(' ');
 }

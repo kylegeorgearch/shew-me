@@ -6,20 +6,17 @@
 
 use std::borrow::Cow;
 use std::collections::BTreeSet;
-use std::ffi::OsStr;
 use std::fs::File;
 use std::io::{self, BufReader, Read};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
-use std::time::UNIX_EPOCH;
 
-use shew_design::COLOUR_LISTS;
 use zip::ZipArchive;
 use zip::result::ZipError;
 
-use crate::browse::{Contents, attach_colour_lists, is_design, natural_order, sort};
+use crate::browse::{Contents, is_design, natural_order, sort};
 use crate::moving::is_system_file;
-use crate::{FileStamp, Folder, colour_lists};
+use crate::{FileStamp, Folder, colour_lists, modified};
 
 /// Far more than any real collection of designs has.
 const MAX_FILES: usize = 100_000;
@@ -194,7 +191,7 @@ pub(crate) fn list(zip: &Path, inside: &Path) -> io::Result<Contents> {
             name: name.to_string_lossy().into_owned(),
         })
         .collect();
-    attach_colour_lists(&mut contents.designs, lists);
+    colour_lists::attach(&mut contents.designs, lists);
     sort(&mut contents);
     Ok(contents)
 }
@@ -204,25 +201,18 @@ pub(crate) fn colour_lists_beside(zip: &Path, inside: &Path) -> Vec<FileStamp> {
     let (Ok(stamp), Ok(archive)) = (stamp(zip), Archive::open(zip)) else {
         return Vec::new();
     };
-    let is_same = |a: Option<&OsStr>, b: Option<&OsStr>| match (a, b) {
-        (Some(a), Some(b)) => {
-            a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase()
-        }
-        _ => false,
-    };
+    let name = colour_lists::shared_name(inside);
     let mut lists: Vec<_> = archive
         .entries
         .iter()
         .filter(|entry| {
             entry.path.parent() == inside.parent()
-                && is_same(entry.path.file_stem(), inside.file_stem())
-                && COLOUR_LISTS
-                    .iter()
-                    .any(|known| is_same(entry.path.extension(), Some(OsStr::new(known))))
+                && colour_lists::is_colour_list(&entry.path)
+                && colour_lists::shared_name(&entry.path) == name
         })
         .map(|entry| stamp.for_entry(zip.join(&entry.path), entry.size))
         .collect();
-    lists.sort_by_key(|list| colour_lists::rank(&list.path));
+    colour_lists::sort(&mut lists);
     lists
 }
 
@@ -242,11 +232,8 @@ struct Stamp {
 }
 
 fn stamp(zip: &Path) -> io::Result<Stamp> {
-    let modified = std::fs::metadata(zip)?.modified()?;
-    let age = modified.duration_since(UNIX_EPOCH).unwrap_or_default();
-    Ok(Stamp {
-        modified: i64::try_from(age.as_millis()).unwrap_or(0),
-    })
+    let modified = modified(&std::fs::metadata(zip)?);
+    Ok(Stamp { modified })
 }
 
 impl Stamp {

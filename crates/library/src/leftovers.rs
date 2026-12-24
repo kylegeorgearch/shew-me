@@ -3,6 +3,7 @@
 
 use std::ffi::OsString;
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 
 /// Part of the hidden name of a copy that isn't finished.
@@ -11,8 +12,22 @@ const PART: &str = "part";
 /// Part of the hidden name of an original, put aside once its copy is finished.
 const OLD: &str = "old";
 
+/// Has `write` make a file under a hidden name, then gives it its real one. Half
+/// a file, such as when a drive is unplugged, is never mistaken for a design.
+pub(crate) fn write_whole(
+    to: &Path,
+    write: impl FnOnce(&Path) -> io::Result<()>,
+) -> io::Result<()> {
+    let part = part_of_file(to);
+    let written = write(&part).and_then(|()| fs::rename(&part, to));
+    if written.is_err() {
+        let _ = fs::remove_file(&part);
+    }
+    written
+}
+
 /// The hidden name for a copy of a file until it's finished.
-pub(crate) fn part_of_file(to: &Path) -> PathBuf {
+fn part_of_file(to: &Path) -> PathBuf {
     hidden(to, PART, "")
 }
 

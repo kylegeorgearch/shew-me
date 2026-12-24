@@ -6,7 +6,6 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
-use crate::library::lock;
 use crate::moving::Task;
 use crate::{Failure, Library, Move, colour_lists};
 
@@ -24,8 +23,7 @@ impl Library {
     /// there, such as on a drive that doesn't have one, are left alone. A
     /// design's colour lists go with it.
     pub fn delete(&self, paths: Vec<PathBuf>) -> DeleteReport {
-        let _job = lock(&self.shared.job);
-        self.task.restart();
+        let _job = self.start_job();
         delete_each(paths, &self.task, |path| {
             recycle_design(path, &colour_lists::files_beside(path), move_to_bin)
         })
@@ -35,8 +33,7 @@ impl Library {
     /// aren't deleted for good, as they may have been changed since. Unlike
     /// `delete`, it leaves any colour lists that were already there.
     pub fn undo_new(&self, new: Vec<Move>) -> DeleteReport {
-        let _job = lock(&self.shared.job);
-        self.task.restart();
+        let _job = self.start_job();
         undo_new_with(new, &self.task, move_to_bin)
     }
 }

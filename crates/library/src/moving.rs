@@ -617,15 +617,7 @@ fn move_between_drives(from: &Path, to: &Path) -> io::Result<()> {
 
 /// Copies the file and checks the copy. `to` must be a placeholder.
 fn copy_into_place(from: &Path, to: &Path) -> io::Result<()> {
-    // Copied under another name, so that a half-finished copy, such as when a
-    // drive is unplugged, can never be mistaken for the design.
-    let part = leftovers::part_of_file(to);
-
-    let copied = copy_and_check(from, &part).and_then(|()| fs::rename(&part, to));
-    if copied.is_err() {
-        let _ = fs::remove_file(&part);
-    }
-    copied
+    leftovers::write_whole(to, |part| copy_and_check(from, part))
 }
 
 /// Each file is only opened once. Antivirus programs check a file every time

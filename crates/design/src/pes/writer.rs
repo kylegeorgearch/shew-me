@@ -82,11 +82,15 @@ pub fn write_pes(design: &Design, label: &str) -> Result<Vec<u8>, CannotConvert>
 /// Moves the design so its top left is at zero, and leaves out anything that
 /// doesn't sew.
 fn prepare(design: &Design) -> Result<(Vec<Block>, Point), CannotConvert> {
-    let Bounds { min, max } = design.bounds().ok_or(CannotConvert::Empty)?;
-    let bounds = Bounds { min, max };
+    let bounds = design.bounds().ok_or(CannotConvert::Empty)?;
     if bounds.width() > LARGEST || bounds.height() > LARGEST {
         return Err(CannotConvert::TooLarge);
     }
+    let Bounds { min, max } = bounds;
+    let size = Point {
+        x: max.x - min.x,
+        y: max.y - min.y,
+    };
     let mut blocks = design.blocks.clone();
     for point in blocks.iter_mut().flat_map(|b| &mut b.runs).flatten() {
         *point = Point {
@@ -101,10 +105,6 @@ fn prepare(design: &Design) -> Result<(Vec<Block>, Point), CannotConvert> {
     if blocks.len() > MAX_BLOCKS {
         return Err(CannotConvert::TooManyChanges);
     }
-    let size = Point {
-        x: max.x - min.x,
-        y: max.y - min.y,
-    };
     Ok((blocks, size))
 }
 
