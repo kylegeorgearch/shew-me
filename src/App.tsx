@@ -20,7 +20,7 @@ import { DuplicatesBar } from './DuplicatesBar';
 import { FolderPicker } from './FolderPicker';
 import { FolderTree } from './FolderTree';
 import { arrange, choose, type Chosen } from './items';
-import { fileName, parentPath } from './format';
+import { withoutExtension, fileName, parentPath } from './format';
 import { NameDialog } from './NameDialog';
 import { NOTHING_SELECTED, type Selection } from './selection';
 import { Problem } from './Problem';
@@ -168,7 +168,7 @@ export function App() {
     if (!canRename) return;
     const file = design ?? chosenZip;
     if (file) {
-      const name = file.name.replace(/\.[^.]+$/, '');
+      const name = withoutExtension(file.name);
       const kind = design ? 'design' : 'zip';
       setNaming({ kind, path: file.path, name });
     } else setNaming({ kind: 'folder', ...chosenFolder! });

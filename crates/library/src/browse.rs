@@ -1,7 +1,6 @@
 //! Lists what is in a folder.
 
 use std::cmp::Ordering;
-use std::collections::HashMap;
 use std::fs::{DirEntry, ReadDir};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -73,27 +72,9 @@ pub fn list(folder: &Path) -> io::Result<Contents> {
             contents.archives.push(Folder { name, path });
         }
     }
-    attach_colour_lists(&mut contents.designs, lists);
+    colour_lists::attach(&mut contents.designs, lists);
     sort(&mut contents);
     Ok(contents)
-}
-
-/// Notes which colour lists go with each design, by their names.
-pub(crate) fn attach_colour_lists(designs: &mut [FileStamp], files: Vec<FileStamp>) {
-    let mut lists: HashMap<String, Vec<FileStamp>> = HashMap::new();
-    for file in files {
-        lists.entry(stem(&file.path)).or_default().push(file);
-    }
-    for lists in lists.values_mut() {
-        lists.sort_by_key(|list| colour_lists::rank(&list.path));
-    }
-    for design in designs {
-        if colour_lists::may_have_one(&design.path)
-            && let Some(lists) = lists.get(&stem(&design.path))
-        {
-            design.colours = colour_lists::stamp(lists);
-        }
-    }
 }
 
 pub(crate) fn sort(contents: &mut Contents) {
@@ -160,15 +141,6 @@ fn file_name(path: &Path) -> String {
         || path.to_string_lossy().trim_end_matches('\\').to_owned(),
         |name| name.to_string_lossy().into_owned(),
     )
-}
-
-/// A name without its extension or capitals, for matching files that belong
-/// together.
-fn stem(path: &Path) -> String {
-    path.file_stem()
-        .unwrap_or_default()
-        .to_string_lossy()
-        .to_lowercase()
 }
 
 /// Whether a file's name says that it's a design.

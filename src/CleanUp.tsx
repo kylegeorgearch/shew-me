@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { api, type ClutterFile, type ClutterKind } from './api';
-import { fileSize, plural } from './format';
+import { checked, unopened, fileSize, plural } from './format';
 import { Modal } from './Modal';
 import { BIN } from './platform';
 import type { Clutter } from './useClutter';
@@ -305,7 +305,7 @@ function Kind({ kind, isTicked, kept, onTick, onKeep }: KindProps) {
 }
 
 function describe({ status, kinds, looked }: Clutter) {
-  const where = `${plural(looked.files, 'file')} in ${plural(looked.folders, 'folder')}`;
+  const where = checked(looked.files, 'file', looked);
   if (status === 'looking') return `Looking… Checked ${where} so far.`;
   if (status === 'stopped') {
     return `Stopped after checking ${where}, so nothing is listed.`;
@@ -318,8 +318,7 @@ function describe({ status, kinds, looked }: Clutter) {
       : `Found ${plural(count, 'item')}, using ${fileSize(bytes)}. Checked ${where}.`,
     looked.programs > 0 &&
       `Left ${plural(looked.programs, 'folder')} alone because programs are installed there.`,
-    looked.unopened > 0 &&
-      `${plural(looked.unopened, 'folder')} couldn’t be opened.`,
+    unopened(looked),
   ]
     .filter(Boolean)
     .join(' ');

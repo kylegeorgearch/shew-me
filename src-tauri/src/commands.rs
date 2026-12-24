@@ -253,6 +253,24 @@ pub enum MoveResult {
     Done(MoveReport),
 }
 
+/// Starts a job that needs names for files. If the user hasn't said what to do
+/// about any that are `taken`, it only says which they are.
+fn unless_taken<T, E>(
+    job: T,
+    on_clash: Option<OnClash>,
+    taken: impl FnOnce(&T) -> Result<Vec<String>, E>,
+    start: impl FnOnce(T, OnClash) -> Result<MoveReport, E>,
+) -> Result<MoveResult, E> {
+    if on_clash.is_none() {
+        let names = taken(&job)?;
+        if !names.is_empty() {
+            return Ok(MoveResult::Clash { names });
+        }
+    }
+    // Another program could still take one first.
+    start(job, on_clash.unwrap_or(OnClash::Refuse)).map(MoveResult::Done)
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum TransferKind {
@@ -269,22 +287,22 @@ pub fn transfer(
     folder: PathBuf,
     on_clash: Option<OnClash>,
     library: State<Library>,
-) -> MoveResult {
+) -> Result<MoveResult, String> {
     let moves = match kind {
         TransferKind::Copy => shew_library::plan_copy(&paths, &folder),
         TransferKind::Move => shew_library::plan(&paths, &folder),
     };
-    if on_clash.is_none() {
-        let names = shew_library::clashes(&moves);
-        if !names.is_empty() {
-            return MoveResult::Clash { names };
-        }
-    }
-    let on_clash = on_clash.unwrap_or(OnClash::Refuse);
-    MoveResult::Done(match kind {
-        TransferKind::Copy => library.copy_files(moves, on_clash),
-        TransferKind::Move => library.move_files(moves, on_clash),
-    })
+    unless_taken(
+        moves,
+        on_clash,
+        |moves| Ok(shew_library::clashes(moves)),
+        |moves, on_clash| {
+            Ok(match kind {
+                TransferKind::Copy => library.copy_files(moves, on_clash),
+                TransferKind::Move => library.move_files(moves, on_clash),
+            })
+        },
+    )
 }
 
 /// Returns where the new folder is.
@@ -381,17 +399,13 @@ pub fn extract(
         new_folder,
         delete_zip: request.delete_zip,
     };
-    let explain = |error: io::Error| shew_library::explain(&error);
-    if on_clash.is_none() {
-        let names = shew_library::extraction_clashes(&extraction).map_err(explain)?;
-        if !names.is_empty() {
-            return Ok(MoveResult::Clash { names });
-        }
-    }
-    let report = library
-        .extract(&extraction, on_clash.unwrap_or(OnClash::Refuse))
-        .map_err(explain)?;
-    Ok(MoveResult::Done(report))
+    unless_taken(
+        extraction,
+        on_clash,
+        shew_library::extraction_clashes,
+        |extraction, on_clash| library.extract(&extraction, on_clash),
+    )
+    .map_err(|error| shew_library::explain(&error))
 }
 
 /// Saves copies of designs as PES files. Without `on_clash`, nothing happens if
@@ -402,23 +416,22 @@ pub fn convert(
     folder: PathBuf,
     on_clash: Option<OnClash>,
     library: State<Library>,
-) -> MoveResult {
-    if on_clash.is_none() {
-        let names = shew_library::conversion_clashes(&designs, &folder);
-        if !names.is_empty() {
-            return MoveResult::Clash { names };
-        }
-    }
-    MoveResult::Done(library.convert(&designs, &folder, on_clash.unwrap_or(OnClash::Refuse)))
+) -> Result<MoveResult, String> {
+    unless_taken(
+        designs,
+        on_clash,
+        |designs| Ok(shew_library::conversion_clashes(designs, &folder)),
+        |designs, on_clash| Ok(library.convert(&designs, &folder, on_clash)),
+    )
 }
 
-/// How the current copy or move is getting on.
+/// How the current job is getting on.
 #[tauri::command]
 pub fn progress(library: State<Library>) -> Progress {
     library.progress()
 }
 
-/// Stops the current copy or move, which then reports what it had finished.
+/// Stops the current job, which then reports what it had finished.
 #[tauri::command]
 pub fn cancel(library: State<Library>) {
     library.cancel();

@@ -2,7 +2,7 @@
 
 use std::io::{self, Read};
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 use shew_design::{Design, Fingerprint, read_colour_list, render, write_pes};
@@ -159,7 +159,8 @@ fn parse(path: &Path, data: &Option<Vec<u8>>) -> Result<(Design, Option<String>)
     let mut colours_from = None;
     if !design.has_colours {
         // Skips any that turn out to be something else.
-        let list = colour_list_paths(path).into_iter().find_map(|path| {
+        let list = colour_lists::beside(path).into_iter().find_map(|list| {
+            let path = list.path;
             let data = read_file(&path, MAX_COLOUR_LIST_SIZE).ok()??;
             let threads = read_colour_list(path.extension()?.to_str()?, &data)?;
             Some((path.file_name()?.to_string_lossy().into_owned(), threads))
@@ -170,19 +171,6 @@ fn parse(path: &Path, data: &Option<Vec<u8>>) -> Result<(Design, Option<String>)
         }
     }
     Ok((design, colours_from))
-}
-
-fn colour_list_paths(design: &Path) -> Vec<PathBuf> {
-    match archive::split(design) {
-        Some((zip, inside)) => archive::colour_lists_beside(zip, inside)
-            .into_iter()
-            .map(|list| list.path)
-            .collect(),
-        None => colour_lists::beside(design)
-            .into_iter()
-            .map(|(path, _)| path)
-            .collect(),
-    }
 }
 
 /// The parser should never panic, but if it does, only this design is lost.

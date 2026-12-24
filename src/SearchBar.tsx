@@ -1,5 +1,5 @@
 import type { SearchQuery } from './api';
-import { plural } from './format';
+import { checked, unopened } from './format';
 import type { Search } from './useSearch';
 
 /** Common hoop sizes in millimetres. */
@@ -106,15 +106,14 @@ export function SearchBar(props: SearchBarProps) {
 type NumberKey = 'minStitches' | 'maxStitches' | 'minColours' | 'maxColours';
 
 function describe({ looked, isSearching, hasMore }: Search) {
-  const where = `${plural(looked.designs, 'design')} in ${plural(looked.folders, 'folder')}`;
+  const where = checked(looked.designs, 'design', looked);
   return [
     isSearching
       ? `Searching… Looked at ${where} so far.`
       : `Looked at ${where}.`,
     hasMore &&
       'There are too many to show them all. Ask for something more exact to see the rest.',
-    looked.unopened > 0 &&
-      `${plural(looked.unopened, 'folder')} couldn’t be opened.`,
+    unopened(looked),
   ]
     .filter(Boolean)
     .join(' ');

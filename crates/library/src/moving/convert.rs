@@ -1,13 +1,12 @@
 //! Saves copies of designs as PES files.
 
 use std::collections::HashSet;
-use std::fs::{self, File};
+use std::fs::File;
 use std::io::{self, Read, Seek, Write};
 use std::path::{Path, PathBuf};
 
 use super::task::{THREADS, Task, each};
 use super::{Move, MoveReport, OnClash, Outcome, Transfer, claim, fill, is_taken, report};
-use crate::library::lock;
 use crate::{Library, examine, leftovers};
 
 /// Where the converted copy of each design goes.
@@ -39,8 +38,7 @@ impl Library {
     /// and can be inside zip files. In the report, each copy counts as having
     /// moved from its original.
     pub fn convert(&self, designs: &[PathBuf], folder: &Path, on_clash: OnClash) -> MoveReport {
-        let _job = lock(&self.shared.job);
-        self.task.restart();
+        let _job = self.start_job();
         self.task.expect(designs.len());
         let items = plan(designs, folder);
 
@@ -81,14 +79,7 @@ fn convert(item: &Move, on_clash: OnClash, task: &Task) -> io::Result<Outcome> {
         return Ok(Outcome::Skipped);
     };
     let finished = fill(item, places, Transfer::Copy, |_, to| {
-        // Saved under another name first, so half a file is never mistaken for
-        // a design.
-        let part = leftovers::part_of_file(to);
-        let saved = save_and_check(&data, &part).and_then(|()| fs::rename(&part, to));
-        if saved.is_err() {
-            let _ = fs::remove_file(&part);
-        }
-        saved
+        leftovers::write_whole(to, |part| save_and_check(&data, part))
     })?;
     task.finished_file();
     Ok(Outcome::Done(finished))

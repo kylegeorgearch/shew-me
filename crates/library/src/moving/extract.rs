@@ -79,8 +79,7 @@ impl Library {
     /// Unpacks a zip file, or some of what's in it. Nothing appears until it
     /// has all been unpacked and checked.
     pub fn extract(&self, request: &Extraction, on_clash: OnClash) -> io::Result<MoveReport> {
-        let _job = lock(&self.shared.job);
-        self.task.restart();
+        let _job = self.start_job();
         let mut report = extract(request, on_clash, &self.task)?;
         let is_complete =
             !report.cancelled && report.failed.is_empty() && on_clash != OnClash::Skip;

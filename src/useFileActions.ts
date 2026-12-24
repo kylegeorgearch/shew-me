@@ -54,6 +54,25 @@ interface Made {
 
 type Done = Changed | Deleted | Made;
 
+/** Something that makes files in a folder. */
+interface Job {
+  kind: Clash['kind'];
+  folder: Folder;
+  /** Such as "Copying…". */
+  starting: string;
+  start: (onClash?: OnClash) => Promise<TransferResult>;
+  /** What to say if it couldn't start, before the reason. */
+  failure?: string;
+  /** What there is to undo, latest last. */
+  toUndo: (report: Report, onClash?: OnClash) => Done[];
+  onFinish?: (report: Report) => void;
+  success: (count: number) => string;
+  /** Such as "copied". */
+  past: string;
+  /** Used instead for whatever failed. */
+  failedTo?: (report: Report) => string;
+}
+
 /**
  * Changes to files, and what to tell the user about them. `onChanged` is given
  * the new paths of any files that changed.
@@ -113,140 +132,126 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
     onChanged(report.moved.map((item) => item.to));
   };
 
-  const transfer = (
-    kind: TransferKind,
-    chosen: Chosen,
-    folder: Folder,
-    onClash?: OnClash,
-  ) =>
+  /**
+   * Starts something that makes files in a folder. If any names are taken, it
+   * asks what to do, then starts again.
+   */
+  const make = (job: Job, onClash?: OnClash): Promise<void> =>
     run(async () => {
       setClash(undefined);
-      setNotice(kind === 'copy' ? 'Copying…' : 'Moving…');
-      const result = await follow(
-        api.transfer(kind, chosen.paths, folder.path, onClash),
-      );
+      setNotice(job.starting);
+      let result: TransferResult;
+      try {
+        result = await follow(job.start(onClash));
+      } catch (error) {
+        if (!job.failure) throw error;
+        setNotice(`${job.failure}: ${String(error).replace(/\.$/, '')}.`);
+        return;
+      }
       if (result.result === 'clash') {
         setNotice(undefined);
         setClash({
-          kind,
-          folder,
+          kind: job.kind,
+          folder: job.folder,
           names: result.names,
-          retry: (choice) => void transfer(kind, chosen, folder, choice),
+          retry: (choice) => void make(job, choice),
         });
         return;
       }
-      // Copied items can be pasted again. Moved ones have gone.
-      if (kind === 'move') setClipboard(undefined);
-      const past = kind === 'copy' ? 'copied' : 'moved';
-      if (result.moved.length > 0) {
-        setDone([
-          ...done,
-          { kind: past, moves: result.moved, noun: chosen.noun },
-        ]);
+      const { moved, failed, cancelled } = result;
+      if (moved.length > 0) {
+        setDone([...done, ...job.toUndo(result, onClash)]);
       }
-      const count = plural(result.moved.length, chosen.noun);
-      const verb = kind === 'copy' ? 'Copied' : 'Moved';
-      const success = `${verb} ${count} to “${folder.name}”.`;
-      finish(result, result.moved.length > 0 && success, past);
-      if (result.moved.length + result.failed.length === 0) {
-        const start = result.cancelled ? 'Cancelled. ' : '';
-        setNotice(`${start}Nothing was ${past}.`);
+      job.onFinish?.(result);
+      finish(
+        result,
+        moved.length > 0 && job.success(moved.length),
+        job.failedTo?.(result) ?? job.past,
+      );
+      if (moved.length + failed.length === 0) {
+        const start = cancelled ? 'Cancelled. ' : '';
+        setNotice(`${start}Nothing was ${job.past}.`);
       }
     });
 
+  const transfer = (kind: TransferKind, chosen: Chosen, folder: Folder) => {
+    const isCopy = kind === 'copy';
+    const past = isCopy ? 'copied' : 'moved';
+    return make({
+      kind,
+      folder,
+      starting: isCopy ? 'Copying…' : 'Moving…',
+      start: (onClash) =>
+        api.transfer(kind, chosen.paths, folder.path, onClash),
+      toUndo: ({ moved }) => [{ kind: past, moves: moved, noun: chosen.noun }],
+      // Copied items can be pasted again. Moved ones have gone.
+      onFinish: () => {
+        if (!isCopy) setClipboard(undefined);
+      },
+      success: (count) =>
+        `${isCopy ? 'Copied' : 'Moved'} ${plural(count, chosen.noun)} to “${folder.name}”.`,
+      past,
+    });
+  };
+
   /** `onUnzipped` is called if anything was unzipped. */
-  const unzip = async (
+  const unzip = (
     request: ExtractRequest,
     folder: Folder,
     onUnzipped: () => void,
-    onClash?: OnClash,
-  ): Promise<void> =>
-    run(async () => {
-      setClash(undefined);
-      setNotice('Unzipping…');
-      const name = fileName(request.zip);
-      let result: TransferResult;
-      try {
-        result = await follow(api.extract(request, onClash));
-      } catch (error) {
-        setNotice(
-          `“${name}” couldn’t be unzipped: ${String(error).replace(/\.$/, '')}.`,
-        );
-        return;
-      }
-      if (result.result === 'clash') {
-        setNotice(undefined);
-        setClash({
-          kind: 'unzip',
-          folder,
-          names: result.names,
-          retry: (choice) => void unzip(request, folder, onUnzipped, choice),
-        });
-        return;
-      }
-      const paths = result.moved.map((item) => item.to);
-      if (paths.length > 0) {
+  ) => {
+    const name = fileName(request.zip);
+    return make({
+      kind: 'unzip',
+      folder,
+      starting: 'Unzipping…',
+      start: (onClash) => api.extract(request, onClash),
+      failure: `“${name}” couldn’t be unzipped`,
+      toUndo: ({ moved, failed, cancelled }, onClash) => {
+        const made: Made = {
+          kind: 'made',
+          moves: moved,
+          what: 'what was unzipped is',
+        };
         // Undoing starts with the zip file, or everything would be in the bin.
         const isDeleted =
           request.deleteZip &&
           onClash !== 'skip' &&
-          !result.cancelled &&
-          result.failed.length === 0;
-        setDone([
-          ...done,
-          { kind: 'made', moves: result.moved, what: 'what was unzipped is' },
-          ...(isDeleted
-            ? [{ kind: 'deleted' as const, noun: 'zip file' as const }]
-            : []),
-        ]);
-        onUnzipped();
-      }
-      finish(
-        result,
-        paths.length > 0 && `Unzipped “${name}” to “${folder.name}”.`,
-        paths.length > 0 && request.deleteZip ? 'deleted' : 'unzipped',
-      );
-      if (paths.length + result.failed.length === 0) {
-        const start = result.cancelled ? 'Cancelled. ' : '';
-        setNotice(`${start}Nothing was unzipped.`);
-      }
+          !cancelled &&
+          failed.length === 0;
+        return isDeleted
+          ? [made, { kind: 'deleted', noun: 'zip file' }]
+          : [made];
+      },
+      onFinish: ({ moved }) => {
+        if (moved.length > 0) onUnzipped();
+      },
+      success: () => `Unzipped “${name}” to “${folder.name}”.`,
+      past: 'unzipped',
+      // The zip file is only deleted once everything else has worked.
+      failedTo: ({ failed }) =>
+        failed.some((item) => item.path === request.zip)
+          ? 'deleted'
+          : 'unzipped',
     });
+  };
 
-  const convert = async (
-    designs: string[],
-    folder: Folder,
-    onClash?: OnClash,
-  ): Promise<void> =>
-    run(async () => {
-      setClash(undefined);
-      setNotice('Converting…');
-      const result = await follow(api.convert(designs, folder.path, onClash));
-      if (result.result === 'clash') {
-        setNotice(undefined);
-        setClash({
-          kind: 'convert',
-          folder,
-          names: result.names,
-          retry: (choice) => void convert(designs, folder, choice),
-        });
-        return;
-      }
-      const paths = result.moved.map((item) => item.to);
-      if (paths.length > 0) {
-        const what =
-          paths.length === 1 ? 'the PES file is' : 'the PES files are';
-        setDone([...done, { kind: 'made', moves: result.moved, what }]);
-      }
-      const count = plural(paths.length, 'PES file');
-      finish(
-        result,
-        paths.length > 0 && `Saved ${count} in “${folder.name}”.`,
-        'converted',
-      );
-      if (paths.length + result.failed.length === 0) {
-        const start = result.cancelled ? 'Cancelled. ' : '';
-        setNotice(`${start}Nothing was converted.`);
-      }
+  const convert = (designs: string[], folder: Folder) =>
+    make({
+      kind: 'convert',
+      folder,
+      starting: 'Converting…',
+      start: (onClash) => api.convert(designs, folder.path, onClash),
+      toUndo: ({ moved }) => [
+        {
+          kind: 'made',
+          moves: moved,
+          what: moved.length === 1 ? 'the PES file is' : 'the PES files are',
+        },
+      ],
+      success: (count) =>
+        `Saved ${plural(count, 'PES file')} in “${folder.name}”.`,
+      past: 'converted',
     });
 
   const undo = () =>

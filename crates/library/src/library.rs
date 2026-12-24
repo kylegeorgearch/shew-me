@@ -17,7 +17,7 @@ type Report = Arc<dyn Fn(PathBuf, Outcome) + Send + Sync>;
 
 pub struct Library {
     pub(crate) shared: Arc<Shared>,
-    /// The copy or move in progress. There is only ever one.
+    /// The job in progress. There is only ever one.
     pub(crate) task: Task,
     /// What the clean-up tool last found.
     pub(crate) clutter: Mutex<clutter::Found>,
@@ -28,7 +28,7 @@ pub(crate) struct Shared {
     queue: Mutex<Queue>,
     changed: Condvar,
     /// Held while files are being changed. One job at a time.
-    pub(crate) job: Mutex<()>,
+    job: Mutex<()>,
 }
 
 #[derive(Default)]
@@ -105,7 +105,15 @@ impl Library {
         });
     }
 
-    /// Whether files are being copied, moved or put back.
+    /// Anything that changes files must hold on to this until it finishes. It
+    /// waits for any other job first.
+    pub(crate) fn start_job(&self) -> MutexGuard<'_, ()> {
+        let job = lock(&self.shared.job);
+        self.task.restart();
+        job
+    }
+
+    /// Whether files are being changed.
     pub fn is_busy(&self) -> bool {
         matches!(self.shared.job.try_lock(), Err(TryLockError::WouldBlock))
     }
@@ -141,8 +149,7 @@ impl Library {
 
     /// Moves or renames files and folders, never overwriting anything.
     pub fn move_files(&self, moves: Vec<Move>, on_clash: OnClash) -> MoveReport {
-        let _job = lock(&self.shared.job);
-        self.task.restart();
+        let _job = self.start_job();
         move_files(moves, on_clash, &self.task, |item| {
             let cache = lock(&self.shared.cache);
             if item.to.is_dir() {
@@ -155,8 +162,7 @@ impl Library {
 
     /// Copies files and folders, never overwriting anything.
     pub fn copy_files(&self, copies: Vec<Move>, on_clash: OnClash) -> MoveReport {
-        let _job = lock(&self.shared.job);
-        self.task.restart();
+        let _job = self.start_job();
         copy_files(copies, on_clash, &self.task, |item| {
             let cache = lock(&self.shared.cache);
             if item.to.is_dir() {
@@ -169,8 +175,7 @@ impl Library {
 
     /// Removes copies that are still the same as their originals.
     pub fn undo_copies(&self, copies: Vec<Move>) -> MoveReport {
-        let _job = lock(&self.shared.job);
-        self.task.restart();
+        let _job = self.start_job();
         undo_copies(copies, &self.task)
     }
 

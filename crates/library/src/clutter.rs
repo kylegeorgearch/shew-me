@@ -180,8 +180,7 @@ impl Library {
         keep: &HashSet<PathBuf>,
         remove: impl Fn(&Path) -> Result<(), Failure>,
     ) -> CleanReport {
-        let _job = lock(&self.shared.job);
-        self.task.restart();
+        let _job = self.start_job();
         let mut found = lock(&self.clutter).clone();
         let is_wanted = |item: &Item| !keep.contains(&item.path);
         let total = found
