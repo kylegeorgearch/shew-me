@@ -1,206 +1,58 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActionBar } from './ActionBar';
-import {
-  api,
-  type ExtractRequest,
-  type Outcome,
-  type SearchQuery,
-  type TransferKind,
-} from './api';
-import { CleanUp } from './CleanUp';
-import { useClutter } from './useClutter';
-import { ClashDialog } from './ClashDialog';
-import { CloseDialog } from './CloseDialog';
+import type { TransferKind } from './api';
 import { Contents } from './Contents';
-import { ConvertNote } from './ConvertNote';
-import { DeleteDialog } from './DeleteDialog';
 import { DetailsPane } from './DetailsPane';
+import { Dialogs, type Question } from './Dialogs';
 import type { DropItems } from './dragging';
-import { DuplicatesBar } from './DuplicatesBar';
-import { FolderPicker } from './FolderPicker';
 import { FolderTree } from './FolderTree';
-import { arrange, choose, type Chosen } from './items';
-import { withoutExtension, fileName, parentPath } from './format';
-import { NameDialog } from './NameDialog';
-import { NOTHING_SELECTED, type Selection } from './selection';
+import { parentPath, withoutExtension } from './format';
+import { arrange, choose } from './items';
+import { PanelBar } from './PanelBar';
 import { Problem } from './Problem';
-import { SearchBar } from './SearchBar';
-import { UnzipDialog } from './UnzipDialog';
-import { Toolbar } from './Toolbar';
 import { ProgressBar } from './ProgressBar';
-import { useDuplicates, type DuplicatesQuery } from './useDuplicates';
+import { NOTHING_SELECTED, type Selection } from './selection';
+import { Toolbar } from './Toolbar';
 import { useFileActions } from './useFileActions';
-import { useFolder } from './useFolder';
 import { useHistory } from './useHistory';
 import { usePlaces } from './usePlaces';
-import { isBlank, useSearch } from './useSearch';
-
-/** What the user is choosing a name for. */
-interface Naming {
-  kind: 'new' | 'folder' | 'design' | 'zip';
-  /** The item to rename, or where to put the new folder. */
-  path: string;
-  name: string;
-}
-
-/** What the user is choosing a folder for. */
-interface Picking {
-  kind: TransferKind;
-  chosen: Chosen;
-}
-
-/** What the user is being asked about deleting. */
-interface Deleting {
-  chosen: Chosen;
-  hasFolders: boolean;
-}
-
-/** Something shown above the designs, which can change which ones are shown. */
-type Panel =
-  | { kind: 'search'; query: SearchQuery }
-  | { kind: 'duplicates'; query: DuplicatesQuery }
-  /** `look` goes up each time it looks again. */
-  | { kind: 'cleanUp'; look: number };
-
-const NO_OUTCOMES: ReadonlyMap<string, Outcome> = new Map();
-
-const titles = {
-  new: 'New folder',
-  folder: 'Rename folder',
-  design: 'Rename design',
-  zip: 'Rename zip file',
-};
+import { useShortcuts } from './useShortcuts';
+import { useView } from './useView';
 
 export function App() {
   const history = useHistory();
-  const { current, back, forward } = history;
+  const { current, visit: visitFolder } = history;
   const [refreshes, setRefreshes] = useState(0);
   const refresh = useCallback(() => setRefreshes((count) => count + 1), []);
-  /** Missing when only looking at a folder. */
-  const [panel, setPanel] = useState<Panel>();
-  const query = panel?.kind === 'search' ? panel.query : undefined;
-  const asked = query && !isBlank(query) ? query : undefined;
-  const matching = panel?.kind === 'duplicates' ? panel.query : undefined;
-  const cleaning = panel?.kind === 'cleanUp' ? panel : undefined;
-  /** What's on screen comes from many folders, not just the open one. */
-  const isFromMany = (asked ?? matching ?? cleaning) !== undefined;
-  const opened = useFolder(current, refreshes, isFromMany);
-  const search = useSearch(current, asked, refreshes);
-  const duplicates = useDuplicates(current, matching, refreshes);
-  const { clutter, setKinds } = useClutter(current, cleaning);
-  let { problem } = opened;
-  if (asked) ({ problem } = search);
-  if (matching) ({ problem } = duplicates);
-  if (cleaning) ({ problem } = clutter);
-  const outcomes = isFromMany ? NO_OUTCOMES : opened.outcomes;
-  const folder = useMemo(() => {
-    if (!opened.folder || !(asked ?? matching ?? cleaning))
-      return opened.folder;
-    return {
-      ...opened.folder,
-      // Not a real one, so nothing is mistaken for being in it.
-      path: `found ${JSON.stringify(asked ?? matching ?? cleaning)}`,
-      folders: [],
-      archives: [],
-      // Nothing can be selected while cleaning up, so nothing can be deleted
-      // without being seen.
-      designs: asked ? search.designs : matching ? duplicates.sets.flat() : [],
-    };
-  }, [
-    asked,
-    matching,
-    cleaning,
-    opened.folder,
-    search.designs,
-    duplicates.sets,
-  ]);
-  let emptyText = `There are no designs in this ${opened.folder?.archive ? 'zip file' : 'folder'}.`;
-  if (asked) emptyText = search.isSearching ? '' : 'No designs found.';
-  if (matching) {
-    emptyText = duplicates.status === 'done' ? 'No duplicates found.' : '';
-  }
+  const view = useView(current, refreshes);
+  const {
+    panel,
+    setPanel,
+    shown,
+    problem,
+    outcomes,
+    trail,
+    realTrail,
+    archive,
+  } = view;
   const [selection, setSelection] = useState<Selection>(NOTHING_SELECTED);
-  const visitFolder = history.visit;
-  // Stays the same function, so the whole folder tree isn't drawn every time.
+  const [question, setQuestion] = useState<Question>();
+  const files = useFileActions((moved) => {
+    setSelection({ paths: new Set(moved), focus: moved[0], anchor: moved[0] });
+    refresh();
+  });
+  const places = usePlaces(current, problem !== undefined, refreshes, refresh);
+
+  const here = trail.at(-1);
+  // These two stay the same functions, so the whole folder tree isn't drawn
+  // every time.
   const visit = useCallback(
     (path: string) => {
       setPanel(undefined);
       visitFolder(path);
     },
-    [visitFolder],
+    [setPanel, visitFolder],
   );
-  const files = useFileActions((moved) => {
-    setSelection({ paths: new Set(moved), focus: moved[0], anchor: moved[0] });
-    refresh();
-  });
-
-  const places = usePlaces(current, problem !== undefined, refreshes, refresh);
-
-  const trail = folder?.trail ?? [];
-  const here = trail.at(-1);
-  /** Without any zip file, as the folder tree doesn't have those. */
-  const realTrail = useMemo(() => {
-    const all = opened.folder?.trail ?? [];
-    const zip = opened.folder?.archive;
-    const end = all.findIndex((item) => item.path === zip);
-    return end < 0 ? all : all.slice(0, end);
-  }, [opened.folder]);
-  const designs = problem || !folder ? [] : folder.designs;
-  const folders = problem || !folder ? [] : folder.folders;
-  const zips = problem || !folder ? [] : folder.archives;
-  /** Nothing in a zip file can change, only be unzipped. */
-  const archive = (!problem && opened.folder?.archive) || undefined;
-  const isSelected = (item: { path: string }) => selection.paths.has(item.path);
-  const chosenDesigns = designs.filter(isSelected);
-  const chosenFolders = folders.filter(isSelected);
-  const chosenZips = zips.filter(isSelected);
-  // Details are about one design, so not when a folder is selected as well.
-  const design = selection.paths.size === 1 ? chosenDesigns[0] : undefined;
-
-  const [naming, setNaming] = useState<Naming>();
-  const isOne = selection.paths.size === 1;
-  const chosenFolder = isOne ? chosenFolders[0] : undefined;
-  const chosenZip = isOne ? chosenZips[0] : undefined;
-  const canChange = !archive && !files.isBusy;
-  const canRename =
-    (design ?? chosenFolder ?? chosenZip) !== undefined && canChange;
-  const rename = () => {
-    if (!canRename) return;
-    const file = design ?? chosenZip;
-    if (file) {
-      const name = withoutExtension(file.name);
-      const kind = design ? 'design' : 'zip';
-      setNaming({ kind, path: file.path, name });
-    } else setNaming({ kind: 'folder', ...chosenFolder! });
-  };
-
-  const [picking, setPicking] = useState<Picking>();
-  const chosen = choose(
-    arrange(chosenFolders, chosenZips, chosenDesigns, outcomes, 'name', false),
-  );
-  const canTransfer = chosen.paths.length > 0 && canChange;
-  const [unzipping, setUnzipping] =
-    useState<Pick<ExtractRequest, 'zip' | 'chosen'>>();
-  const [isConverting, setConverting] = useState(false);
-  /** Even from inside a zip file, as it makes a new file. */
-  const canConvert =
-    chosen.noun === 'design' && chosen.paths.length > 0 && !files.isBusy;
-  const [deleting, setDeleting] = useState<Deleting>();
-  const askToDelete = () => {
-    if (!canTransfer) return;
-    setDeleting({ chosen, hasFolders: chosenFolders.length > 0 });
-  };
-  const pickUp = (kind: TransferKind) => {
-    if (canTransfer) files.pickUp(kind, chosen, folder!.path);
-  };
-  const paste = () => {
-    const { clipboard } = files;
-    if (!clipboard || !here || problem || !canChange || isFromMany) return;
-    // Pasting something back where it was cut from changes nothing.
-    if (clipboard.kind === 'move' && clipboard.from === here.path) return;
-    void files.transfer(clipboard.kind, clipboard.chosen, here);
-  };
-  // Stays the same too.
   const { transfer } = files;
   const latestTransfer = useRef(transfer);
   useEffect(() => {
@@ -209,79 +61,118 @@ export function App() {
   const dropItems: DropItems = useCallback((dropped, target) => {
     void latestTransfer.current('move', dropped, target);
   }, []);
+
+  // What is selected
+  const isSelected = (item: { path: string }) => selection.paths.has(item.path);
+  const designs = shown?.designs.filter(isSelected) ?? [];
+  const folders = shown?.folders.filter(isSelected) ?? [];
+  const zips = shown?.archives.filter(isSelected) ?? [];
+  const chosen = choose(
+    arrange(folders, zips, designs, outcomes, 'name', false),
+  );
+  const isOne = selection.paths.size === 1;
+  // Details are about one design, so not when a folder is selected as well.
+  const design = isOne ? designs[0] : undefined;
+  const folder = isOne ? folders[0] : undefined;
+  const zip = isOne ? zips[0] : undefined;
+
+  // What can be done with it
+  const canChange = !archive && !files.isBusy;
+  const canTransfer = chosen.paths.length > 0 && canChange;
+  const canCreate =
+    here !== undefined && !problem && canChange && !view.isFromMany;
+  const canRename = (design ?? folder ?? zip) !== undefined && canChange;
+  const canUnzip = (archive ?? zip) !== undefined && !files.isBusy;
+  /** Even from inside a zip file, as it makes a new file. */
+  const canConvert =
+    designs.length > 0 && chosen.noun === 'design' && !files.isBusy;
+
+  const rename = () => {
+    if (!canRename) return;
+    const file = design ?? zip;
+    setQuestion(
+      file
+        ? {
+            kind: 'rename',
+            what: design ? 'design' : 'zip file',
+            path: file.path,
+            name: withoutExtension(file.name),
+          }
+        : { kind: 'rename', what: 'folder', ...folder! },
+    );
+  };
+  const askToDelete = () => {
+    if (!canTransfer) return;
+    setQuestion({
+      kind: 'delete',
+      chosen,
+      hasFolders: folders.length > 0,
+      lastCopies: view.sets?.filter((set) => set.every(isSelected)).length ?? 0,
+    });
+  };
+  const pickUp = (kind: TransferKind) => {
+    if (canTransfer) files.pickUp(kind, chosen, shown?.path);
+  };
+  const paste = () => {
+    const { clipboard } = files;
+    if (!clipboard || !canCreate) return;
+    // Pasting something back where it was cut from changes nothing.
+    if (clipboard.kind === 'move' && clipboard.from === here.path) return;
+    void transfer(clipboard.kind, clipboard.chosen, here);
+  };
   const undo = () => {
     if (files.canUndo) void files.undo();
   };
+  const select = (paths: string[]) => setSelection({ paths: new Set(paths) });
   const selectAll = () => {
-    setSelection({
-      paths: new Set(
-        [...folders, ...zips, ...designs].map((item) => item.path),
-      ),
-    });
+    const {
+      folders: all = [],
+      archives = [],
+      designs: rest = [],
+    } = shown ?? {};
+    select([...all, ...archives, ...rest].map((item) => item.path));
   };
   const deselect = () => {
     files.putDown();
     setSelection(NOTHING_SELECTED);
   };
 
-  const [isClosing, setClosing] = useState(false);
-  useEffect(() => api.onCloseBlocked(() => setClosing(true)), []);
-  // It may have finished by itself.
-  if (isClosing && !files.isBusy) setClosing(false);
-
   const openSearch = () => {
-    if (here && !query) setPanel({ kind: 'search', query: { words: '' } });
+    if (here && panel?.kind !== 'search') {
+      setPanel({ kind: 'search', query: { words: '' } });
+    }
   };
   // Going back from a search is a return to the folder it started from.
-  const goBack = () => (panel ? setPanel(undefined) : back());
+  const goBack = () => (panel ? setPanel(undefined) : history.back());
   const goForward = () => {
     setPanel(undefined);
-    forward();
+    history.forward();
   };
 
+  useShortcuts({
+    'Alt+ArrowLeft': goBack,
+    'Alt+ArrowRight': goForward,
+    F2: rename,
+    F5: refresh,
+    Escape: deselect,
+    Delete: askToDelete,
+    Backspace: askToDelete,
+    'Ctrl+Backspace': askToDelete,
+    'Ctrl+a': selectAll,
+    'Ctrl+f': openSearch,
+    'Ctrl+c': () => pickUp('copy'),
+    'Ctrl+x': () => pickUp('move'),
+    'Ctrl+v': paste,
+    'Ctrl+z': undo,
+  });
   useEffect(() => {
-    const shortcuts: Record<string, () => void> = {
-      'Alt+ArrowLeft': goBack,
-      'Alt+ArrowRight': goForward,
-      F2: rename,
-      F5: refresh,
-      Escape: deselect,
-      Delete: askToDelete,
-      Backspace: askToDelete,
-      'Ctrl+Backspace': askToDelete,
-      'Ctrl+a': selectAll,
-      'Ctrl+f': openSearch,
-      'Ctrl+c': () => pickUp('copy'),
-      'Ctrl+x': () => pickUp('move'),
-      'Ctrl+v': paste,
-      'Ctrl+z': undo,
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      // Leave typing alone, and questions that need an answer first.
-      const target = event.target as Element;
-      if (target.closest?.('input, select, dialog')) return;
-      const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
-      const name = [
-        event.ctrlKey || event.metaKey ? 'Ctrl+' : '',
-        event.altKey ? 'Alt+' : '',
-        key,
-      ].join('');
-      const action = shortcuts[name];
-      if (!action) return;
-      event.preventDefault();
-      action();
-    };
     // Dropping a file from elsewhere would replace the app with that file.
     const ignore = (event: DragEvent) => event.preventDefault();
-    window.addEventListener('keydown', onKeyDown);
     window.addEventListener('drop', ignore);
-    return () => {
-      window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('drop', ignore);
-    };
-  });
+    return () => window.removeEventListener('drop', ignore);
+  }, []);
 
-  const { clash, clipboard } = files;
+  const { clipboard } = files;
   const cutPaths = new Set(
     clipboard?.kind === 'move' ? clipboard.chosen.paths : [],
   );
@@ -315,50 +206,38 @@ export function App() {
         <ActionBar
           canTransfer={canTransfer}
           canUndo={files.canUndo}
-          canCreate={here !== undefined && !problem && canChange && !isFromMany}
+          canCreate={canCreate}
           canRename={canRename}
-          onCopyTo={() => setPicking({ kind: 'copy', chosen })}
-          onMoveTo={() => setPicking({ kind: 'move', chosen })}
-          canUnzip={(archive ?? chosenZip) !== undefined && !files.isBusy}
+          canUnzip={canUnzip}
           canConvert={canConvert}
-          onConvert={() => setConverting(true)}
+          onCopyTo={() =>
+            setQuestion({ kind: 'transfer', how: 'copy', chosen })
+          }
+          onMoveTo={() =>
+            setQuestion({ kind: 'transfer', how: 'move', chosen })
+          }
+          onConvert={() => setQuestion({ kind: 'convert', chosen, designs })}
           onUnzip={() =>
-            setUnzipping({
-              zip: archive ?? chosenZip!.path,
+            setQuestion({
+              kind: 'unzip',
+              zip: archive ?? zip!.path,
               chosen: archive ? chosen.paths : [],
             })
           }
           onDelete={askToDelete}
           onUndo={undo}
-          onCreate={() =>
-            setNaming({ kind: 'new', path: here!.path, name: '' })
-          }
+          onCreate={() => setQuestion({ kind: 'create', parent: here!.path })}
           onRename={rename}
         />
-        {query && here && (
-          <SearchBar
+        {here && (
+          <PanelBar
             folderName={here.name}
-            query={query}
-            search={asked && search}
-            onChange={(latest) => setPanel({ kind: 'search', query: latest })}
-            onStop={() => void api.stopSearch()}
-            onClose={() => setPanel(undefined)}
-          />
-        )}
-        {matching && here && (
-          <DuplicatesBar
-            folderName={here.name}
-            query={matching}
-            duplicates={duplicates}
-            onChange={(latest) =>
-              setPanel({ kind: 'duplicates', query: latest })
+            view={view}
+            isBusy={files.isBusy}
+            onSelect={select}
+            onCleanUp={(kinds, keep) =>
+              void files.cleanUp(kinds, keep, view.setKinds)
             }
-            onSelectExtra={() => {
-              const extra = duplicates.sets.flatMap((set) => set.slice(1));
-              setSelection({ paths: new Set(extra.map((item) => item.path)) });
-            }}
-            onStop={() => void api.stopSearch()}
-            onClose={() => setPanel(undefined)}
           />
         )}
         {problem && current && (
@@ -366,34 +245,17 @@ export function App() {
             {problem}
           </Problem>
         )}
-        {!problem && !folder && (
+        {!problem && !shown && (
           <p className="hint">
             Choose a folder on the left to see its designs.
           </p>
         )}
-        {cleaning && !problem && here && (
-          <CleanUp
-            // Start again with nothing ticked.
-            key={cleaning.look}
-            folderName={here.name}
-            clutter={clutter}
-            isBusy={files.isBusy}
-            onCleanUp={(kinds, keep) =>
-              void files.cleanUp(kinds, keep, setKinds)
-            }
-            onLookAgain={() =>
-              setPanel({ kind: 'cleanUp', look: cleaning.look + 1 })
-            }
-            onStop={() => void api.stopSearch()}
-            onClose={() => setPanel(undefined)}
-          />
-        )}
-        {!problem && folder && !cleaning && (
+        {shown && panel?.kind !== 'cleanUp' && (
           <Contents
-            folder={folder}
-            isSearch={asked !== undefined}
-            sets={matching && duplicates.sets}
-            emptyText={emptyText}
+            shown={shown}
+            isFixed={archive !== undefined}
+            sets={view.sets}
+            emptyText={view.emptyText}
             outcomes={outcomes}
             selection={selection}
             cutPaths={cutPaths}
@@ -420,99 +282,20 @@ export function App() {
           outcome={outcomes.get(design.path) ?? design.outcome}
           onOpen={() => void files.openDesign(design.path)}
           onShowInFolder={
-            isFromMany ? () => visit(parentPath(design.path)) : undefined
+            view.isFromMany ? () => visit(parentPath(design.path)) : undefined
           }
           onClose={() => setSelection(NOTHING_SELECTED)}
         />
       )}
-      {naming && (
-        <NameDialog
-          title={titles[naming.kind]}
-          name={naming.name}
-          onSubmit={async (name) => {
-            if (naming.kind === 'new') {
-              await files.createFolder(naming.path, name);
-            } else await files.rename(naming.path, name);
-            setNaming(undefined);
-          }}
-          onCancel={() => setNaming(undefined)}
-        />
-      )}
-      {picking && (
-        <FolderPicker
-          kind={picking.kind}
-          chosen={picking.chosen}
-          places={places}
-          trail={trail}
-          onChoose={(target) => {
-            setPicking(undefined);
-            void files.transfer(picking.kind, picking.chosen, target);
-          }}
-          onCancel={() => setPicking(undefined)}
-        />
-      )}
-      {isConverting && (
-        <FolderPicker
-          kind="convert"
-          chosen={chosen}
-          places={places}
-          trail={realTrail}
-          onChoose={(target) => {
-            setConverting(false);
-            void files.convert(chosen.paths, target);
-          }}
-          onCancel={() => setConverting(false)}
-        >
-          <ConvertNote designs={chosenDesigns} outcomes={outcomes} />
-        </FolderPicker>
-      )}
-      {unzipping && (
-        <UnzipDialog
-          zipName={fileName(unzipping.zip)}
-          chosenCount={unzipping.chosen.length}
-          places={places}
-          trail={realTrail}
-          onUnzip={({ folder: target, newFolder, deleteZip }) => {
-            setUnzipping(undefined);
-            void files.unzip(
-              { ...unzipping, folder: target.path, newFolder, deleteZip },
-              target,
-              () => visit(target.path),
-            );
-          }}
-          onCancel={() => setUnzipping(undefined)}
-        />
-      )}
-      {deleting && (
-        <DeleteDialog
-          {...deleting}
-          lastCopies={
-            matching
-              ? duplicates.sets.filter((set) => set.every(isSelected)).length
-              : 0
-          }
-          onDelete={() => {
-            setDeleting(undefined);
-            void files.deleteChosen(deleting.chosen);
-          }}
-          onCancel={() => setDeleting(undefined)}
-        />
-      )}
-      {isClosing && (
-        <CloseDialog
-          onClose={() => void api.stopAndClose()}
-          onCancel={() => setClosing(false)}
-        />
-      )}
-      {clash && (
-        <ClashDialog
-          kind={clash.kind}
-          names={clash.names}
-          folderName={clash.folder.name}
-          onChoose={(choice) => clash.retry(choice)}
-          onCancel={files.cancelClash}
-        />
-      )}
+      <Dialogs
+        question={question}
+        onClose={() => setQuestion(undefined)}
+        files={files}
+        places={places}
+        trail={realTrail}
+        outcomes={outcomes}
+        onOpenFolder={visit}
+      />
     </div>
   );
 }

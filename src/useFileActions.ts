@@ -20,8 +20,8 @@ import { BIN, PASTE_KEYS } from './platform';
 interface Clipboard {
   kind: TransferKind;
   chosen: Chosen;
-  /** The folder they were in. */
-  from: string;
+  /** The folder they were in. Missing if they came from many. */
+  from: string | undefined;
 }
 
 interface Clash {
@@ -371,7 +371,7 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
     },
     canUndo: done.length > 0 && !isBusy,
     /** Remembers folders and designs until they are pasted. */
-    pickUp: (kind: TransferKind, chosen: Chosen, from: string) => {
+    pickUp: (kind: TransferKind, chosen: Chosen, from: string | undefined) => {
       setClipboard({ kind, chosen, from });
       const count = plural(chosen.paths.length, chosen.noun);
       setNotice(
@@ -394,6 +394,8 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
     rename,
   };
 }
+
+export type FileActions = ReturnType<typeof useFileActions>;
 
 function explain(failed: Failure[], action: string) {
   const first = failed[0];

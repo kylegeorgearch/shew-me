@@ -1,15 +1,16 @@
 import { useMemo, useState } from 'react';
-import type { DesignFile, OpenFolder, Outcome } from './api';
+import type { DesignFile, Outcome } from './api';
 import { DesignGrid } from './DesignGrid';
 import type { DropItems } from './dragging';
 import { plural } from './format';
 import { arrange, arrangeSets, type SortKey } from './items';
 import { NOTHING_SELECTED, select, type Selection } from './selection';
+import type { Shown } from './useView';
 
 interface ContentsProps {
-  folder: OpenFolder;
-  /** The designs were found by searching, so they come from many folders. */
-  isSearch?: boolean;
+  shown: Shown;
+  /** Nothing can be moved out of here. */
+  isFixed?: boolean;
   /** Shows these instead, keeping each set together. */
   sets?: DesignFile[][] | undefined;
   /** What to say when there's nothing to show. */
@@ -25,7 +26,7 @@ interface ContentsProps {
 
 /** The middle pane: everything in the open folder. */
 export function Contents(props: ContentsProps) {
-  const { folder, isSearch, sets, outcomes, selection } = props;
+  const { shown, isFixed, sets, outcomes, selection } = props;
   const { onSelectionChange } = props;
   const [sortBy, setSortBy] = useState<SortKey>('name');
   const [isReversed, setReversed] = useState(false);
@@ -34,16 +35,16 @@ export function Contents(props: ContentsProps) {
       sets
         ? arrangeSets(sets)
         : arrange(
-            folder.folders,
-            folder.archives,
-            folder.designs,
+            shown.folders,
+            shown.archives,
+            shown.designs,
             outcomes,
             sortBy,
             isReversed,
           ),
-    [folder, sets, outcomes, sortBy, isReversed],
+    [shown, sets, outcomes, sortBy, isReversed],
   );
-  const total = folder.designs.length;
+  const total = shown.designs.length;
   const waiting = items.filter(
     (item) => item.kind === 'design' && item.outcome === null,
   ).length;
@@ -65,7 +66,9 @@ export function Contents(props: ContentsProps) {
                 value={sortBy}
                 onChange={(event) => setSortBy(event.target.value as SortKey)}
               >
-                <option value="name">{isSearch ? 'Folder' : 'Name'}</option>
+                <option value="name">
+                  {shown.path === undefined ? 'Folder' : 'Name'}
+                </option>
                 <option value="size">Design size</option>
                 <option value="stitches">Stitches</option>
                 <option value="colours">Colours</option>
@@ -82,10 +85,10 @@ export function Contents(props: ContentsProps) {
       ) : (
         <DesignGrid
           // Start at the top of each folder.
-          key={folder.path}
-          folderPath={folder.path}
+          key={shown.id}
+          folderPath={shown.path}
           items={items}
-          isFixed={folder.archive !== null}
+          isFixed={isFixed ?? false}
           selection={selection}
           cutPaths={props.cutPaths}
           onSelect={(path, options) => {

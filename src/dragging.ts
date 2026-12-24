@@ -5,14 +5,21 @@ import { isWithin, type Chosen } from './items';
 
 interface Dragged {
   chosen: Chosen;
-  /** The folder they are in, where dropping them would do nothing. */
-  from: string;
+  /**
+   * The folder they are in, where dropping them would do nothing. Missing if
+   * they came from many folders.
+   */
+  from: string | undefined;
 }
 
 // Pages can't read what is being dragged until it is dropped, so keep it here.
 let dragged: Dragged | undefined;
 
-export function startDragging(event: DragEvent, chosen: Chosen, from: string) {
+export function startDragging(
+  event: DragEvent,
+  chosen: Chosen,
+  from: string | undefined,
+) {
   dragged = { chosen, from };
   const count = plural(chosen.paths.length, chosen.noun);
   event.dataTransfer.effectAllowed = 'move';
