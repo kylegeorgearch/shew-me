@@ -2,7 +2,7 @@
 
 use std::cmp::Ordering;
 use std::collections::HashMap;
-use std::fs::DirEntry;
+use std::fs::{DirEntry, ReadDir};
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -98,28 +98,45 @@ pub(crate) fn attach_colour_lists(designs: &mut [FileStamp], files: Vec<FileStam
 
 pub(crate) fn sort(contents: &mut Contents) {
     for folders in [&mut contents.folders, &mut contents.archives] {
-        folders.sort_by(|a, b| natural_order(&a.name, &b.name));
+        sort_folders(folders);
     }
     contents
         .designs
         .sort_by(|a, b| natural_order(&file_name(&a.path), &file_name(&b.path)));
 }
 
+fn sort_folders(folders: &mut [Folder]) {
+    folders.sort_by(|a, b| natural_order(&a.name, &b.name));
+}
+
+/// The same folders as `list` finds, without looking at any designs.
+pub fn subfolders(folder: &Path) -> io::Result<Vec<Folder>> {
+    if archive::is_in_archive(folder) {
+        return Ok(list(folder)?.folders);
+    }
+    let mut folders: Vec<_> = visible_folders(std::fs::read_dir(folder)?).collect();
+    sort_folders(&mut folders);
+    Ok(folders)
+}
+
 /// Whether `list` would find any folders. Stops at the first one. A folder that
 /// can't be read counts as having some, so that opening it says what's wrong.
 pub fn has_subfolders(folder: &Path) -> bool {
-    let Ok(entries) = std::fs::read_dir(folder) else {
-        return true;
-    };
-    entries.flatten().any(|entry| {
+    std::fs::read_dir(folder).map_or(true, |entries| visible_folders(entries).next().is_some())
+}
+
+fn visible_folders(entries: ReadDir) -> impl Iterator<Item = Folder> {
+    entries.flatten().filter_map(|entry| {
         // Most items are designs, so rule those out before anything slower.
-        entry
-            .file_type()
-            .is_ok_and(|kind| kind.is_dir() || (kind.is_symlink() && entry.path().is_dir()))
-            && entry
-                .file_name()
-                .to_str()
-                .is_some_and(|name| !is_hidden(name, &entry))
+        let kind = entry.file_type().ok()?;
+        if !(kind.is_dir() || (kind.is_symlink() && entry.path().is_dir())) {
+            return None;
+        }
+        let name = entry.file_name().into_string().ok()?;
+        (!is_hidden(&name, &entry)).then(|| Folder {
+            path: entry.path(),
+            name,
+        })
     })
 }
 
@@ -247,6 +264,7 @@ mod tests {
 
         let folders: Vec<_> = contents.folders.iter().map(|f| f.name.as_str()).collect();
         assert_eq!(folders, ["Animals", "Flowers"]);
+        assert_eq!(subfolders(folder.path()).unwrap(), contents.folders);
         let designs: Vec<_> = contents
             .designs
             .iter()
@@ -278,11 +296,13 @@ mod tests {
         symlink(other.path(), root.path().join("link")).unwrap();
         assert!(has_subfolders(root.path()));
         assert_eq!(list(root.path()).unwrap().folders.len(), 1);
+        assert_eq!(subfolders(root.path()).unwrap().len(), 1);
     }
 
     #[test]
     fn a_missing_folder_is_an_error() {
         assert!(list(Path::new("/no/such/folder")).is_err());
+        assert!(subfolders(Path::new("/no/such/folder")).is_err());
     }
 
     #[cfg(not(windows))]
