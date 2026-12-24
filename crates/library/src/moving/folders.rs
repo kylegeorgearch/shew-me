@@ -1,15 +1,15 @@
 //! Copies and moves whole folders, including files the app doesn't show.
 
-use std::ffi::OsStr;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::SystemTime;
 
-use super::task::{Task, try_each};
-use super::{copy_and_check, has_same_contents, is_taken};
+use super::files::{copy_and_check, has_same_contents, is_taken};
 use crate::leftovers;
+use crate::naming::is_system_file;
+use crate::task::{Task, try_each};
 
 /// Something inside a folder.
 #[derive(Debug, PartialEq, Eq)]
@@ -49,13 +49,6 @@ fn contents(folder: &Path) -> io::Result<Vec<Entry>> {
     }
     entries.sort_by(|a, b| a.path.cmp(&b.path));
     Ok(entries)
-}
-
-/// Files the computer makes for itself, and makes again when needed. They come
-/// and go, so they would make identical folders look different.
-pub(crate) fn is_system_file(name: &OsStr) -> bool {
-    let name = name.to_string_lossy();
-    name.starts_with("._") || name == ".DS_Store" || name.eq_ignore_ascii_case("thumbs.db")
 }
 
 /// Copies a folder and checks every file. Nothing is at `to` until it's all there.

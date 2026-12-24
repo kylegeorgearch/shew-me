@@ -6,7 +6,8 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
-use crate::moving::Task;
+use crate::failure::explain;
+use crate::task::Task;
 use crate::{Failure, Library, Move, colour_lists};
 
 #[derive(Debug, Default, Serialize)]
@@ -122,7 +123,7 @@ fn check(path: &Path) -> Result<(), String> {
     match fs::symlink_metadata(path) {
         Ok(item) if item.is_file() || item.is_dir() => Ok(()),
         Ok(_) => Err("it's a link, which can't be deleted".to_owned()),
-        Err(error) => Err(crate::moving::explain(&error)),
+        Err(error) => Err(explain(&error)),
     }
 }
 

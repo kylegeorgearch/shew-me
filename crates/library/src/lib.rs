@@ -7,9 +7,12 @@ mod browse;
 mod cache;
 mod clutter;
 mod colour_lists;
+mod convert;
 mod drives;
 mod duplicates;
 mod examine;
+mod extract;
+mod failure;
 mod leftovers;
 mod library;
 mod moving;
@@ -17,24 +20,25 @@ mod naming;
 mod recycling;
 mod scan;
 mod search;
+mod task;
 
 pub use archive::{archive_of, is_in_archive};
 pub use browse::{Contents, Folder, has_subfolders, is_design, list, subfolders, trail};
 pub use cache::Cache;
 pub use clutter::{CleanReport, ClutterFile, ClutterKind, ClutterProgress, Group};
+pub use convert::conversion_clashes;
 pub use drives::{drive_size, find_elsewhere, is_unplugged};
 pub use duplicates::{Duplicates, Sameness, Totals};
 pub use examine::{Colour, Examined, Outcome, Summary, examine, picture};
+pub use extract::{Extraction, extraction_clashes};
+pub use failure::{Failure, explain};
 pub use library::Library;
-pub use moving::explain;
-pub use moving::{
-    Extraction, Failure, Move, MoveReport, OnClash, Progress, clashes, conversion_clashes,
-    extraction_clashes, plan, plan_copy,
-};
+pub use moving::{Move, MoveReport, OnClash, clashes, plan, plan_copy};
 pub use naming::{check_name, create_folder};
 pub use recycling::DeleteReport;
 pub use scan::{Found, ScanProgress};
 pub use search::Query;
+pub use task::Progress;
 
 use std::fs::Metadata;
 use std::path::PathBuf;

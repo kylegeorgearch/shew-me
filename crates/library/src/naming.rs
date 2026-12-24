@@ -1,9 +1,10 @@
 //! Creates folders, and gives folders and designs new names.
 
+use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::moving::explain;
+use crate::failure::explain;
 use crate::{Library, Move, OnClash};
 
 /// Creates a folder and returns where it is.
@@ -87,6 +88,13 @@ pub(crate) fn sentence(message: &str) -> String {
     let mut chars = message.chars();
     let first = chars.next().map(|c| c.to_uppercase().to_string());
     format!("{}{}.", first.unwrap_or_default(), chars.as_str())
+}
+
+/// Files the computer makes for itself, and makes again when needed. They come
+/// and go, so they would make identical folders look different.
+pub(crate) fn is_system_file(name: &OsStr) -> bool {
+    let name = name.to_string_lossy();
+    name.starts_with("._") || name == ".DS_Store" || name.eq_ignore_ascii_case("thumbs.db")
 }
 
 #[cfg(test)]

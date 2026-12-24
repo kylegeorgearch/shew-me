@@ -6,12 +6,14 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use super::task::{THREADS, Task, try_each};
-use super::{MoveReport, OnClash, folder_name, folders, is_taken, move_files, numbered, plan};
 use crate::archive::{Archive, Entry, LOCKED, top_names};
 use crate::library::lock;
+use crate::moving::files::is_taken;
+use crate::moving::places::{folder_name, numbered};
+use crate::moving::{folders, move_files, plan};
 use crate::recycling::recycle;
-use crate::{Library, Move, leftovers};
+use crate::task::{THREADS, Task, try_each};
+use crate::{Library, Move, MoveReport, OnClash, leftovers};
 
 /// More than any real zip file of designs. Small zip files can be made that
 /// unpack to fill any drive.

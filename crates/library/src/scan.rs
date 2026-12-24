@@ -9,7 +9,7 @@ use shew_design::Fingerprint;
 
 use crate::examine::look;
 use crate::library::{lock, threads};
-use crate::moving::each;
+use crate::task::each;
 use crate::{FileStamp, Library, Outcome, is_in_archive, is_unplugged, list};
 
 /// Few enough that it soon stops when asked to.
