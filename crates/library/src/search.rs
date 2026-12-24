@@ -8,7 +8,9 @@ use crate::{Outcome, Summary};
 
 /// What to look for. Anything left out doesn't matter.
 #[derive(Debug, Default, Clone, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase", default)]
+#[cfg_attr(feature = "typescript", ts(optional_fields))]
 pub struct Query {
     /// Every word has to be in the design's name, or in the name of a folder
     /// it's in, as designs are often just numbered.
