@@ -6,8 +6,9 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use shew_library::{
-    CleanReport, ClutterFile, ClutterKind, ClutterProgress, Extraction, Failure, FileStamp, Folder,
-    Library, Move, MoveReport, OnClash, Outcome, Progress, Query, Sameness, ScanProgress, Totals,
+    CleanReport, ClutterFile, ClutterKind, ClutterProgress, DeleteReport, Extraction, FileStamp,
+    Folder, Library, Move, MoveReport, OnClash, Outcome, Progress, Query, Sameness, ScanProgress,
+    Totals,
 };
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State, WebviewWindow};
@@ -330,10 +331,16 @@ pub fn open_design(path: PathBuf) -> Result<(), String> {
     })
 }
 
-/// Moves designs and folders to the Recycle Bin. Returns any that are still there.
+/// Moves designs and folders to the Recycle Bin.
 #[tauri::command(async)]
-pub fn delete(paths: Vec<PathBuf>) -> Vec<Failure> {
-    shew_library::recycle(paths)
+pub fn delete(paths: Vec<PathBuf>, library: State<Library>) -> DeleteReport {
+    library.delete(paths)
+}
+
+/// Moves files made by unzipping or converting to the Recycle Bin.
+#[tauri::command(async)]
+pub fn undo_new(made: Vec<Move>, library: State<Library>) -> DeleteReport {
+    library.undo_new(made)
 }
 
 /// Removes copies that are still the same as their originals.
@@ -372,6 +379,7 @@ pub fn extract(
         chosen: request.chosen,
         to: request.folder,
         new_folder,
+        delete_zip: request.delete_zip,
     };
     let explain = |error: io::Error| shew_library::explain(&error);
     if on_clash.is_none() {
@@ -380,14 +388,9 @@ pub fn extract(
             return Ok(MoveResult::Clash { names });
         }
     }
-    let mut report = library
+    let report = library
         .extract(&extraction, on_clash.unwrap_or(OnClash::Refuse))
         .map_err(explain)?;
-    let is_complete =
-        !report.cancelled && report.failed.is_empty() && on_clash != Some(OnClash::Skip);
-    if request.delete_zip && is_complete {
-        report.failed = shew_library::recycle(vec![extraction.zip]);
-    }
     Ok(MoveResult::Done(report))
 }
 
@@ -422,10 +425,10 @@ pub fn cancel(library: State<Library>) {
 }
 
 /// Tells the interface that the window wasn't closed, because files are being
-/// copied or moved.
+/// changed.
 pub const CLOSE_BLOCKED: &str = "close-blocked";
 
-/// Stops the current copy or move, waits for it to tidy up, and closes.
+/// Stops the current job, waits for it to tidy up, and closes.
 #[tauri::command(async)]
 pub fn stop_and_close(window: WebviewWindow, library: State<Library>) -> Result<(), String> {
     library.cancel();

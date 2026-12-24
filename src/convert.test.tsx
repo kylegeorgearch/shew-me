@@ -15,7 +15,13 @@ beforeEach(() => {
   vi.mocked(api.isThere).mockResolvedValue(true);
   vi.mocked(api.withoutSubfolders).mockResolvedValue([]);
   vi.mocked(api.subfolders).mockResolvedValue([]);
-  vi.mocked(api.delete).mockReset().mockResolvedValue([]);
+  vi.mocked(api.undoNew)
+    .mockReset()
+    .mockImplementation(async (made) => ({
+      deleted: made.map((item) => item.to),
+      failed: [],
+      cancelled: false,
+    }));
   vi.mocked(api.openFolder).mockResolvedValue({
     path: '/A',
     trail: [A],
@@ -72,7 +78,10 @@ test('converts several designs, asks about names, and undoes it', async () => {
   expect(status).toHaveTextContent('Saved 2 PES files in “A”.');
 
   await user.click(button('Undo'));
-  expect(api.delete).toHaveBeenCalledWith(['/A/1.pes', '/A/2.pes']);
+  expect(api.undoNew).toHaveBeenCalledWith([
+    { from: '/A/1.dst', to: '/A/1.pes' },
+    { from: '/A/2.hus', to: '/A/2.pes' },
+  ]);
   expect(status).toHaveTextContent('Undone: the PES files are now in the');
 });
 

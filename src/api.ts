@@ -77,6 +77,14 @@ export interface Report {
   cancelled: boolean;
 }
 
+export interface DeleteReport {
+  deleted: string[];
+  /** Can include a colour list whose design did go. */
+  failed: Failure[];
+  /** The user stopped it. Anything in neither list hasn't been touched. */
+  cancelled: boolean;
+}
+
 export type TransferKind = 'copy' | 'move';
 
 export type OnClash = 'skip' | 'keepBoth';
@@ -276,9 +284,11 @@ export const api = {
     }),
   /** Opens a design in the program that normally opens it. */
   openDesign: (path: string) => invoke<void>('open_design', { path }),
-  /** Moves designs and folders to the bin. Resolves to any that are still there. */
-  delete: (paths: string[]) => invoke<Failure[]>('delete', { paths }),
-  /** How the current copy or move is getting on. */
+  /** Moves designs and folders to the bin. */
+  delete: (paths: string[]) => invoke<DeleteReport>('delete', { paths }),
+  /** Moves files made by unzipping or converting to the bin. */
+  undoNew: (made: Move[]) => invoke<DeleteReport>('undo_new', { made }),
+  /** How the current job is getting on. */
   progress: () => invoke<Progress>('progress'),
   /** Stops it. It then resolves, with whatever had been finished. */
   cancel: () => invoke<void>('cancel'),

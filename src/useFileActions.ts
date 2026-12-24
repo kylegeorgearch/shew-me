@@ -47,7 +47,7 @@ interface Deleted {
 /** New files, whose originals are still there. */
 interface Made {
   kind: 'made';
-  paths: string[];
+  moves: Move[];
   /** Such as "what was unzipped is". */
   what: string;
 }
@@ -63,7 +63,7 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
   const [clash, setClash] = useState<Clash>();
   const [notice, setNotice] = useState<string>();
   const [isBusy, setBusy] = useState(false);
-  /** Only while something is being copied, moved or undone. */
+  /** Only while files are being changed. */
   const [progress, setProgress] = useState<Progress>();
   const [isCancelling, setCancelling] = useState(false);
   /** Everything that can be undone, latest last. */
@@ -188,10 +188,13 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
       if (paths.length > 0) {
         // Undoing starts with the zip file, or everything would be in the bin.
         const isDeleted =
-          request.deleteZip && onClash !== 'skip' && result.failed.length === 0;
+          request.deleteZip &&
+          onClash !== 'skip' &&
+          !result.cancelled &&
+          result.failed.length === 0;
         setDone([
           ...done,
-          { kind: 'made', paths, what: 'what was unzipped is' },
+          { kind: 'made', moves: result.moved, what: 'what was unzipped is' },
           ...(isDeleted
             ? [{ kind: 'deleted' as const, noun: 'zip file' as const }]
             : []),
@@ -232,7 +235,7 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
       if (paths.length > 0) {
         const what =
           paths.length === 1 ? 'the PES file is' : 'the PES files are';
-        setDone([...done, { kind: 'made', paths, what }]);
+        setDone([...done, { kind: 'made', moves: result.moved, what }]);
       }
       const count = plural(paths.length, 'PES file');
       finish(
@@ -259,13 +262,19 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
         return;
       }
       if (last.kind === 'made') {
-        // Not deleted for good, as they may have been changed since.
-        const failed = await api.delete(last.paths);
-        setDone(done.slice(0, -1));
-        const isUndone = failed.length < last.paths.length;
+        setNotice('Undoing…');
+        const { deleted, failed, cancelled } = await follow(
+          api.undoNew(last.moves),
+        );
+        // Keep any it didn't get to. Any that failed may have gone already, and
+        // would stop anything older being undone.
+        const tried = new Set([...deleted, ...failed.map((item) => item.path)]);
+        const moves = last.moves.filter((item) => !tried.has(item.to));
+        const rest = done.slice(0, -1);
+        setDone(moves.length > 0 ? [...rest, { ...last, moves }] : rest);
         finish(
-          { moved: [], failed, cancelled: false },
-          isUndone && `Undone: ${last.what} now in the ${BIN}.`,
+          { moved: [], failed, cancelled },
+          deleted.length > 0 && `Undone: ${last.what} now in the ${BIN}.`,
           'removed',
         );
         return;
@@ -292,17 +301,12 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
   const deleteChosen = ({ paths, noun }: Chosen) =>
     run(async () => {
       setNotice('Deleting…');
-      const failed = await api.delete(paths);
-      // A design's colour list can fail on its own.
-      const stayed = new Set(failed.map((item) => item.path));
-      const count = paths.filter((path) => !stayed.has(path)).length;
+      const result = await follow(api.delete(paths));
+      const { deleted, failed, cancelled } = result;
+      const count = deleted.length;
       if (count > 0) setDone([...done, { kind: 'deleted', noun }]);
       const success = `Moved ${plural(count, noun)} to the ${BIN}.`;
-      finish(
-        { moved: [], failed, cancelled: false },
-        count > 0 && success,
-        'deleted',
-      );
+      finish({ moved: [], failed, cancelled }, count > 0 && success, 'deleted');
     });
 
   /** `onLeft` is given whatever is still there. */

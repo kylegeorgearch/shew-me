@@ -1,5 +1,6 @@
 //! Unpacks zip files.
 
+use std::collections::HashSet;
 use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -9,6 +10,7 @@ use super::task::{THREADS, Task, try_each};
 use super::{MoveReport, OnClash, folder_name, folders, is_taken, move_files, numbered, plan};
 use crate::archive::{Archive, Entry, LOCKED, top_names};
 use crate::library::lock;
+use crate::recycling::recycle;
 use crate::{Library, Move, leftovers};
 
 /// More than any real zip file of designs. Small zip files can be made that
@@ -26,6 +28,8 @@ pub struct Extraction {
     /// Puts everything in a new folder with this name. If it's taken, a number
     /// is added.
     pub new_folder: Option<String>,
+    /// Moves the zip file to the Recycle Bin, if everything was unpacked.
+    pub delete_zip: bool,
 }
 
 /// A file to unpack, and where it goes.
@@ -73,11 +77,20 @@ pub fn extraction_clashes(request: &Extraction) -> io::Result<Vec<String>> {
 
 impl Library {
     /// Unpacks a zip file, or some of what's in it. Nothing appears until it
-    /// has all been unpacked and checked. The zip file itself never changes.
+    /// has all been unpacked and checked.
     pub fn extract(&self, request: &Extraction, on_clash: OnClash) -> io::Result<MoveReport> {
         let _job = lock(&self.shared.job);
         self.task.restart();
-        extract(request, on_clash, &self.task)
+        let mut report = extract(request, on_clash, &self.task)?;
+        let is_complete =
+            !report.cancelled && report.failed.is_empty() && on_clash != OnClash::Skip;
+        if request.delete_zip
+            && is_complete
+            && let Err(failure) = recycle(&request.zip)
+        {
+            report.failed.push(failure);
+        }
+        Ok(report)
     }
 }
 
@@ -202,5 +215,24 @@ fn put_in_place(request: &Extraction, part: &Path, on_clash: OnClash) -> io::Res
         .collect();
     moves.retain(|item| !along.contains(&item.from));
     moves.sort_by(|a, b| a.from.cmp(&b.from));
-    Ok(move_files(moves, on_clash, &Task::default(), |_| {}))
+    let before = names_in(&request.to)?;
+    let mut report = move_files(moves, on_clash, &Task::default(), |_| {});
+    // An identical colour list may have been there already. That one isn't ours,
+    // so undoing this must leave it.
+    for item in &mut report.moved {
+        item.with
+            .retain(|list| lowercase_name(&list.to).is_none_or(|name| !before.contains(&name)));
+    }
+    Ok(report)
+}
+
+/// In lowercase, as Windows ignores capitals.
+fn names_in(folder: &Path) -> io::Result<HashSet<String>> {
+    fs::read_dir(folder)?
+        .map(|entry| Ok(entry?.file_name().to_string_lossy().to_lowercase()))
+        .collect()
+}
+
+fn lowercase_name(path: &Path) -> Option<String> {
+    Some(path.file_name()?.to_string_lossy().to_lowercase())
 }

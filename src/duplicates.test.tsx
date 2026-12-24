@@ -40,7 +40,7 @@ beforeEach(() => {
   );
   vi.mocked(api.delete).mockImplementation(async (paths) => {
     files = files.filter((path) => !paths.includes(path));
-    return [];
+    return { deleted: paths, failed: [], cancelled: false };
   });
   vi.mocked(api.findDuplicates)
     .mockReset()

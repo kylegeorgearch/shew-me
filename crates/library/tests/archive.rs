@@ -49,6 +49,7 @@ impl Example {
             chosen: Vec::new(),
             to: self.root.path().to_owned(),
             new_folder: None,
+            delete_zip: false,
         }
     }
 
@@ -196,6 +197,23 @@ fn never_replaces_anything() {
         ]
     );
     assert_eq!(std::fs::read(old).unwrap(), b"old");
+}
+
+#[test]
+fn does_not_claim_a_colour_list_that_was_already_there() {
+    let example = example(&[
+        ("Rose.dst", b"rose"),
+        ("Rose.rgb", b"same"),
+        ("Fern.dst", b"fern"),
+        ("Fern.rgb", b"new"),
+    ]);
+    std::fs::write(example.root.path().join("Rose.rgb"), "same").unwrap();
+    let report = library()
+        .extract(&example.everything(), OnClash::Refuse)
+        .unwrap();
+    let lists: Vec<_> = report.moved.iter().flat_map(|item| &item.with).collect();
+    assert_eq!(lists.len(), 1);
+    assert_eq!(lists[0].to, example.root.path().join("Fern.rgb"));
 }
 
 #[test]
