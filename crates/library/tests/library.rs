@@ -185,7 +185,8 @@ fn copied_designs_do_not_need_reading_again() {
 #[test]
 fn designs_in_copied_and_moved_folders_do_not_need_reading_again() {
     let root = tempfile::tempdir().unwrap();
-    let place = |name: &str| root.path().join(name);
+    // Put back together with the computer's own separators, like real paths.
+    let place = |name: &str| -> PathBuf { root.path().join(name).components().collect() };
     for name in ["Designs/Animals/Cats", "Copies", "Moved"] {
         std::fs::create_dir_all(place(name)).unwrap();
     }
@@ -202,7 +203,7 @@ fn designs_in_copied_and_moved_folders_do_not_need_reading_again() {
     for folder in ["Copies", "Moved"] {
         for (inside, count) in [("Animals", 2), ("Animals/Cats", 1)] {
             visit += 1;
-            let folder = place(folder).join(inside);
+            let folder = place(&format!("{folder}/{inside}"));
             assert_eq!(
                 open(&library, &folder, visit),
                 (count, vec![]),

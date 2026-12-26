@@ -399,7 +399,7 @@ mod tests {
     use crate::Cache;
 
     fn example(files: &[(&str, &[u8])], folders: &[&str]) -> tempfile::TempDir {
-        let root = tempfile::tempdir().unwrap();
+        let root = off_limits::allowed_tempdir();
         for folder in folders {
             fs::create_dir_all(root.path().join(folder)).unwrap();
         }
