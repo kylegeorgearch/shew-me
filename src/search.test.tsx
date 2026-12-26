@@ -4,7 +4,7 @@ import { beforeEach, expect, test, vi } from 'vitest';
 import { api, type Folder } from './api';
 import { App } from './App';
 import { parentPath } from './format';
-import { design, ready } from './testData';
+import { design, places, ready } from './testData';
 
 vi.mock('./api');
 
@@ -17,7 +17,7 @@ const rose = design('/A/Roses/1.pes', ready());
 
 beforeEach(() => {
   localStorage.setItem('lastFolder', '/A');
-  vi.mocked(api.places).mockResolvedValue([folder('/A')]);
+  vi.mocked(api.places).mockResolvedValue(places(folder('/A')));
   vi.mocked(api.withoutSubfolders).mockResolvedValue([]);
   vi.mocked(api.subfolders).mockResolvedValue([]);
   vi.mocked(api.openFolder)

@@ -3,7 +3,7 @@ mod previews;
 #[cfg(test)]
 mod types;
 
-use shew_library::{Cache, Library};
+use shew_library::{Cache, Library, PlaceFinder};
 use tauri::{Emitter, Manager, WebviewWindowBuilder, WindowEvent};
 
 pub fn run() {
@@ -42,7 +42,8 @@ pub fn run() {
                 })
                 .unwrap_or_else(|_| Cache::in_memory());
             app.manage(Library::new(cache));
-            // Only now, because the window asks for the library straight away.
+            app.manage(PlaceFinder::default());
+            // Only now, because the window asks for these straight away.
             for window in &app.config().app.windows {
                 WebviewWindowBuilder::from_config(app, window)?.build()?;
             }

@@ -4,7 +4,7 @@ import { beforeEach, expect, test, vi } from 'vitest';
 import { api, type Folder } from './api';
 import { App } from './App';
 import { fileSize } from './format';
-import { design, ready } from './testData';
+import { design, places, ready } from './testData';
 
 vi.mock('./api');
 
@@ -23,7 +23,7 @@ const named = (name: string) =>
 beforeEach(() => {
   files = ['/A/rose.pes', '/A/B/rose.pes', '/A/tulip.pes', '/A/C/tulip.pes'];
   localStorage.setItem('lastFolder', '/A');
-  vi.mocked(api.places).mockResolvedValue([folder('/A')]);
+  vi.mocked(api.places).mockResolvedValue(places(folder('/A')));
   vi.mocked(api.isThere).mockResolvedValue(true);
   vi.mocked(api.withoutSubfolders).mockResolvedValue([]);
   vi.mocked(api.subfolders).mockResolvedValue([]);

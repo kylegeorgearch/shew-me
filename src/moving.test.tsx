@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { api, type Folder, type Report, type TransferResult } from './api';
 import { App } from './App';
-import { design, ready } from './testData';
+import { design, places, ready } from './testData';
 
 vi.mock('./api');
 
@@ -25,7 +25,7 @@ function transfer(moves: { from: string; to: string }[]): Report {
 beforeEach(() => {
   files = new Set(['/A/1.pes', '/A/2.pes']);
   localStorage.setItem('lastFolder', '/A');
-  vi.mocked(api.places).mockResolvedValue([folder('/A'), folder('/B')]);
+  vi.mocked(api.places).mockResolvedValue(places(folder('/A'), folder('/B')));
   vi.mocked(api.withoutSubfolders).mockResolvedValue([]);
   vi.mocked(api.subfolders).mockImplementation(async (path) =>
     path === '/A' ? [folder('/A/C')] : [],

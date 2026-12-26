@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { api, type ClutterKind } from './api';
 import { App } from './App';
-import { design, ready } from './testData';
+import { design, places, ready } from './testData';
 
 vi.mock('./api');
 
@@ -17,7 +17,7 @@ const kinds: ClutterKind[] = [
 
 beforeEach(() => {
   localStorage.setItem('lastFolder', '/A');
-  vi.mocked(api.places).mockResolvedValue([A]);
+  vi.mocked(api.places).mockResolvedValue(places(A));
   vi.mocked(api.isThere).mockResolvedValue(true);
   vi.mocked(api.withoutSubfolders).mockResolvedValue([]);
   vi.mocked(api.subfolders).mockResolvedValue([]);

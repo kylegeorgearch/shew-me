@@ -21,6 +21,7 @@ export type {
   MoveResult as TransferResult,
   OpenFolder,
   Outcome,
+  Places,
   Progress,
   Sameness,
   SearchFound,
@@ -55,7 +56,8 @@ function pictureAddress(design: types.DesignFile, size: 'small' | 'large') {
 
 /** Everything the interface asks of the app. Failures reject with a message. */
 export const api = {
-  places: () => invoke<types.Folder[]>('places'),
+  /** Where the folder tree starts. Slow drives are missing at first. */
+  places: () => invoke<types.Places>('places'),
   /** Whether a folder can be reached at the moment. */
   isThere: (path: string) => invoke<boolean>('is_there', { path }),
   /** Finds a missing folder on other drives. Each has its drive's name. */

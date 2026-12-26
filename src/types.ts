@@ -140,6 +140,15 @@ archive: string | null, };
  */
 export type Outcome = { "status": "ready", summary: Summary, } | { "status": "failed", message: string, };
 
+/**
+ * Where the folder tree starts.
+ */
+export type Places = { folders: Array<Folder>, 
+/**
+ * Some haven't answered yet, so there may be more.
+ */
+isLooking: boolean, };
+
 export type Progress = { 
 /**
  * Files finished so far.
