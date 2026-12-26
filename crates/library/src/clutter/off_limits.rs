@@ -58,6 +58,14 @@ fn overlap(a: &Path, b: &Path) -> bool {
     parts(a).iter().zip(&parts(b)).all(|(a, b)| a == b)
 }
 
+/// Makes a folder that can be cleaned up. The usual place for temporary files
+/// can't be on Windows, as it's among the settings, so this is with the tests.
+#[cfg(test)]
+pub(super) fn allowed_tempdir() -> tempfile::TempDir {
+    let tests = std::env::current_exe().unwrap();
+    tempfile::tempdir_in(tests.parent().unwrap()).unwrap()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -72,6 +80,6 @@ mod tests {
             assert!(!is_near(path), "{path}");
         }
         assert!(is_off_limits(Path::new("/")));
-        assert!(!is_off_limits(tempfile::tempdir().unwrap().path()));
+        assert!(!is_off_limits(allowed_tempdir().path()));
     }
 }
