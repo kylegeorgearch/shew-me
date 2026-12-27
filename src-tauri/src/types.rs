@@ -9,14 +9,14 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use shew_library::{
-    CleanReport, ClutterFile, ClutterKind, ClutterProgress, DeleteReport, Move, MoveReport,
-    OnClash, Places, Progress, Query, Sameness, ScanProgress,
+    CleanReport, ClutterFile, ClutterKind, ClutterProgress, ConversionUndone, DeleteReport, Move,
+    MoveReport, OnClash, Places, Progress, Query, Sameness, ScanProgress,
 };
 use ts_rs::{Config, TS, TypeVisitor};
 
 use crate::commands::{
-    ClutterReport, DesignRead, DuplicatesReport, ExtractRequest, MoveResult, OpenFolder,
-    SearchFound, SearchReport, TransferKind,
+    ClutterReport, ConvertResult, DesignRead, DuplicatesReport, ExtractRequest, MoveResult,
+    OpenFolder, SearchFound, SearchReport, TransferKind,
 };
 
 /// Each type, by name, with any types it uses.
@@ -60,6 +60,8 @@ fn typescript() -> String {
         ClutterKind,
         ClutterProgress,
         ClutterReport,
+        ConversionUndone,
+        ConvertResult,
         DeleteReport,
         DesignRead,
         DuplicatesReport,

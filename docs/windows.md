@@ -117,6 +117,7 @@ To remove it, use **Settings > Apps**. Designs are never touched.
 - [ ] Convert a DST and a HUS file. Both open in the embroidery program, the right size and the right way up
 - [ ] The embroidery machine reads a converted file, shows its picture, and stops at each colour
 - [ ] Sew a small converted design on scrap fabric before trusting it with a real project
+- [ ] Convert with “Move the originals into a folder afterwards” ticked. The originals and their colour lists go into the folder, and one Undo puts everything back
 
 **Cleaning up**
 - [ ] Clean up a copy of a real folder, not the original. Nothing to do with sewing is listed

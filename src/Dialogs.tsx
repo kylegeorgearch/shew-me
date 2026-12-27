@@ -8,7 +8,7 @@ import {
 } from './api';
 import { ClashDialog } from './ClashDialog';
 import { CloseDialog } from './CloseDialog';
-import { ConvertNote } from './ConvertNote';
+import { ConvertDialog } from './ConvertDialog';
 import { DeleteDialog } from './DeleteDialog';
 import { FolderPicker } from './FolderPicker';
 import { fileName } from './format';
@@ -27,7 +27,7 @@ export type Question =
       name: string;
     }
   | { kind: 'transfer'; how: TransferKind; chosen: Chosen }
-  | { kind: 'convert'; chosen: Chosen; designs: DesignFile[] }
+  | { kind: 'convert'; chosen: Chosen; designs: DesignFile[]; isInZip: boolean }
   /** `chosen` is what's wanted from the zip file. None means everything. */
   | { kind: 'unzip'; zip: string; chosen: string[] }
   | {
@@ -122,17 +122,17 @@ function Ask(props: DialogsProps & { question: Question }) {
       );
     case 'convert':
       return (
-        <FolderPicker
+        <ConvertDialog
           {...picker}
-          kind="convert"
           chosen={question.chosen}
-          onChoose={(folder) => {
+          designs={question.designs}
+          isInZip={question.isInZip}
+          outcomes={props.outcomes}
+          onConvert={(folder, originals) => {
             onClose();
-            void files.convert(question.chosen.paths, folder);
+            void files.convert(question.chosen.paths, folder, originals);
           }}
-        >
-          <ConvertNote designs={question.designs} outcomes={props.outcomes} />
-        </FolderPicker>
+        />
       );
     case 'unzip': {
       const { zip, chosen } = question;

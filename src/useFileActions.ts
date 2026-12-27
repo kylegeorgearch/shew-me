@@ -2,6 +2,7 @@ import { useState } from 'react';
 import {
   api,
   type ClutterKind,
+  type Conversion,
   type ExtractRequest,
   type Failure,
   type Folder,
@@ -52,25 +53,38 @@ interface Made {
   what: string;
 }
 
-type Done = Changed | Deleted | Made;
+/** New files, whose originals were then moved into a folder. */
+interface Converted {
+  kind: 'converted';
+  moves: Move[];
+  originals: Move[];
+  /** Made for the originals. */
+  newFolders: string[];
+}
+
+type Done = Changed | Deleted | Made | Converted;
+
+type Clashing = Extract<TransferResult, { result: 'clash' }>;
 
 /** Something that makes files in a folder. */
-interface Job {
+interface Job<R extends Report> {
   kind: Clash['kind'];
   folder: Folder;
   /** Such as "Copying…". */
   starting: string;
-  start: (onClash?: OnClash) => Promise<TransferResult>;
+  start: (onClash?: OnClash) => Promise<Clashing | (R & { result: 'done' })>;
   /** What to say if it couldn't start, before the reason. */
   failure?: string;
   /** What there is to undo, latest last. */
-  toUndo: (report: Report, onClash?: OnClash) => Done[];
-  onFinish?: (report: Report) => void;
-  success: (count: number) => string;
+  toUndo: (report: R, onClash?: OnClash) => Done[];
+  onFinish?: (report: R) => void;
+  success: (count: number, report: R) => string;
   /** Such as "copied". */
   past: string;
   /** Used instead for whatever failed. */
-  failedTo?: (report: Report) => string;
+  failedTo?: (report: R) => string;
+  /** Anything else that went wrong. */
+  alsoFailed?: (report: R) => string;
 }
 
 /**
@@ -119,12 +133,18 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
   };
 
   /** `success` is false if nothing worked. */
-  const finish = (report: Report, success: string | false, failure: string) => {
+  const finish = (
+    report: Report,
+    success: string | false,
+    failure: string,
+    alsoFailed?: string,
+  ) => {
     setNotice(
       [
         report.cancelled && 'Cancelled.',
         success,
         explain(report.failed, failure),
+        alsoFailed,
       ]
         .filter(Boolean)
         .join(' '),
@@ -136,11 +156,14 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
    * Starts something that makes files in a folder. If any names are taken, it
    * asks what to do, then starts again.
    */
-  const make = (job: Job, onClash?: OnClash): Promise<void> =>
+  const make = <R extends Report = Report>(
+    job: Job<R>,
+    onClash?: OnClash,
+  ): Promise<void> =>
     run(async () => {
       setClash(undefined);
       setNotice(job.starting);
-      let result: TransferResult;
+      let result: Clashing | (R & { result: 'done' });
       try {
         result = await follow(job.start(onClash));
       } catch (error) {
@@ -165,8 +188,9 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
       job.onFinish?.(result);
       finish(
         result,
-        moved.length > 0 && job.success(moved.length),
+        moved.length > 0 && job.success(moved.length, result),
         job.failedTo?.(result) ?? job.past,
+        job.alsoFailed?.(result),
       );
       if (moved.length + failed.length === 0) {
         const start = cancelled ? 'Cancelled. ' : '';
@@ -236,22 +260,46 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
     });
   };
 
-  const convert = (designs: string[], folder: Folder) =>
-    make({
+  /** `originals` is the name of the folder to move them into, if any. */
+  const convert = (
+    designs: string[],
+    folder: Folder,
+    originals: string | null,
+  ) =>
+    make<Conversion>({
       kind: 'convert',
       folder,
       starting: 'Converting…',
-      start: (onClash) => api.convert(designs, folder.path, onClash),
-      toUndo: ({ moved }) => [
-        {
-          kind: 'made',
-          moves: moved,
-          what: moved.length === 1 ? 'the PES file is' : 'the PES files are',
-        },
+      start: (onClash) => api.convert(designs, folder.path, originals, onClash),
+      failure: 'The designs couldn’t be converted',
+      toUndo: ({ moved, originals: old, newFolders }) => [
+        old.moved.length > 0
+          ? {
+              kind: 'converted',
+              moves: moved,
+              originals: old.moved,
+              newFolders,
+            }
+          : { kind: 'made', moves: moved, what: pesFilesAre(moved.length) },
       ],
-      success: (count) =>
-        `Saved ${plural(count, 'PES file')} in “${folder.name}”.`,
+      success: (count, { originals: old }) => {
+        const saved = `Saved ${plural(count, 'PES file')} in “${folder.name}”`;
+        const movedCount = old.moved.length;
+        if (movedCount === 0) return `${saved}.`;
+        const isAll = movedCount === count;
+        const what = isAll
+          ? `the old file${count === 1 ? '' : 's'}`
+          : plural(movedCount, 'old file');
+        return `${saved}, and moved ${what} to “${originals}”.`;
+      },
       past: 'converted',
+      alsoFailed: ({ originals: old }) =>
+        [
+          old.cancelled && 'The rest of the old files are where they were.',
+          explain(old.failed, 'moved'),
+        ]
+          .filter(Boolean)
+          .join(' '),
     });
 
   const undo = () =>
@@ -281,6 +329,42 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
           { moved: [], failed, cancelled },
           deleted.length > 0 && `Undone: ${last.what} now in the ${BIN}.`,
           'removed',
+        );
+        return;
+      }
+      if (last.kind === 'converted') {
+        setNotice('Undoing…');
+        const { moves: made, originals, newFolders } = last;
+        const { putBack, removed } = await follow(
+          api.undoConversion(made, originals, newFolders),
+        );
+        // Keep any originals that aren't back, and the new files made from them.
+        const back = new Set(putBack.moved.map((item) => item.from));
+        const tried = new Set([
+          ...removed.deleted,
+          ...removed.failed.map((item) => item.path),
+        ]);
+        const left = {
+          ...last,
+          moves: made.filter((item) => !tried.has(item.to)),
+          originals: originals.filter((item) => !back.has(item.to)),
+        };
+        const isOver = left.moves.length + left.originals.length === 0;
+        setDone([...done.slice(0, -1), ...(isOver ? [] : [left])]);
+        const count = removed.deleted.length;
+        const success = [
+          back.size > 0 && `${plural(back.size, 'original')} put back`,
+          count > 0 && `${pesFilesAre(count)} now in the ${BIN}`,
+        ].filter(Boolean);
+        finish(
+          {
+            moved: putBack.moved,
+            failed: removed.failed,
+            cancelled: putBack.cancelled || removed.cancelled,
+          },
+          success.length > 0 && `Undone: ${success.join(', and ')}.`,
+          'removed',
+          explain(putBack.failed, 'put back'),
         );
         return;
       }
@@ -396,6 +480,11 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
 }
 
 export type FileActions = ReturnType<typeof useFileActions>;
+
+/** Used in the middle of a sentence. */
+function pesFilesAre(count: number) {
+  return count === 1 ? 'the PES file is' : 'the PES files are';
+}
 
 function explain(failed: Failure[], action: string) {
   const first = failed[0];

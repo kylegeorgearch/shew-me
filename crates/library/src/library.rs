@@ -151,6 +151,11 @@ impl Library {
     /// Moves or renames files and folders, never overwriting anything.
     pub fn move_files(&self, moves: Vec<Move>, on_clash: OnClash) -> MoveReport {
         let _job = self.start_job();
+        self.move_now(moves, on_clash)
+    }
+
+    /// Like `move_files`, but as part of a job that has already started.
+    pub(crate) fn move_now(&self, moves: Vec<Move>, on_clash: OnClash) -> MoveReport {
         move_files(moves, on_clash, &self.task, |item| {
             let cache = lock(&self.shared.cache);
             if item.to.is_dir() {
