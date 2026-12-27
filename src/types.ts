@@ -43,6 +43,36 @@ export type Colour = {
  */
 hex: string, name: string | null, brand: string | null, code: string | null, };
 
+export type Conversion = { 
+/**
+ * What happened to the originals of those copies.
+ */
+originals: MoveReport, 
+/**
+ * Folders that weren't there before.
+ */
+newFolders: Array<string>, 
+/**
+ * Where each file came from and ended up.
+ */
+moved: Array<Move>, failed: Array<Failure>, 
+/**
+ * The user stopped it. Anything in neither list hasn't been touched.
+ */
+cancelled: boolean, };
+
+export type ConversionUndone = { 
+/**
+ * The originals.
+ */
+putBack: MoveReport, 
+/**
+ * The copies.
+ */
+removed: DeleteReport, };
+
+export type ConvertResult = { "result": "clash", names: Array<string>, } | { "result": "done" } & Conversion;
+
 export type DeleteReport = { deleted: Array<string>, 
 /**
  * Can include a colour list whose design did go.

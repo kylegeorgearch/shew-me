@@ -650,7 +650,8 @@ dialog h2 {
 }
 
 .picker .tree {
-  height: 340px;
+  /* Leaves room for the rest of the question in a small window. */
+  height: clamp(140px, calc(100vh - 560px), 340px);
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--background);

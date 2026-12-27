@@ -13,6 +13,10 @@ interface PickerProps {
   trail: Folder[];
   /** Anything to say first. */
   children?: ReactNode;
+  /** Anything else to choose. */
+  options?: ReactNode;
+  /** Whether everything else has been filled in properly. */
+  isReady?: boolean;
   onChoose: (folder: Folder) => void;
   onCancel: () => void;
 }
@@ -44,6 +48,8 @@ export function FolderPicker(props: PickerProps) {
         path === current &&
         'This will make a second copy in the same folder.'
       }
+      options={props.options}
+      isReady={props.isReady ?? true}
       onChoose={props.onChoose}
       onCancel={props.onCancel}
     >

@@ -222,7 +222,14 @@ export function App() {
           onMoveTo={() =>
             setQuestion({ kind: 'transfer', how: 'move', chosen })
           }
-          onConvert={() => setQuestion({ kind: 'convert', chosen, designs })}
+          onConvert={() =>
+            setQuestion({
+              kind: 'convert',
+              chosen,
+              designs,
+              isInZip: archive !== undefined,
+            })
+          }
           onUnzip={() =>
             setQuestion({
               kind: 'unzip',

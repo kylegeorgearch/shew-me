@@ -5,10 +5,12 @@ interface NoteProps {
   designs: DesignFile[];
   /** What is known so far, by path. */
   outcomes: ReadonlyMap<string, Outcome>;
+  /** The folder the originals will be moved into, if any. */
+  originals: string | null;
 }
 
 /** Says what a converted design keeps and loses. */
-export function ConvertNote({ designs, outcomes }: NoteProps) {
+export function ConvertNote({ designs, outcomes, originals }: NoteProps) {
   const summaries = designs.flatMap((design) => {
     const outcome = outcomes.get(design.path) ?? design.outcome;
     return outcome?.status === 'ready' ? [outcome.summary] : [];
@@ -18,8 +20,10 @@ export function ConvertNote({ designs, outcomes }: NoteProps) {
   return (
     <>
       <p>
-        This makes new files that Brother and Babylock machines can read. The
-        originals stay as they are.
+        This makes new files that Brother and Babylock machines can read.{' '}
+        {originals === null
+          ? 'The originals stay as they are.'
+          : `Each original that’s converted then moves into a folder called “${originals}”, beside where it is now.`}
       </p>
       <ul className="convert-note">
         <li>The stitches and size stay the same.</li>

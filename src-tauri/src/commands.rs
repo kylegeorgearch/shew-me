@@ -6,9 +6,9 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use shew_library::{
-    CleanReport, ClutterFile, ClutterKind, ClutterProgress, DeleteReport, Extraction, FileStamp,
-    Folder, Library, Move, MoveReport, OnClash, Outcome, PlaceFinder, Places, Progress, Query,
-    Sameness, ScanProgress, Totals,
+    CleanReport, ClutterFile, ClutterKind, ClutterProgress, Conversion, ConversionUndone,
+    DeleteReport, Extraction, FileStamp, Folder, Library, Move, MoveReport, OnClash, Outcome,
+    PlaceFinder, Places, Progress, Query, Sameness, ScanProgress, Totals,
 };
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State, WebviewWindow};
@@ -315,6 +315,12 @@ pub fn transfer(
     )
 }
 
+/// Checks that a folder can have this name, without making one.
+#[tauri::command]
+pub fn check_name(name: &str) -> Result<(), String> {
+    shew_library::check_name(name).map(|_| ())
+}
+
 /// Returns where the new folder is.
 #[tauri::command(async)]
 pub fn create_folder(parent: PathBuf, name: String) -> Result<PathBuf, String> {
@@ -419,21 +425,59 @@ pub fn extract(
     .map_err(|error| shew_library::explain(&error))
 }
 
-/// Saves copies of designs as PES files. Without `on_clash`, nothing happens if
-/// any names are already taken.
+#[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(tag = "result", rename_all = "camelCase")]
+pub enum ConvertResult {
+    /// Nothing has happened yet, because these names are already taken.
+    Clash {
+        names: Vec<String>,
+    },
+    Done(Conversion),
+}
+
+/// Saves copies of designs as PES files. If `originals` is the name of a folder,
+/// the designs are then moved into one with that name. Without `on_clash`,
+/// nothing happens if any names are already taken.
 #[tauri::command(async)]
 pub fn convert(
     designs: Vec<PathBuf>,
     folder: PathBuf,
+    originals: Option<String>,
     on_clash: Option<OnClash>,
     library: State<Library>,
-) -> Result<MoveResult, String> {
-    unless_taken(
-        designs,
-        on_clash,
-        |designs| Ok(shew_library::conversion_clashes(designs, &folder)),
-        |designs, on_clash| Ok(library.convert(&designs, &folder, on_clash)),
-    )
+) -> Result<ConvertResult, String> {
+    if let Some(name) = &originals {
+        shew_library::check_name(name)?;
+    }
+    if on_clash.is_none() {
+        let names = shew_library::conversion_clashes(&designs, &folder);
+        if !names.is_empty() {
+            return Ok(ConvertResult::Clash { names });
+        }
+    }
+    // Another program could still take one first.
+    let on_clash = on_clash.unwrap_or(OnClash::Refuse);
+    let conversion = match originals {
+        Some(name) => library.convert_and_move(&designs, &folder, on_clash, &name)?,
+        None => Conversion {
+            made: library.convert(&designs, &folder, on_clash),
+            ..Conversion::default()
+        },
+    };
+    Ok(ConvertResult::Done(conversion))
+}
+
+/// Puts back originals that were moved after converting, and moves the new
+/// files to the Recycle Bin.
+#[tauri::command(async)]
+pub fn undo_conversion(
+    made: Vec<Move>,
+    originals: Vec<Move>,
+    new_folders: Vec<PathBuf>,
+    library: State<Library>,
+) -> ConversionUndone {
+    library.undo_conversion(made, originals, &new_folders)
 }
 
 /// How the current job is getting on.

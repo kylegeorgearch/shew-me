@@ -9,6 +9,7 @@ export type {
   ClutterProgress,
   ClutterReport,
   Colour,
+  Conversion,
   DeleteReport,
   DesignFile,
   DesignRead,
@@ -152,8 +153,32 @@ export const api = {
   /** Stops the current copy or move, then closes the window. */
   stopAndClose: () => invoke<void>('stop_and_close'),
   /** Saves copies as PES files. Without `onClash`, nothing happens if any names are taken. */
-  convert: (designs: string[], folder: string, onClash?: OnClash) =>
-    invoke<types.MoveResult>('convert', { designs, folder, onClash }),
+  convert: (
+    designs: string[],
+    folder: string,
+    /** Moves them into a folder with this name afterwards. */
+    originals: string | null,
+    onClash?: OnClash,
+  ) =>
+    invoke<types.ConvertResult>('convert', {
+      designs,
+      folder,
+      originals,
+      onClash,
+    }),
+  /** Puts the originals back, then moves the new files to the bin. */
+  undoConversion: (
+    made: types.Move[],
+    originals: types.Move[],
+    newFolders: string[],
+  ) =>
+    invoke<types.ConversionUndone>('undo_conversion', {
+      made,
+      originals,
+      newFolders,
+    }),
+  /** Rejects with a message if a folder can't have this name. */
+  checkName: (name: string) => invoke<void>('check_name', { name }),
   /** Unpacks a zip file. Without `onClash`, nothing happens if any names are taken. */
   extract: (request: types.ExtractRequest, onClash?: OnClash) =>
     invoke<types.MoveResult>('extract', { request, onClash }),

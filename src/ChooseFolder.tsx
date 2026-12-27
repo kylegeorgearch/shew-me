@@ -18,13 +18,23 @@ interface ChooseFolderProps {
   children?: ReactNode;
   /** Anything else to choose. */
   options?: ReactNode;
+  /** Whether they have been filled in properly. */
+  isReady?: boolean;
   onChoose: (folder: Folder) => void;
   onCancel: () => void;
 }
 
 /** Asks for a folder. */
 export function ChooseFolder(props: ChooseFolderProps) {
-  const { places, trail, children, options, onChoose, onCancel } = props;
+  const {
+    places,
+    trail,
+    children,
+    options,
+    isReady = true,
+    onChoose,
+    onCancel,
+  } = props;
   // Things usually go somewhere nearby.
   const [folder, setFolder] = useState(trail.at(-1));
   const problem = folder && props.problem?.(folder);
@@ -52,7 +62,7 @@ export function ChooseFolder(props: ChooseFolderProps) {
         <button
           type="button"
           className="main"
-          disabled={!folder || Boolean(problem)}
+          disabled={!folder || Boolean(problem) || !isReady}
           onClick={() => folder && onChoose(folder)}
         >
           {props.action}

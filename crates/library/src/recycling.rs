@@ -40,7 +40,7 @@ impl Library {
     }
 }
 
-fn undo_new_with(
+pub(crate) fn undo_new_with(
     new: Vec<Move>,
     task: &Task,
     move_to_bin: impl Fn(&Path) -> Result<(), String>,
@@ -130,7 +130,7 @@ fn check(path: &Path) -> Result<(), String> {
 
 /// The only use of the `trash` library, which is no longer maintained. Any
 /// replacement must fail, not delete permanently, when there is no bin.
-fn move_to_bin(path: &Path) -> Result<(), String> {
+pub(crate) fn move_to_bin(path: &Path) -> Result<(), String> {
     #[allow(unused_mut)]
     let mut bin = trash::TrashContext::new();
     #[cfg(target_os = "macos")]
