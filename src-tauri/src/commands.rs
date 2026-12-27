@@ -3,12 +3,13 @@
 use std::collections::HashSet;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 
 use serde::{Deserialize, Serialize};
 use shew_library::{
-    CleanReport, ClutterFile, ClutterKind, ClutterProgress, Conversion, ConversionUndone,
+    Cache, CleanReport, ClutterFile, ClutterKind, ClutterProgress, Conversion, ConversionUndone,
     DeleteReport, Extraction, FileStamp, Folder, Library, Move, MoveReport, OnClash, Outcome,
-    PlaceFinder, Places, Progress, Query, Sameness, ScanProgress, Totals,
+    PlaceFinder, Places, Progress, Query, RemoveFirst, Sameness, ScanProgress, Totals,
 };
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State, WebviewWindow};
@@ -618,4 +619,33 @@ fn explain(path: &Path, error: &io::Error) -> String {
         io::ErrorKind::PermissionDenied => "You don't have permission to open this.".to_owned(),
         _ => format!("Something went wrong opening this folder ({error})."),
     }
+}
+
+/// Where thumbnails are kept, or `None` if they only last until the app closes.
+pub struct ThumbnailStore {
+    pub path: Option<PathBuf>,
+    /// Held while some are being removed.
+    pub job: Mutex<()>,
+}
+
+/// Removes thumbnails until the rest take up no more than `limit` bytes. None of
+/// the designs are touched.
+#[tauri::command(async)]
+pub fn trim_thumbnails(limit: u64, first: RemoveFirst, store: State<ThumbnailStore>) {
+    if let Some(path) = &store.path {
+        let _job = store.job.lock().unwrap_or_else(PoisonError::into_inner);
+        Cache::tidy(path, limit, first);
+    }
+}
+
+/// How many bytes the thumbnails take up.
+#[tauri::command(async)]
+pub fn thumbnail_space(store: State<ThumbnailStore>) -> u64 {
+    store.path.as_deref().map_or(0, Cache::thumbnail_bytes)
+}
+
+/// Notes which designs have just been on screen, so their thumbnails stay.
+#[tauri::command(async)]
+pub fn viewed(paths: Vec<PathBuf>, library: State<Library>) {
+    library.viewed(&paths);
 }

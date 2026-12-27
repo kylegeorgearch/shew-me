@@ -18,6 +18,7 @@ import { useHistory } from './useHistory';
 import { usePlaces } from './usePlaces';
 import { useShortcuts } from './useShortcuts';
 import { useSettings } from './useSettings';
+import { useThumbnailLimit } from './useThumbnailLimit';
 import { useView } from './useView';
 
 export function App() {
@@ -27,6 +28,7 @@ export function App() {
   const refresh = useCallback(() => setRefreshes((count) => count + 1), []);
   const store = useSettings();
   const { settings } = store;
+  useThumbnailLimit(settings);
   const view = useView(current, refreshes, settings.showOthers);
   const {
     panel,

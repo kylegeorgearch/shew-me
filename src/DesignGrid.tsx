@@ -22,6 +22,7 @@ import { tileSideFor } from './Picture';
 import type { SelectOptions, Selection } from './selection';
 import { Tile } from './Tile';
 import type { Zoom } from './useZoom';
+import { noteViewed } from './viewed';
 
 interface GridProps {
   /** The folder it's all in. Missing if it came from many folders. */
@@ -115,6 +116,21 @@ export function DesignGrid(props: GridProps) {
     }, 60);
     return () => clearTimeout(timer);
   }, [unread]);
+
+  // Only what can be seen, not the spare rows above and below.
+  const onScreen = items
+    .slice(
+      Math.floor(scrollTop / tileHeight) * columns,
+      Math.ceil((scrollTop + height) / tileHeight) * columns,
+    )
+    .filter((item) => item.kind === 'design')
+    .map((item) => item.path)
+    .join('\n');
+  useEffect(() => {
+    if (!onScreen) return undefined;
+    const timer = setTimeout(() => noteViewed(onScreen.split('\n')), 500);
+    return () => clearTimeout(timer);
+  }, [onScreen]);
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.altKey || event.ctrlKey || event.metaKey) return;

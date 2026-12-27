@@ -27,7 +27,7 @@ pub use archive::{archive_of, is_in_archive};
 pub use browse::{
     Contents, Folder, has_subfolders, is_design, is_safe_to_open, list, subfolders, trail,
 };
-pub use cache::Cache;
+pub use cache::{Cache, RemoveFirst};
 pub use clutter::{CleanReport, ClutterFile, ClutterKind, ClutterProgress, Group};
 pub use convert::{Conversion, ConversionUndone, conversion_clashes};
 pub use drives::{drive_size, find_elsewhere, is_unplugged};
