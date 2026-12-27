@@ -1,4 +1,4 @@
-import type { DesignFile, Folder, Outcome, Summary } from './api';
+import type { DesignFile, Folder, OtherFile, Outcome, Summary } from './api';
 
 export type Item =
   | {
@@ -8,6 +8,7 @@ export type Item =
       /** It's really a zip file. */
       isArchive?: boolean;
     }
+  | { kind: 'file'; path: string; file: OtherFile }
   | {
       kind: 'design';
       path: string;
@@ -28,18 +29,30 @@ const measures: Record<
   colours: (summary) => summary.colours.length,
 };
 
+interface ContentsOfFolder {
+  folders: Folder[];
+  archives: Folder[];
+  designs: DesignFile[];
+  others: OtherFile[];
+}
+
 /**
- * Folders first, then zip files, then designs in order. Designs arrive sorted by name, which
+ * Folders first, then zip files, then designs in order, then other files. They arrive sorted by name, which
  * settles ties. Any without details go last, whichever way round the rest are.
  */
 export function arrange(
-  folders: Folder[],
-  archives: Folder[],
-  designs: DesignFile[],
+  contents: ContentsOfFolder,
   outcomes: ReadonlyMap<string, Outcome>,
   sortBy: SortKey,
   isReversed: boolean,
 ): Item[] {
+  const { folders, archives, designs, others } = contents;
+  const files = others.map((file) => ({
+    kind: 'file' as const,
+    path: file.path,
+    file,
+  }));
+  if (sortBy === 'name' && isReversed) files.reverse();
   const items = designs.map((design) => ({
     kind: 'design' as const,
     path: design.path,
@@ -71,6 +84,7 @@ export function arrange(
       isArchive: true,
     })),
     ...items,
+    ...files,
   ];
 }
 
@@ -91,7 +105,7 @@ export function arrangeSets(sets: DesignFile[][]): Item[] {
 export interface Chosen {
   paths: string[];
   /** What to call one of them. */
-  noun: 'design' | 'folder' | 'item';
+  noun: 'design' | 'folder' | 'file' | 'item';
 }
 
 export function choose(items: Item[]): Chosen {

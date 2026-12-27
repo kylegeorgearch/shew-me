@@ -1,7 +1,7 @@
 //! Finds the colour lists saved beside designs, such as "Rose.rgb" for
 //! "Rose.dst".
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -82,6 +82,19 @@ pub(crate) fn files_beside(design: &Path) -> Vec<PathBuf> {
         // A link could lead anywhere, so it's left alone.
         .filter(|list| fs::symlink_metadata(&list.path).is_ok_and(|file| file.is_file()))
         .map(|list| with_real_capitals(list.path))
+        .collect()
+}
+
+/// Those of these files that are colour lists beside one of the others.
+pub(crate) fn beside_any(files: &[PathBuf]) -> HashSet<PathBuf> {
+    let lists: HashSet<&PathBuf> = files.iter().filter(|file| is_colour_list(file)).collect();
+    if lists.is_empty() {
+        return HashSet::new();
+    }
+    files
+        .iter()
+        .flat_map(|file| files_beside(file))
+        .filter(|list| lists.contains(list))
         .collect()
 }
 

@@ -159,11 +159,17 @@ trail: Array<Folder>, folders: Array<Folder>,
 /**
  * Zip files, which can be opened too.
  */
-archives: Array<Folder>, designs: Array<DesignFile>, 
+archives: Array<Folder>, 
+/**
+ * Files that aren't designs. Missing unless they were asked for.
+ */
+others?: Array<OtherFile>, designs: Array<DesignFile>, 
 /**
  * The zip file this is, or is inside. Nothing in one can change.
  */
 archive: string | null, };
+
+export type OtherFile = { name: string, path: string, size: number, };
 
 /**
  * What came of reading a design.

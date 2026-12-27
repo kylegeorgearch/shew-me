@@ -364,6 +364,22 @@ select {
   background: none;
 }
 
+.picture.other-file {
+  display: grid;
+  place-items: center;
+  background: none;
+}
+
+.other-file::before {
+  /* A sheet of paper with a folded corner. */
+  content: '';
+  height: 62%;
+  aspect-ratio: 3 / 4;
+  border: 2px solid var(--muted);
+  border-radius: 4px;
+  background: linear-gradient(225deg, var(--muted) 14%, var(--surface) 14%);
+}
+
 .folder-picture::before {
   content: '';
   width: calc(var(--picture) * 0.62);
@@ -666,6 +682,16 @@ dialog h2 {
   display: flex;
   gap: 8px;
   margin-bottom: 8px;
+}
+
+.settings h3 {
+  margin: 16px 0 8px;
+  font-size: 15px;
+}
+
+.setting-note {
+  margin: -4px 0 12px 24px;
+  color: var(--muted);
 }
 
 .picker-note {

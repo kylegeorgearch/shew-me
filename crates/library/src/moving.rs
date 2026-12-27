@@ -104,10 +104,15 @@ impl MoveReport {
     }
 }
 
+/// Leaves out colour lists that will go along with one of the designs anyway.
+fn without_companions(files: &[PathBuf]) -> impl Iterator<Item = &PathBuf> {
+    let companions = colour_lists::beside_any(files);
+    files.iter().filter(move |file| !companions.contains(*file))
+}
+
 /// Works out where files would go in a folder. Any already there are left out.
 pub fn plan(files: &[PathBuf], folder: &Path) -> Vec<Move> {
-    files
-        .iter()
+    without_companions(files)
         .filter(|file| file.parent() != Some(folder))
         .filter_map(|file| Some(Move::new(file, folder.join(file.file_name()?))))
         .collect()
@@ -116,8 +121,7 @@ pub fn plan(files: &[PathBuf], folder: &Path) -> Vec<Move> {
 /// Works out where copies would go in a folder. Copying into the same folder is
 /// allowed, and gives the copy a new name.
 pub fn plan_copy(files: &[PathBuf], folder: &Path) -> Vec<Move> {
-    files
-        .iter()
+    without_companions(files)
         .filter_map(|file| Some(Move::new(file, folder.join(file.file_name()?))))
         .collect()
 }

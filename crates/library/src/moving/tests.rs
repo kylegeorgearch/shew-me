@@ -672,3 +672,20 @@ fn cancelling_leaves_no_part_of_a_folder() {
     assert!(report.cancelled && report.moved.is_empty() && report.failed.is_empty());
     assert!(names(&b).is_empty());
 }
+
+#[test]
+fn a_colour_list_chosen_with_its_design_only_goes_once() {
+    let (_root, a, b) = folders();
+    let files = [
+        write(&a, "Rose.rgb", "red"),
+        write(&a, "Rose.dst", "rose"),
+        write(&a, "Lily.rgb", "white"),
+    ];
+    assert!(clashes(&plan_copy(&files, &b)).is_empty());
+    let moves = plan(&files, &b);
+    assert!(clashes(&moves).is_empty());
+    let report = move_files(moves, OnClash::Refuse, &Task::default(), |_| {});
+    assert!(report.failed.is_empty());
+    assert_eq!(names(&b), ["Lily.rgb", "Rose.dst", "Rose.rgb"]);
+    assert!(names(&a).is_empty());
+}

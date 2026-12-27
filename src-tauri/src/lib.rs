@@ -55,7 +55,7 @@ pub fn run() {
             commands::delete,
             commands::find_elsewhere,
             commands::is_there,
-            commands::open_design,
+            commands::open_file,
             commands::open_folder,
             commands::places,
             commands::prioritise,

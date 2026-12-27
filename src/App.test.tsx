@@ -98,10 +98,12 @@ test('explains when a folder cannot be opened, and can recover', async () => {
 test('clicking a design opens its details until they are closed', async () => {
   localStorage.setItem('lastFolder', '/Home');
   const hare = design('/Home/hare.pes', null);
-  vi.mocked(api.openFolder).mockImplementation(async (path, onRead) => {
-    setTimeout(() => onRead({ path: hare.path, outcome: ready() }));
-    return { ...open(path), designs: [hare] };
-  });
+  vi.mocked(api.openFolder).mockImplementation(
+    async (path, _others, onRead) => {
+      setTimeout(() => onRead({ path: hare.path, outcome: ready() }));
+      return { ...open(path), designs: [hare] };
+    },
+  );
   const user = userEvent.setup();
   render(<App />);
   const tile = await screen.findByRole('option', { name: /hare/ });
@@ -197,7 +199,7 @@ test('opens designs in another program', async () => {
     archive: null,
     designs: [design('/f/1.pes', ready()), design('/f/2.pes', ready())],
   }));
-  vi.mocked(api.openDesign).mockReset().mockResolvedValue(undefined);
+  vi.mocked(api.openFile).mockReset().mockResolvedValue(undefined);
   const user = userEvent.setup();
   render(<App />);
   const [first, second] = await screen.findAllByRole('option', {
@@ -208,20 +210,20 @@ test('opens designs in another program', async () => {
   fireEvent.click(first!, { detail: 1 });
   const details = await screen.findByRole('complementary');
   fireEvent.click(second!, { detail: 2 });
-  expect(api.openDesign).toHaveBeenLastCalledWith('/f/1.pes');
+  expect(api.openFile).toHaveBeenLastCalledWith('/f/1.pes');
   expect(first).toHaveAttribute('aria-selected', 'true');
   expect(second).toHaveAttribute('aria-selected', 'false');
 
   fireEvent.click(second!, { detail: 1 });
   screen.getByRole('listbox').focus();
   await user.keyboard('{Enter}');
-  expect(api.openDesign).toHaveBeenLastCalledWith('/f/2.pes');
+  expect(api.openFile).toHaveBeenLastCalledWith('/f/2.pes');
 
-  vi.mocked(api.openDesign).mockRejectedValue('no program opens it');
+  vi.mocked(api.openFile).mockRejectedValue('no program opens it');
   await user.click(
     within(details).getByRole('button', { name: 'Open in its usual program' }),
   );
-  expect(api.openDesign).toHaveBeenCalledTimes(3);
+  expect(api.openFile).toHaveBeenCalledTimes(3);
   expect(screen.getByRole('status')).toHaveTextContent(
     '“2.pes” couldn’t be opened: no program opens it.',
   );

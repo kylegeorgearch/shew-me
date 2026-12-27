@@ -15,6 +15,8 @@ export function useFolder(
   path: string | undefined,
   refreshes: number,
   isPaused: boolean,
+  /** List files that aren't designs too. */
+  withOthers: boolean,
 ) {
   const [folder, setFolder] = useState<OpenFolder>();
   const [outcomes, setOutcomes] = useState(NOTHING_READ);
@@ -31,7 +33,7 @@ export function useFolder(
     };
 
     api
-      .openFolder(path, (design) => {
+      .openFolder(path, withOthers, (design) => {
         if (isStale) return;
         read.set(design.path, design.outcome);
         timer ??= setTimeout(update, UPDATE_EVERY_MS);
@@ -53,7 +55,7 @@ export function useFolder(
       clearTimeout(timer);
     };
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- refreshing reads again
-  }, [path, refreshes, isPaused]);
+  }, [path, refreshes, isPaused, withOthers]);
 
   return { folder, outcomes, problem };
 }

@@ -37,6 +37,7 @@ function Example(props: {
         path: '/a',
         folders: [{ name: 'More', path: '/a/More' }],
         archives: [],
+        others: [],
         designs: props.designs,
       }}
       outcomes={props.outcomes ?? new Map()}
@@ -45,7 +46,7 @@ function Example(props: {
       cutPaths={new Set()}
       onSelectionChange={setSelection}
       onOpenFolder={onOpenFolder}
-      onOpenDesign={() => {}}
+      onOpenFile={() => {}}
       onDropItems={onDropItems}
     />
   );

@@ -53,3 +53,24 @@ export function unopened(looked: { unopened: number }) {
     `${plural(looked.unopened, 'folder')} couldn’t be opened.`
   );
 }
+
+const KINDS: Record<string, string> = {
+  pdf: 'PDF document',
+  'doc docx odt rtf wps wri': 'Document',
+  txt: 'Text file',
+  'xls xlsx csv': 'Spreadsheet',
+  'jpg jpeg png gif bmp webp heic tif tiff svg': 'Picture',
+  'avi m4v mov mp4 mpg wmv': 'Video',
+  'rgb edr inf col': 'Colour list',
+};
+
+/** What a file that isn't a design is, going by its name. */
+export function fileKind(name: string) {
+  const extension = /[^.]\.([^.]+)$/.exec(name)?.[1];
+  if (!extension) return 'File';
+  const wanted = extension.toLowerCase();
+  const known = Object.keys(KINDS).find((all) =>
+    all.split(' ').includes(wanted),
+  );
+  return known ? KINDS[known]! : `${extension.toUpperCase()} file`;
+}

@@ -26,9 +26,7 @@ impl Library {
     /// design's colour lists go with it.
     pub fn delete(&self, paths: Vec<PathBuf>) -> DeleteReport {
         let _job = self.start_job();
-        delete_each(paths, &self.task, |path| {
-            recycle_design(path, &colour_lists::files_beside(path), move_to_bin)
-        })
+        delete_with(paths, &self.task, move_to_bin)
     }
 
     /// Moves new files, from unzipping or converting, to the Recycle Bin. They
@@ -38,6 +36,22 @@ impl Library {
         let _job = self.start_job();
         undo_new_with(new, &self.task, move_to_bin)
     }
+}
+
+fn delete_with(
+    mut paths: Vec<PathBuf>,
+    task: &Task,
+    move_to_bin: impl Fn(&Path) -> Result<(), String>,
+) -> DeleteReport {
+    // Colour lists go last, as they may have gone with their design by then.
+    let companions = colour_lists::beside_any(&paths);
+    paths.sort_by_key(|path| companions.contains(path));
+    delete_each(paths, task, |path| {
+        if companions.contains(path) && !path.exists() {
+            return Ok(Vec::new());
+        }
+        recycle_design(path, &colour_lists::files_beside(path), &move_to_bin)
+    })
 }
 
 pub(crate) fn undo_new_with(
@@ -154,9 +168,23 @@ mod tests {
         paths: Vec<PathBuf>,
         move_to_bin: impl Fn(&Path) -> Result<(), String>,
     ) -> DeleteReport {
-        delete_each(paths, &Task::default(), |path| {
-            recycle_design(path, &colour_lists::files_beside(path), &move_to_bin)
-        })
+        super::delete_with(paths, &Task::default(), move_to_bin)
+    }
+
+    #[test]
+    fn a_colour_list_chosen_with_its_design_only_goes_once() {
+        let root = tempfile::tempdir().unwrap();
+        let files = ["Rose.rgb", "Rose.dst", "Rose.exp", "Lily.rgb"].map(|name| {
+            let path = root.path().join(name);
+            fs::write(&path, "x").unwrap();
+            path
+        });
+        let report = delete_with(files.to_vec(), |path| {
+            fs::remove_file(path).map_err(|error| error.to_string())
+        });
+        assert!(report.failed.is_empty(), "{:?}", report.failed);
+        assert_eq!(report.deleted.len(), 4);
+        assert_eq!(fs::read_dir(root.path()).unwrap().count(), 0);
     }
 
     #[test]

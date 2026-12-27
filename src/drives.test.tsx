@@ -103,6 +103,7 @@ test('offers the same folder on a drive with a new letter', async () => {
   expect(isShown()).toBe(true);
   expect(api.openFolder).toHaveBeenLastCalledWith(
     '/F/Roses',
+    false,
     expect.any(Function),
   );
 });
