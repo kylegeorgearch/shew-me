@@ -7,6 +7,9 @@ import {
   type Summary,
 } from './api';
 import { fileName, fileSize, parentPath, plural } from './format';
+import { Picture, sideFor } from './Picture';
+import { ResizeHandle } from './ResizeHandle';
+import { SMALLEST, useDetailsWidth } from './useDetailsWidth';
 
 interface DetailsProps {
   design: DesignFile;
@@ -20,48 +23,69 @@ interface DetailsProps {
 /** The right-hand pane, about the design that was clicked. */
 export function DetailsPane(props: DetailsProps) {
   const { design, outcome, onOpen, onShowInFolder, onClose } = props;
+  const { width, settled, largest, resize, settle, reset } = useDetailsWidth();
   return (
-    <aside className="details" aria-label="Design details">
-      <div className="details-top">
-        <h2>{design.name}</h2>
-        <button type="button" aria-label="Close details" onClick={onClose}>
-          <span aria-hidden="true">✕</span>
-        </button>
-      </div>
-      {outcome === null && <p>Reading…</p>}
-      {outcome?.status === 'failed' && (
-        <p>This design can’t be shown: {outcome.message}.</p>
-      )}
-      {outcome?.status === 'ready' && (
-        <Design design={design} summary={outcome.summary} />
-      )}
-      <button type="button" onClick={onOpen}>
-        Open in its usual program
-      </button>
-      {onShowInFolder && (
-        <button type="button" onClick={onShowInFolder}>
-          Show in its folder
-        </button>
-      )}
-      <h3>File</h3>
-      <dl>
-        {onShowInFolder && (
-          <Fact name="Folder">{fileName(parentPath(design.path))}</Fact>
+    <aside className="details" aria-label="Design details" style={{ width }}>
+      <ResizeHandle
+        label="Width of details"
+        width={width}
+        smallest={SMALLEST}
+        largest={largest}
+        onResize={resize}
+        onDone={settle}
+        onReset={reset}
+      />
+      <div className="details-body">
+        <div className="details-top">
+          <h2>{design.name}</h2>
+          <button type="button" aria-label="Close details" onClick={onClose}>
+            <span aria-hidden="true">✕</span>
+          </button>
+        </div>
+        {outcome === null && <p>Reading…</p>}
+        {outcome?.status === 'failed' && (
+          <p>This design can’t be shown: {outcome.message}.</p>
         )}
-        <Fact name="File size">{fileSize(design.size)}</Fact>
-        <Fact name="Changed">
-          {new Date(design.modified).toLocaleDateString('en-GB', {
-            dateStyle: 'long',
-          })}
-        </Fact>
-      </dl>
+        {outcome?.status === 'ready' && (
+          <Design
+            design={design}
+            summary={outcome.summary}
+            side={sideFor(settled)}
+          />
+        )}
+        <button type="button" onClick={onOpen}>
+          Open in its usual program
+        </button>
+        {onShowInFolder && (
+          <button type="button" onClick={onShowInFolder}>
+            Show in its folder
+          </button>
+        )}
+        <h3>File</h3>
+        <dl>
+          {onShowInFolder && (
+            <Fact name="Folder">{fileName(parentPath(design.path))}</Fact>
+          )}
+          <Fact name="File size">{fileSize(design.size)}</Fact>
+          <Fact name="Changed">
+            {new Date(design.modified).toLocaleDateString('en-GB', {
+              dateStyle: 'long',
+            })}
+          </Fact>
+        </dl>
+      </div>
     </aside>
   );
 }
 
-function Design(props: { design: DesignFile; summary: Summary }) {
-  const { design, summary } = props;
-  const large = api.largePicture(design);
+interface DesignProps {
+  design: DesignFile;
+  summary: Summary;
+  /** How big a picture to draw. */
+  side: number;
+}
+
+function Design({ design, summary, side }: DesignProps) {
   return (
     <>
       {summary.truncated && (
@@ -72,17 +96,11 @@ function Design(props: { design: DesignFile; summary: Summary }) {
       )}
       {summary.stitches > 0 ? (
         <div className="large-picture">
-          <img
-            // A new image each time, so the last design isn't left on screen.
-            key={large}
-            src={large}
+          <Picture
+            key={api.thumbnail(design)}
+            design={design}
+            side={side}
             alt={`Preview of ${design.name}`}
-            draggable={false}
-            // The thumbnail is ready sooner, so show it in the meantime.
-            style={{ backgroundImage: `url("${api.thumbnail(design)}")` }}
-            onLoad={(event) => {
-              event.currentTarget.style.backgroundImage = 'none';
-            }}
           />
         </div>
       ) : (
