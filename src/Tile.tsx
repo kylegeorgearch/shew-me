@@ -2,10 +2,17 @@ import { memo } from 'react';
 import { api, type Colour } from './api';
 import { designSize, fileName, parentPath, plural } from './format';
 import type { Item } from './items';
+import { Picture } from './Picture';
 
 const MAX_SWATCHES = 7;
 
-export const Tile = memo(function Tile({ item }: { item: Item }) {
+interface TileProps {
+  item: Item;
+  /** How big a picture to draw, if the thumbnail isn't enough. */
+  side?: number | undefined;
+}
+
+export const Tile = memo(function Tile({ item, side }: TileProps) {
   if (item.kind === 'folder') {
     return (
       <>
@@ -53,7 +60,12 @@ export const Tile = memo(function Tile({ item }: { item: Item }) {
           </span>
         )}
         {summary.stitches > 0 && (
-          <img src={api.thumbnail(design)} alt="" draggable={false} />
+          <Picture
+            key={api.thumbnail(design)}
+            design={design}
+            side={side}
+            alt=""
+          />
         )}
       </div>
       <div className="tile-name">{design.name}</div>

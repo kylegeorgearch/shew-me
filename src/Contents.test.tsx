@@ -182,3 +182,39 @@ test('scrolls to what was selected with the keyboard', async () => {
   await user.keyboard('{Home}');
   expect(screen.getByRole('listbox').scrollTop).toBe(0);
 });
+
+const firstDesign = () => grid().getAllByRole('option')[1]!;
+const button = (name: string) => screen.getByRole('button', { name });
+
+test('zooms in and out as far as it can, and remembers it', async () => {
+  localStorage.clear();
+  const user = userEvent.setup();
+  vi.mocked(api.thumbnail).mockReturnValue('small');
+  vi.mocked(api.picture).mockImplementation((_, side) => `big-${side}`);
+  const designs = Array.from({ length: 500 }, (_, i) =>
+    design(`/a/${i}.pes`, ready()),
+  );
+  const { unmount } = render(<Example designs={designs} />);
+  const usual = parseInt(firstDesign().style.height, 10);
+  const picture = () => firstDesign().querySelector('img');
+  expect(picture()).toHaveAttribute('src', 'small');
+
+  await user.click(button('Bigger pictures'));
+  const bigger = parseInt(firstDesign().style.height, 10);
+  expect(bigger).toBeGreaterThan(usual);
+  // The thumbnail would be blurry, but will do for now.
+  expect(picture()).toHaveAttribute('src', 'big-512');
+  expect(picture()!.style.backgroundImage).toContain('small');
+  unmount();
+  render(<Example designs={designs} />);
+  expect(parseInt(firstDesign().style.height, 10)).toBe(bigger);
+
+  await user.keyboard('{Control>}0{/Control}');
+  expect(parseInt(firstDesign().style.height, 10)).toBe(usual);
+  await user.keyboard('{Control>}----------{/Control}');
+  expect(parseInt(firstDesign().style.height, 10)).toBeLessThan(usual);
+  expect(button('Smaller pictures')).toBeDisabled();
+  await user.keyboard('{Control>}=++++++++++{/Control}');
+  expect(button('Bigger pictures')).toBeDisabled();
+  expect(button('Smaller pictures')).toBeEnabled();
+});
