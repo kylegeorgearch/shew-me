@@ -2,6 +2,7 @@ import { useEffect, useId, useState, type ReactNode } from 'react';
 import { FolderNameField } from './FolderNameField';
 import { Modal } from './Modal';
 import { useNameCheck } from './useNameCheck';
+import { ThumbnailSettings } from './ThumbnailSettings';
 import type { SettingsStore } from './useSettings';
 
 interface SettingsProps {
@@ -41,6 +42,9 @@ export function SettingsDialog({ store, onClose }: SettingsProps) {
           Lists instructions, photos and any other files after the designs in
           each folder.
         </Option>
+      </Section>
+      <Section title="Thumbnails">
+        <ThumbnailSettings store={store} />
       </Section>
       <div className="choices side-by-side">
         <button

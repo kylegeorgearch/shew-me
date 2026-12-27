@@ -211,6 +211,11 @@ words: string, minStitches?: number, maxStitches?: number, minColours?: number, 
 hoop?: [number, number], };
 
 /**
+ * Which thumbnails go when there are too many. They're drawn again when needed.
+ */
+export type RemoveFirst = "leastRecentlyViewed" | "oldest";
+
+/**
  * What has to match for two designs to count as the same.
  */
 export type Sameness = "colours" | "stitching" | "anyType";

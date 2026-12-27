@@ -143,10 +143,56 @@ test('shows other files after the designs, as soon as it is chosen', async () =>
   expect(screen.getByRole('status')).toHaveTextContent('Copied 2 items to');
 });
 
-test.each(['not JSON', 'null', '[1]', '{"showOthers":"yes","old":1}'])(
-  'ignores damaged settings: %s',
-  (saved) => {
-    localStorage.setItem('settings', saved);
-    expect(readSettings()).toEqual(USUAL_SETTINGS);
-  },
-);
+test.each([
+  'not JSON',
+  'null',
+  '[1]',
+  '{"showOthers":"yes","old":1}',
+  '{"thumbnailLimit":-5,"removeFirst":"largest"}',
+])('ignores damaged settings: %s', (saved) => {
+  localStorage.setItem('settings', saved);
+  expect(readSettings()).toEqual(USUAL_SETTINGS);
+});
+
+test('chooses how much space thumbnails use, and clears them', async () => {
+  const megabyte = 1024 * 1024;
+  vi.mocked(api.trimThumbnails).mockReset().mockResolvedValue(undefined);
+  vi.mocked(api.thumbnailSpace).mockReset().mockResolvedValue(megabyte);
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+  try {
+    render(<App />);
+    // Not straight away, so the first folder isn't held up.
+    vi.advanceTimersByTime(5000);
+    expect(api.trimThumbnails).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(6000);
+    expect(api.trimThumbnails).toHaveBeenCalledExactlyOnceWith(
+      1024 * megabyte,
+      'leastRecentlyViewed',
+    );
+
+    const dialog = await openSettings(user);
+    expect(await dialog.findByText('Using 1.0 MB now')).toBeVisible();
+    const space = dialog.getByRole('combobox', { name: /^Space for/ });
+    expect(space).toHaveDisplayValue('1 GB');
+    await user.selectOptions(space, '250 MB');
+    const first = dialog.getByRole('combobox', { name: /^When it’s full/ });
+    await user.selectOptions(first, 'Oldest');
+    vi.advanceTimersByTime(3000);
+    expect(api.trimThumbnails).toHaveBeenCalledTimes(2);
+    expect(api.trimThumbnails).toHaveBeenLastCalledWith(
+      250 * megabyte,
+      'oldest',
+    );
+
+    vi.mocked(api.thumbnailSpace).mockResolvedValue(0);
+    const clear = dialog.getByRole('button', { name: 'Clear thumbnails' });
+    expect(clear).toHaveAccessibleDescription(/designs aren’t touched/);
+    await user.click(clear);
+    expect(api.trimThumbnails).toHaveBeenLastCalledWith(0, 'oldest');
+    expect(await dialog.findByText('Using 0 KB now')).toBeVisible();
+    expect(clear).toBeDisabled();
+  } finally {
+    vi.useRealTimers();
+  }
+});

@@ -5,6 +5,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, TryLockError};
 
+use crate::cache::today;
 use crate::moving::{copy_files, move_files, undo_copies};
 use crate::task::{Progress, Task};
 use crate::{Cache, Contents, FileStamp, Move, MoveReport, OnClash, Outcome, examine, list};
@@ -146,6 +147,11 @@ impl Library {
             .partition(|file| paths.contains(&file.path));
         first.extend(rest);
         queue.waiting = first;
+    }
+
+    /// Notes which designs have just been on screen, so their thumbnails stay.
+    pub fn viewed(&self, paths: &[PathBuf]) {
+        lock(&self.shared.cache).viewed(paths, today());
     }
 
     /// Moves or renames files and folders, never overwriting anything.

@@ -3,6 +3,9 @@ mod previews;
 #[cfg(test)]
 mod types;
 
+use std::sync::Mutex;
+
+use commands::ThumbnailStore;
 use shew_library::{Cache, Library, PlaceFinder};
 use tauri::{Emitter, Manager, WebviewWindowBuilder, WindowEvent};
 
@@ -26,21 +29,18 @@ pub fn run() {
             }
         })
         .setup(|app| {
-            let cache = app
+            let path = app
                 .path()
                 .app_local_data_dir()
-                .and_then(|folder| {
-                    std::fs::create_dir_all(&folder)?;
-                    let path = folder.join("cache.db");
-                    let cache = Cache::open(&path);
-                    std::thread::spawn(move || {
-                        // Let the first folder appear before using the disk.
-                        std::thread::sleep(std::time::Duration::from_secs(10));
-                        Cache::tidy(&path);
-                    });
-                    Ok(cache)
-                })
-                .unwrap_or_else(|_| Cache::in_memory());
+                .ok()
+                .filter(|folder| std::fs::create_dir_all(folder).is_ok())
+                .map(|folder| folder.join("cache.db"));
+            let cache = path.as_deref().map_or_else(Cache::in_memory, Cache::open);
+            // The interface trims this, as it knows the settings.
+            app.manage(ThumbnailStore {
+                path,
+                job: Mutex::default(),
+            });
             app.manage(Library::new(cache));
             app.manage(PlaceFinder::default());
             // Only now, because the window asks for these straight away.
@@ -80,6 +80,9 @@ pub fn run() {
             commands::cancel,
             commands::stop_and_close,
             commands::undo_move,
+            commands::trim_thumbnails,
+            commands::thumbnail_space,
+            commands::viewed,
         ])
         .run(tauri::generate_context!())
         .expect("could not start Shew Me");

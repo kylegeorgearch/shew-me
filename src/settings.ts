@@ -1,3 +1,10 @@
+import type { RemoveFirst } from './api';
+
+/** How much space thumbnails can use, in megabytes. */
+export const THUMBNAIL_LIMITS = [250, 500, 1024, 2048, 5120];
+
+export const REMOVE_FIRST: RemoveFirst[] = ['leastRecentlyViewed', 'oldest'];
+
 /** What the user can change. To add a setting, give it a usual value here. */
 export interface Settings {
   /** Whether originals move into a folder after converting. */
@@ -6,12 +13,24 @@ export interface Settings {
   originalsFolder: string;
   /** Whether to list files that aren't designs. */
   showOthers: boolean;
+  /** The most space that thumbnails can use, in megabytes. */
+  thumbnailLimit: number;
+  /** Which thumbnails go when that's full. */
+  removeFirst: RemoveFirst;
 }
 
 export const USUAL_SETTINGS: Settings = {
   moveOriginals: false,
   originalsFolder: 'originals',
   showOthers: false,
+  thumbnailLimit: 1024,
+  removeFirst: 'leastRecentlyViewed',
+};
+
+/** Settings that can only be one of a few things. */
+const CHOICES: { [Name in keyof Settings]?: Settings[Name][] } = {
+  thumbnailLimit: THUMBNAIL_LIMITS,
+  removeFirst: REMOVE_FIRST,
 };
 
 const KEY = 'settings';
@@ -23,7 +42,11 @@ export function readSettings(): Settings {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}');
     for (const [name, usual] of Object.entries(USUAL_SETTINGS)) {
       const value = saved?.[name];
-      if (typeof value === typeof usual) {
+      const choices: unknown[] | undefined = CHOICES[name as keyof Settings];
+      const isAllowed = choices
+        ? choices.includes(value)
+        : typeof value === typeof usual;
+      if (isAllowed) {
         Object.assign(settings, { [name]: value });
       }
     }

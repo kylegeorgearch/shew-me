@@ -10,7 +10,7 @@ use std::path::Path;
 
 use shew_library::{
     CleanReport, ClutterFile, ClutterKind, ClutterProgress, ConversionUndone, DeleteReport, Move,
-    MoveReport, OnClash, Places, Progress, Query, Sameness, ScanProgress,
+    MoveReport, OnClash, Places, Progress, Query, RemoveFirst, Sameness, ScanProgress,
 };
 use ts_rs::{Config, TS, TypeVisitor};
 
@@ -74,6 +74,7 @@ fn typescript() -> String {
         Places,
         Progress,
         Query,
+        RemoveFirst,
         Sameness,
         ScanProgress,
         SearchFound,

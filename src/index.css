@@ -689,6 +689,23 @@ dialog h2 {
   font-size: 15px;
 }
 
+.setting-text {
+  margin: 0 0 8px;
+  color: var(--muted);
+}
+
+.setting-choice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.setting-choice button {
+  border-color: var(--border);
+}
+
 .setting-note {
   margin: -4px 0 12px 24px;
   color: var(--muted);

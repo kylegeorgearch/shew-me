@@ -25,6 +25,7 @@ export type {
   Outcome,
   Places,
   Progress,
+  RemoveFirst,
   Sameness,
   SearchFound,
   Summary,
@@ -201,6 +202,13 @@ export const api = {
   /** Puts files back where they came from, or restores their old names. */
   undoMove: (moved: types.Move[]) =>
     invoke<types.MoveReport>('undo_move', { moved }),
+  /** Removes thumbnails until the rest take up no more than `limit` bytes. */
+  trimThumbnails: (limit: number, first: types.RemoveFirst) =>
+    invoke<void>('trim_thumbnails', { limit, first }),
+  /** How many bytes the thumbnails take up. */
+  thumbnailSpace: () => invoke<number>('thumbnail_space'),
+  /** Notes which designs have just been on screen, so their thumbnails stay. */
+  viewed: (paths: string[]) => invoke<void>('viewed', { paths }),
   /** The address of a small picture, for the grid. */
   thumbnail: (design: types.DesignFile) => pictureAddress(design, 'small'),
   /** The address of a picture with its longest side this many pixels long. */
