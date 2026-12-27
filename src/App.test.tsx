@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { api, type Folder, type OpenFolder } from './api';
 import { App } from './App';
-import { design, ready } from './testData';
+import { design, places, ready } from './testData';
 
 vi.mock('./api');
 
@@ -35,10 +35,9 @@ function open(path: string): OpenFolder {
 
 beforeEach(() => {
   localStorage.clear();
-  vi.mocked(api.places).mockResolvedValue([
-    folder('/Home'),
-    folder('/Home/Designs'),
-  ]);
+  vi.mocked(api.places).mockResolvedValue(
+    places(folder('/Home'), folder('/Home/Designs')),
+  );
   vi.mocked(api.subfolders).mockImplementation(async (path) =>
     disk[path]!.map(folder),
   );

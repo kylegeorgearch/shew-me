@@ -12,6 +12,8 @@ const ROW_HEIGHT = 33;
 
 interface TreeProps {
   places: Folder[];
+  /** There may be more places, on slow drives. */
+  isLooking?: boolean;
   /** The open folder and everything above it. */
   trail: Folder[];
   /** Highlights this folder instead of the open one. */
@@ -54,6 +56,11 @@ export function FolderTree(props: TreeProps) {
           );
         })}
       </ul>
+      {props.isLooking && (
+        <p className="tree-note" role="status">
+          Looking for drives…
+        </p>
+      )}
     </nav>
   );
 }

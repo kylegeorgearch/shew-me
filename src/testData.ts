@@ -1,4 +1,4 @@
-import type { DesignFile, Outcome, Summary } from './api';
+import type { DesignFile, Folder, Outcome, Places, Summary } from './api';
 
 export function design(path: string, outcome: Outcome | null): DesignFile {
   return {
@@ -33,4 +33,9 @@ export function ready(changes: Partial<Summary> = {}): Outcome {
       ...changes,
     },
   };
+}
+
+/** What the app says when every drive has answered. */
+export function places(...folders: Folder[]): Places {
+  return { folders, isLooking: false };
 }

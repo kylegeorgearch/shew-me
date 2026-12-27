@@ -41,7 +41,12 @@ export function App() {
     setSelection({ paths: new Set(moved), focus: moved[0], anchor: moved[0] });
     refresh();
   });
-  const places = usePlaces(current, problem !== undefined, refreshes, refresh);
+  const { folders: places, isLooking } = usePlaces(
+    current,
+    problem !== undefined,
+    refreshes,
+    refresh,
+  );
 
   const here = trail.at(-1);
   // These two stay the same functions, so the whole folder tree isn't drawn
@@ -197,6 +202,7 @@ export function App() {
       />
       <FolderTree
         places={places}
+        isLooking={isLooking}
         trail={realTrail}
         refreshes={refreshes}
         onOpen={visit}

@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use shew_library::{
     CleanReport, ClutterFile, ClutterKind, ClutterProgress, DeleteReport, Extraction, FileStamp,
-    Folder, Library, Move, MoveReport, OnClash, Outcome, Progress, Query, Sameness, ScanProgress,
-    Totals,
+    Folder, Library, Move, MoveReport, OnClash, Outcome, PlaceFinder, Places, Progress, Query,
+    Sameness, ScanProgress, Totals,
 };
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State, WebviewWindow};
@@ -481,8 +481,8 @@ pub fn is_there(path: PathBuf) -> bool {
 
 /// Finds a missing folder on other drives. Each has its drive's name.
 #[tauri::command(async)]
-pub fn find_elsewhere(path: PathBuf) -> Vec<Folder> {
-    shew_library::find_elsewhere(&path, &drives())
+pub fn find_elsewhere(path: PathBuf, finder: State<PlaceFinder>) -> Vec<Folder> {
+    shew_library::find_elsewhere(&path, &finder.find(drives()).folders)
 }
 
 /// Which of these folders have no folders inside.
@@ -494,7 +494,7 @@ pub fn without_subfolders(mut paths: Vec<PathBuf>) -> Vec<PathBuf> {
 
 /// Where the folder tree starts: the user's own folders, then each drive.
 #[tauri::command(async)]
-pub fn places(app: AppHandle) -> Vec<Folder> {
+pub fn places(app: AppHandle, finder: State<PlaceFinder>) -> Places {
     let paths = app.path();
     let own = [
         ("Desktop", paths.desktop_dir()),
@@ -503,18 +503,16 @@ pub fn places(app: AppHandle) -> Vec<Folder> {
         ("Pictures", paths.picture_dir()),
         ("Home", paths.home_dir()),
     ];
-    own.into_iter()
-        .filter_map(|(name, path)| {
-            let path = path.ok().filter(|path| path.is_dir())?;
-            Some(Folder {
-                name: name.to_owned(),
-                path,
-            })
+    let own = own.into_iter().filter_map(|(name, path)| {
+        Some(Folder {
+            name: name.to_owned(),
+            path: path.ok()?,
         })
-        .chain(drives())
-        .collect()
+    });
+    finder.find(own.chain(drives()).collect())
 }
 
+/// Every drive there could be.
 #[cfg(windows)]
 fn drives() -> Vec<Folder> {
     // A and B are floppy drives, which are slow to check.
@@ -523,7 +521,6 @@ fn drives() -> Vec<Folder> {
             name: format!("Drive {letter}:"),
             path: PathBuf::from(format!("{letter}:\\")),
         })
-        .filter(|drive| drive.path.is_dir())
         .collect()
 }
 

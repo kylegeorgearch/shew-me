@@ -75,6 +75,7 @@ To remove it, use **Settings > Apps**. Designs are never touched.
 - [ ] The app opens, and no black window appears behind it
 - [ ] Folders, pictures, stitch counts, sizes and colours show up
 - [ ] The USB drive is in the list on the left
+- [ ] With a network drive that can't be reached, the other folders still appear straight away
 - [ ] The largest real folder opens and scrolls smoothly
 - [ ] A design made by each program looks right next to the same design in that program
 

@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { api, type Folder } from './api';
+import { api, type Folder, type Places } from './api';
 
 const CHECK_EVERY_MS = 2000;
 
+const NONE_YET: Places = { folders: [], isLooking: false };
+
 /**
  * Where the folder tree starts. Watches for drives being plugged in and
- * unplugged, and calls `refresh` when the open folder goes or comes back.
+ * unplugged, or taking a while to answer. Calls `refresh` when the open folder
+ * goes or comes back.
  */
 export function usePlaces(
   current: string | undefined,
@@ -13,7 +16,7 @@ export function usePlaces(
   refreshes: number,
   refresh: () => void,
 ) {
-  const [places, setPlaces] = useState<Folder[]>([]);
+  const [places, setPlaces] = useState(NONE_YET);
   useEffect(() => {
     void api.places().then(setPlaces);
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- refreshing reads again
@@ -59,7 +62,11 @@ export function usePlaces(
   return places;
 }
 
-function isSame(a: Folder[], b: Folder[]) {
+function isSame(a: Places, b: Places) {
+  return a.isLooking === b.isLooking && areSame(a.folders, b.folders);
+}
+
+function areSame(a: Folder[], b: Folder[]) {
   return (
     a.length === b.length &&
     a.every(({ path, name }, i) => path === b[i]!.path && name === b[i]!.name)

@@ -2,7 +2,7 @@ import { act, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { api, type Folder } from './api';
 import { App } from './App';
-import { design, ready } from './testData';
+import { design, places, ready } from './testData';
 
 vi.mock('./api');
 
@@ -18,7 +18,9 @@ beforeEach(() => {
   vi.useFakeTimers();
   drives = ['C', 'E'];
   localStorage.setItem('lastFolder', '/E/Roses');
-  vi.mocked(api.places).mockImplementation(async () => drives.map(drive));
+  vi.mocked(api.places).mockImplementation(async () =>
+    places(...drives.map(drive)),
+  );
   vi.mocked(api.withoutSubfolders).mockResolvedValue([]);
   vi.mocked(api.subfolders).mockResolvedValue([]);
   vi.mocked(api.isThere).mockImplementation(async (path) => isPluggedIn(path));
@@ -103,4 +105,23 @@ test('offers the same folder on a drive with a new letter', async () => {
     '/F/Roses',
     expect.any(Function),
   );
+});
+
+test('shows the other folders while a drive is slow to answer', async () => {
+  localStorage.clear();
+  const found = places(drive('C'));
+  vi.mocked(api.places).mockResolvedValue({ ...found, isLooking: true });
+  render(<App />);
+  await wait(100);
+  expect(tree().getByRole('button', { name: 'Drive C' })).toBeVisible();
+  expect(tree().getByRole('status')).toHaveTextContent('Looking for drives…');
+
+  // It wasn't there after all, so the folders haven't changed.
+  vi.mocked(api.places).mockResolvedValue(found);
+  await wait();
+  expect(tree().queryByRole('status')).toBeNull();
+
+  vi.mocked(api.places).mockResolvedValue(places(drive('C'), drive('Z')));
+  await wait();
+  expect(tree().getByRole('button', { name: 'Drive Z' })).toBeVisible();
 });
