@@ -4,6 +4,7 @@ import { ConvertNote } from './ConvertNote';
 import { FolderNameField } from './FolderNameField';
 import { FolderPicker } from './FolderPicker';
 import type { Chosen } from './items';
+import type { Settings } from './settings';
 import { useNameCheck } from './useNameCheck';
 
 interface ConvertProps {
@@ -11,6 +12,8 @@ interface ConvertProps {
   designs: DesignFile[];
   /** Nothing can be moved out of a zip file. */
   isInZip: boolean;
+  /** What to start with. */
+  settings: Settings;
   outcomes: ReadonlyMap<string, Outcome>;
   places: Folder[];
   trail: Folder[];
@@ -21,9 +24,9 @@ interface ConvertProps {
 
 /** Asks where to save converted designs, and what to do with the originals. */
 export function ConvertDialog(props: ConvertProps) {
-  const { designs, isInZip, onConvert } = props;
-  const [isMoving, setMoving] = useState(false);
-  const [name, setName] = useState('originals');
+  const { designs, isInZip, settings, onConvert } = props;
+  const [isMoving, setMoving] = useState(settings.moveOriginals && !isInZip);
+  const [name, setName] = useState(settings.originalsFolder);
   const { problem, isAllowed } = useNameCheck(name);
   const originals = isMoving ? name.trim() : null;
   return (

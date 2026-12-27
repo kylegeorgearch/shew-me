@@ -212,8 +212,16 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
       onFinish: () => {
         if (!isCopy) setClipboard(undefined);
       },
-      success: (count) =>
-        `${isCopy ? 'Copied' : 'Moved'} ${plural(count, chosen.noun)} to “${folder.name}”.`,
+      success: (_count, { moved }) => {
+        // Counts a colour list that was chosen as well as its design.
+        const went = new Set(
+          moved
+            .flatMap((item) => [item, ...(item.with ?? [])])
+            .map((item) => item.from),
+        );
+        const count = chosen.paths.filter((path) => went.has(path)).length;
+        return `${isCopy ? 'Copied' : 'Moved'} ${plural(count, chosen.noun)} to “${folder.name}”.`;
+      },
       past,
     });
   };
@@ -414,11 +422,11 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
       onLeft(left);
     });
 
-  const openDesign = async (path: string) => {
+  const openFile = async (path: string) => {
     const name = fileName(path);
     setNotice(`Opening “${name}”…`);
     try {
-      await api.openDesign(path);
+      await api.openFile(path);
     } catch (error) {
       setNotice(`“${name}” couldn’t be opened: ${String(error)}.`);
     }
@@ -473,7 +481,7 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
     undo,
     deleteChosen,
     cleanUp,
-    openDesign,
+    openFile,
     createFolder,
     rename,
   };

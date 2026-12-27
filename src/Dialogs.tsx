@@ -14,15 +14,18 @@ import { FolderPicker } from './FolderPicker';
 import { fileName } from './format';
 import type { Chosen } from './items';
 import { NameDialog } from './NameDialog';
+import { SettingsDialog } from './SettingsDialog';
 import { UnzipDialog } from './UnzipDialog';
 import type { FileActions } from './useFileActions';
+import type { SettingsStore } from './useSettings';
 
 /** What the user is being asked, after choosing to do something. */
 export type Question =
+  | { kind: 'settings' }
   | { kind: 'create'; parent: string }
   | {
       kind: 'rename';
-      what: 'folder' | 'design' | 'zip file';
+      what: 'folder' | 'design' | 'zip file' | 'file';
       path: string;
       name: string;
     }
@@ -43,6 +46,7 @@ interface DialogsProps {
   /** It has been answered or cancelled. */
   onClose: () => void;
   files: FileActions;
+  store: SettingsStore;
   places: Folder[];
   /** The open folder and everything above it, without any zip file. */
   trail: Folder[];
@@ -84,6 +88,8 @@ function Ask(props: DialogsProps & { question: Question }) {
   const { question, onClose, files, places, trail } = props;
   const picker = { places, trail, onCancel: onClose };
   switch (question.kind) {
+    case 'settings':
+      return <SettingsDialog store={props.store} onClose={onClose} />;
     case 'create':
       return (
         <NameDialog
@@ -127,6 +133,7 @@ function Ask(props: DialogsProps & { question: Question }) {
           chosen={question.chosen}
           designs={question.designs}
           isInZip={question.isInZip}
+          settings={props.store.settings}
           outcomes={props.outcomes}
           onConvert={(folder, originals) => {
             onClose();

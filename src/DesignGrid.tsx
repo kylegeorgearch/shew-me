@@ -36,7 +36,7 @@ interface GridProps {
   onSelect: (path: string, options?: SelectOptions) => void;
   onSelectNone: () => void;
   onOpenFolder: (path: string) => void;
-  onOpenDesign: (path: string) => void;
+  onOpenFile: (path: string) => void;
   onDropItems: DropItems;
 }
 
@@ -44,8 +44,8 @@ const optionId = (index: number) => `item-${index}`;
 
 export function DesignGrid(props: GridProps) {
   const { items, selection, cutPaths, onSelect, zoom } = props;
-  const { onOpenFolder, onOpenDesign } = props;
-  const firstClick = useDoubleClick(onOpenDesign);
+  const { onOpenFolder, onOpenFile } = props;
+  const firstClick = useDoubleClick(onOpenFile);
   const scroller = useRef<HTMLDivElement>(null);
   const [{ width, height }, setSize] = useState({ width: 0, height: 0 });
   const [scrollTop, setScrollTop] = useState(0);
@@ -124,7 +124,7 @@ export function DesignGrid(props: GridProps) {
       return;
     }
     if (event.key === 'Enter' && item) {
-      onOpenDesign(item.path);
+      onOpenFile(item.path);
       return;
     }
     const next = moveSelection(event.key, selectedIndex, columns, items.length);
@@ -178,7 +178,7 @@ export function DesignGrid(props: GridProps) {
             onClick: (event: MouseEvent) => {
               const toggle = event.ctrlKey || event.metaKey;
               const extend = event.shiftKey;
-              if (item.kind === 'design' && !toggle && !extend) {
+              if (item.kind !== 'folder' && !toggle && !extend) {
                 firstClick.current = item.path;
               }
               onSelect(item.path, { toggle, extend });
@@ -221,12 +221,13 @@ export function DesignGrid(props: GridProps) {
                 'tile',
                 isCut && 'cut',
                 // Shows where each set starts and ends.
-                item.set !== undefined &&
+                item.kind === 'design' &&
+                  item.set !== undefined &&
                   (item.set % 2 ? 'odd-set' : 'even-set'),
               ]
                 .filter(Boolean)
                 .join(' ')}
-              title={item.design.name}
+              title={item.kind === 'file' ? item.file.name : item.design.name}
             >
               <Tile item={item} side={side} />
             </div>

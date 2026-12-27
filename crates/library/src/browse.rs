@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 
 use crate::leftovers::is_leftover;
+use crate::naming::is_system_file;
 use crate::{FileStamp, archive, colour_lists};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -23,6 +24,8 @@ pub struct Contents {
     pub designs: Vec<FileStamp>,
     /// Zip files, which can be listed too.
     pub archives: Vec<Folder>,
+    /// Everything else, such as instructions and photos. Colour lists are here too.
+    pub others: Vec<FileStamp>,
     /// What's left of any copies and moves that were cut short.
     pub(crate) leftovers: Vec<PathBuf>,
 }
@@ -62,7 +65,11 @@ pub fn list(folder: &Path) -> io::Result<Contents> {
         };
         let Ok(metadata) = metadata else { continue };
         if is_colour_list && metadata.is_file() {
-            lists.push(FileStamp::new(path, &metadata));
+            let list = FileStamp::new(path, &metadata);
+            if !is_hidden {
+                contents.others.push(list.clone());
+            }
+            lists.push(list);
         } else if is_hidden {
             // A folder that only looks like a colour list.
         } else if metadata.is_dir() {
@@ -71,6 +78,8 @@ pub fn list(folder: &Path) -> io::Result<Contents> {
             contents.designs.push(FileStamp::new(path, &metadata));
         } else if archive::is_archive(&path) {
             contents.archives.push(Folder { name, path });
+        } else if metadata.is_file() && !is_system_file(entry.file_name().as_os_str()) {
+            contents.others.push(FileStamp::new(path, &metadata));
         }
     }
     colour_lists::attach(&mut contents.designs, lists);
@@ -82,9 +91,9 @@ pub(crate) fn sort(contents: &mut Contents) {
     for folders in [&mut contents.folders, &mut contents.archives] {
         sort_folders(folders);
     }
-    contents
-        .designs
-        .sort_by(|a, b| natural_order(&file_name(&a.path), &file_name(&b.path)));
+    for files in [&mut contents.designs, &mut contents.others] {
+        files.sort_by(|a, b| natural_order(&file_name(&a.path), &file_name(&b.path)));
+    }
 }
 
 fn sort_folders(folders: &mut [Folder]) {
@@ -151,6 +160,23 @@ pub fn is_design(path: &Path) -> bool {
         .is_some_and(|extension| {
             shew_design::EXTENSIONS
                 .iter()
+                .any(|known| extension.eq_ignore_ascii_case(known))
+        })
+}
+
+/// Whether a file is a kind that only ever gets looked at. Opening some others,
+/// such as programs and shortcuts, would run them.
+pub fn is_safe_to_open(path: &Path) -> bool {
+    const SAFE: [&str; 31] = [
+        "avi", "bmp", "csv", "doc", "docx", "gif", "heic", "jpeg", "jpg", "m4v", "mov", "mp3",
+        "mp4", "mpg", "odt", "pdf", "png", "ppt", "pptx", "rtf", "svg", "tif", "tiff", "txt",
+        "wav", "webp", "wmv", "wps", "wri", "xls", "xlsx",
+    ];
+    let extension = path.extension().and_then(|extension| extension.to_str());
+    is_design(path)
+        || colour_lists::is_colour_list(path)
+        || extension.is_some_and(|extension| {
+            SAFE.iter()
                 .any(|known| extension.eq_ignore_ascii_case(known))
         })
 }
@@ -245,6 +271,51 @@ mod tests {
             .collect();
         assert_eq!(designs, ["A.PES", "b.pes"]);
         assert_eq!(contents.designs[0].size, 1);
+    }
+
+    #[test]
+    fn lists_other_files_but_not_the_computers_own() {
+        let folder = tempfile::tempdir().unwrap();
+        for name in [
+            "Rose 10.pdf",
+            "rose 2.jpg",
+            "Rose.dst",
+            "Rose.rgb",
+            "Thumbs.db",
+            ".DS_Store",
+            "Rose.zip",
+            "README",
+        ] {
+            std::fs::write(folder.path().join(name), "x").unwrap();
+        }
+        let contents = list(folder.path()).unwrap();
+        let names: Vec<_> = contents
+            .others
+            .iter()
+            .map(|file| file_name(&file.path))
+            .collect();
+        assert_eq!(names, ["README", "rose 2.jpg", "Rose 10.pdf", "Rose.rgb"]);
+        assert!(!contents.designs[0].colours.is_empty());
+    }
+
+    #[test]
+    fn never_opens_anything_that_could_run() {
+        for name in ["a.PDF", "a.jpg", "a.dst", "a.rgb"] {
+            assert!(is_safe_to_open(Path::new(name)), "{name}");
+        }
+        for name in [
+            "a.exe",
+            "a.pdf.exe",
+            "a.lnk",
+            "a.bat",
+            "a.html",
+            "a.docm",
+            "a.zip",
+            "pdf",
+            "",
+        ] {
+            assert!(!is_safe_to_open(Path::new(name)), "{name}");
+        }
     }
 
     #[test]

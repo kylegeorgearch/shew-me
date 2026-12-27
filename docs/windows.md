@@ -126,6 +126,8 @@ To remove it, use **Settings > Apps**. Designs are never touched.
 - [ ] Look through the whole USB drive, and note how long it takes
 
 **The app itself**
+- [ ] Settings stay as they were after closing and opening the app
+- [ ] With “Show files that aren’t designs” ticked, a PDF opens in its usual program, and a program or shortcut is refused
 - [ ] Opening the app twice shows the window that's already open
 - [ ] It works after restarting the computer, and opens the last folder
 

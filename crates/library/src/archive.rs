@@ -175,12 +175,17 @@ pub(crate) fn list(zip: &Path, inside: &Path) -> io::Result<Contents> {
         if parts.next().is_some() {
             folders.insert(first.as_os_str().to_owned());
         } else if colour_lists::is_colour_list(&path) {
-            lists.push(stamp.for_entry(path, entry.size));
+            let list = stamp.for_entry(path, entry.size);
+            contents.others.push(list.clone());
+            lists.push(list);
         } else if is_design(&path) {
             contents.designs.push(stamp.for_entry(path, entry.size));
+        } else {
+            contents.others.push(stamp.for_entry(path, entry.size));
         }
     }
-    let is_missing = folders.is_empty() && contents.designs.is_empty();
+    let is_missing =
+        folders.is_empty() && contents.designs.is_empty() && contents.others.is_empty();
     if is_missing && !inside.as_os_str().is_empty() {
         return Err(io::ErrorKind::NotFound.into());
     }

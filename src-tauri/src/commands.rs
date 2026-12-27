@@ -22,6 +22,10 @@ pub struct OpenFolder {
     folders: Vec<Folder>,
     /// Zip files, which can be opened too.
     archives: Vec<Folder>,
+    /// Files that aren't designs. Missing unless they were asked for.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    others: Option<Vec<OtherFile>>,
     designs: Vec<DesignFile>,
     /// The zip file this is, or is inside. Nothing in one can change.
     archive: Option<PathBuf>,
@@ -56,6 +60,24 @@ impl DesignFile {
 
 #[derive(Clone, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
+pub struct OtherFile {
+    name: String,
+    path: PathBuf,
+    size: u64,
+}
+
+impl OtherFile {
+    fn new(file: FileStamp) -> Self {
+        Self {
+            name: name_of(&file.path),
+            path: file.path,
+            size: file.size,
+        }
+    }
+}
+
+#[derive(Clone, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct DesignRead {
     path: PathBuf,
     outcome: Outcome,
@@ -65,6 +87,7 @@ pub struct DesignRead {
 #[tauri::command(async)]
 pub fn open_folder(
     path: PathBuf,
+    with_others: bool,
     visit: u64,
     on_read: Channel<DesignRead>,
     library: State<Library>,
@@ -86,6 +109,7 @@ pub fn open_folder(
         trail: shew_library::trail(&path),
         folders: contents.folders,
         archives: contents.archives,
+        others: with_others.then(|| contents.others.into_iter().map(OtherFile::new).collect()),
         archive: shew_library::archive_of(&path).map(Path::to_owned),
         designs,
         path,
@@ -340,12 +364,12 @@ pub fn undo_move(moved: Vec<Move>, library: State<Library>) -> MoveReport {
     library.move_files(back, OnClash::Refuse)
 }
 
-/// Opens a design in whichever program normally opens files of its kind.
+/// Opens a file in whichever program normally opens files of its kind.
 #[tauri::command(async)]
-pub fn open_design(path: PathBuf) -> Result<(), String> {
+pub fn open_file(path: PathBuf) -> Result<(), String> {
     // Never run a program, whatever the interface asks for.
-    if !shew_library::is_design(&path) {
-        return Err("it isn't a design".to_owned());
+    if !shew_library::is_safe_to_open(&path) {
+        return Err("this app doesn't open files of this kind, to be safe".to_owned());
     }
     if shew_library::is_in_archive(&path) {
         return Err("it's inside a zip file, so unpack it first".to_owned());

@@ -17,6 +17,7 @@ import { useFileActions } from './useFileActions';
 import { useHistory } from './useHistory';
 import { usePlaces } from './usePlaces';
 import { useShortcuts } from './useShortcuts';
+import { useSettings } from './useSettings';
 import { useView } from './useView';
 
 export function App() {
@@ -24,7 +25,9 @@ export function App() {
   const { current, visit: visitFolder } = history;
   const [refreshes, setRefreshes] = useState(0);
   const refresh = useCallback(() => setRefreshes((count) => count + 1), []);
-  const view = useView(current, refreshes);
+  const store = useSettings();
+  const { settings } = store;
+  const view = useView(current, refreshes, settings.showOthers);
   const {
     panel,
     setPanel,
@@ -72,21 +75,29 @@ export function App() {
   const designs = shown?.designs.filter(isSelected) ?? [];
   const folders = shown?.folders.filter(isSelected) ?? [];
   const zips = shown?.archives.filter(isSelected) ?? [];
+  const others = shown?.others.filter(isSelected) ?? [];
   const chosen = choose(
-    arrange(folders, zips, designs, outcomes, 'name', false),
+    arrange(
+      { folders, archives: zips, designs, others },
+      outcomes,
+      'name',
+      false,
+    ),
   );
   const isOne = selection.paths.size === 1;
   // Details are about one design, so not when a folder is selected as well.
   const design = isOne ? designs[0] : undefined;
   const folder = isOne ? folders[0] : undefined;
   const zip = isOne ? zips[0] : undefined;
+  const other = isOne ? others[0] : undefined;
 
   // What can be done with it
   const canChange = !archive && !files.isBusy;
   const canTransfer = chosen.paths.length > 0 && canChange;
   const canCreate =
     here !== undefined && !problem && canChange && !view.isFromMany;
-  const canRename = (design ?? folder ?? zip) !== undefined && canChange;
+  const canRename =
+    (design ?? folder ?? zip ?? other) !== undefined && canChange;
   const canUnzip = (archive ?? zip) !== undefined && !files.isBusy;
   /** Even from inside a zip file, as it makes a new file. */
   const canConvert =
@@ -94,12 +105,12 @@ export function App() {
 
   const rename = () => {
     if (!canRename) return;
-    const file = design ?? zip;
+    const file = design ?? zip ?? other;
     setQuestion(
       file
         ? {
             kind: 'rename',
-            what: design ? 'design' : 'zip file',
+            what: design ? 'design' : zip ? 'zip file' : 'file',
             path: file.path,
             name: withoutExtension(file.name),
           }
@@ -133,9 +144,10 @@ export function App() {
     const {
       folders: all = [],
       archives = [],
-      designs: rest = [],
+      designs: found = [],
+      others: rest = [],
     } = shown ?? {};
-    select([...all, ...archives, ...rest].map((item) => item.path));
+    select([...all, ...archives, ...found, ...rest].map((item) => item.path));
   };
   const deselect = () => {
     files.putDown();
@@ -198,6 +210,7 @@ export function App() {
           setSelection(NOTHING_SELECTED);
           setPanel({ kind: 'cleanUp', look: 1 });
         }}
+        onSettings={() => setQuestion({ kind: 'settings' })}
         onOpen={visit}
       />
       <FolderTree
@@ -274,7 +287,7 @@ export function App() {
             cutPaths={cutPaths}
             onSelectionChange={setSelection}
             onOpenFolder={visit}
-            onOpenDesign={(path) => void files.openDesign(path)}
+            onOpenFile={(path) => void files.openFile(path)}
             onDropItems={dropItems}
           />
         )}
@@ -293,7 +306,7 @@ export function App() {
         <DetailsPane
           design={design}
           outcome={outcomes.get(design.path) ?? design.outcome}
-          onOpen={() => void files.openDesign(design.path)}
+          onOpen={() => void files.openFile(design.path)}
           onShowInFolder={
             view.isFromMany ? () => visit(parentPath(design.path)) : undefined
           }
@@ -304,6 +317,7 @@ export function App() {
         question={question}
         onClose={() => setQuestion(undefined)}
         files={files}
+        store={store}
         places={places}
         trail={realTrail}
         outcomes={outcomes}

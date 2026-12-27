@@ -1,5 +1,11 @@
 import { useMemo, useState } from 'react';
-import type { DesignFile, Folder, Outcome, SearchQuery } from './api';
+import type {
+  DesignFile,
+  Folder,
+  OtherFile,
+  Outcome,
+  SearchQuery,
+} from './api';
 import { useClutter } from './useClutter';
 import { useDuplicates, type DuplicatesQuery } from './useDuplicates';
 import { useFolder } from './useFolder';
@@ -21,6 +27,8 @@ export interface Shown {
   folders: Folder[];
   archives: Folder[];
   designs: DesignFile[];
+  /** Files that aren't designs. */
+  others: OtherFile[];
 }
 
 /** Always the same one, so the folder tree isn't drawn every time. */
@@ -32,7 +40,11 @@ const NO_OUTCOMES: ReadonlyMap<string, Outcome> = new Map();
  * Works out what's on screen: the open folder, or whatever was found by looking
  * through it and every folder inside it.
  */
-export function useView(current: string | undefined, refreshes: number) {
+export function useView(
+  current: string | undefined,
+  refreshes: number,
+  showOthers: boolean,
+) {
   /** Missing when only looking at a folder. */
   const [panel, setPanel] = useState<Panel>();
   const asked =
@@ -40,7 +52,12 @@ export function useView(current: string | undefined, refreshes: number) {
   const matching = panel?.kind === 'duplicates' ? panel.query : undefined;
   const cleaning = panel?.kind === 'cleanUp' ? panel : undefined;
   const looking = asked ?? matching ?? cleaning;
-  const opened = useFolder(current, refreshes, looking !== undefined);
+  const opened = useFolder(
+    current,
+    refreshes,
+    looking !== undefined,
+    showOthers,
+  );
   const search = useSearch(current, asked, refreshes);
   const duplicates = useDuplicates(current, matching, refreshes);
   const { clutter, setKinds } = useClutter(current, cleaning);
@@ -62,14 +79,15 @@ export function useView(current: string | undefined, refreshes: number) {
   const { sets } = duplicates;
   const shown = useMemo((): Shown | undefined => {
     if (!folder || problem) return undefined;
-    if (!looking) return { ...folder, id: folder.path };
+    if (!looking)
+      return { ...folder, others: folder.others ?? [], id: folder.path };
     // Nothing can be selected while cleaning up, so nothing can be deleted
     // without being seen.
     let designs: DesignFile[] = [];
     if (asked) designs = found;
     if (matching) designs = sets.flat();
     const id = `found ${JSON.stringify(looking)}`;
-    return { id, folders: [], archives: [], designs };
+    return { id, folders: [], archives: [], designs, others: [] };
   }, [folder, problem, looking, asked, matching, found, sets]);
 
   const trail = folder?.trail ?? NO_TRAIL;

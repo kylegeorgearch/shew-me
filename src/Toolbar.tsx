@@ -12,6 +12,7 @@ interface ToolbarProps {
   onFindDuplicates: () => void;
   onCleanUp: () => void;
   onOpen: (path: string) => void;
+  onSettings: () => void;
 }
 
 export function Toolbar(props: ToolbarProps) {
@@ -82,6 +83,9 @@ export function Toolbar(props: ToolbarProps) {
         onClick={props.onCleanUp}
       >
         Clean up
+      </button>
+      <button type="button" onClick={props.onSettings}>
+        Settings
       </button>
     </header>
   );

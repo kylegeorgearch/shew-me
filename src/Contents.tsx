@@ -22,7 +22,7 @@ interface ContentsProps {
   cutPaths: ReadonlySet<string>;
   onSelectionChange: (change: (old: Selection) => Selection) => void;
   onOpenFolder: (path: string) => void;
-  onOpenDesign: (path: string) => void;
+  onOpenFile: (path: string) => void;
   onDropItems: DropItems;
 }
 
@@ -35,16 +35,7 @@ export function Contents(props: ContentsProps) {
   const [isReversed, setReversed] = useState(false);
   const items = useMemo(
     () =>
-      sets
-        ? arrangeSets(sets)
-        : arrange(
-            shown.folders,
-            shown.archives,
-            shown.designs,
-            outcomes,
-            sortBy,
-            isReversed,
-          ),
+      sets ? arrangeSets(sets) : arrange(shown, outcomes, sortBy, isReversed),
     [shown, sets, outcomes, sortBy, isReversed],
   );
   const total = shown.designs.length;
@@ -58,6 +49,8 @@ export function Contents(props: ContentsProps) {
       <div className="contents-bar">
         <span>
           {plural(total, 'design')}
+          {shown.others.length > 0 &&
+            ` and ${plural(shown.others.length, 'other file')}`}
           {chosen > 1 && `, ${chosen.toLocaleString('en-GB')} selected`}
           {waiting > 0 && ` (${waiting.toLocaleString('en-GB')} still to read)`}
         </span>
@@ -102,7 +95,7 @@ export function Contents(props: ContentsProps) {
           }}
           onSelectNone={() => onSelectionChange(() => NOTHING_SELECTED)}
           onOpenFolder={props.onOpenFolder}
-          onOpenDesign={props.onOpenDesign}
+          onOpenFile={props.onOpenFile}
           onDropItems={props.onDropItems}
         />
       )}

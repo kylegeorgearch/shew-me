@@ -21,6 +21,7 @@ export type {
   MoveReport as Report,
   MoveResult as TransferResult,
   OpenFolder,
+  OtherFile,
   Outcome,
   Places,
   Progress,
@@ -69,9 +70,15 @@ export const api = {
   withoutSubfolders: (paths: string[]) =>
     invoke<string[]>('without_subfolders', { paths }),
   /** Designs that aren't known yet are read afterwards, each calling `onRead`. */
-  openFolder: (path: string, onRead: (design: types.DesignRead) => void) =>
+  openFolder: (
+    path: string,
+    /** Whether to list files that aren't designs too. */
+    withOthers: boolean,
+    onRead: (design: types.DesignRead) => void,
+  ) =>
     invoke<types.OpenFolder>('open_folder', {
       path,
+      withOthers,
       visit: nextVisit(),
       onRead: new Channel(onRead),
     }),
@@ -134,8 +141,8 @@ export const api = {
       folder,
       onClash,
     }),
-  /** Opens a design in the program that normally opens it. */
-  openDesign: (path: string) => invoke<void>('open_design', { path }),
+  /** Opens a file in the program that normally opens it. */
+  openFile: (path: string) => invoke<void>('open_file', { path }),
   /** Moves designs and folders to the bin. */
   delete: (paths: string[]) => invoke<types.DeleteReport>('delete', { paths }),
   /** Moves files made by unzipping or converting to the bin. */

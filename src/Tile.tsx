@@ -1,6 +1,13 @@
 import { memo } from 'react';
 import { api, type Colour } from './api';
-import { designSize, fileName, parentPath, plural } from './format';
+import {
+  designSize,
+  fileKind,
+  fileName,
+  fileSize,
+  parentPath,
+  plural,
+} from './format';
 import type { Item } from './items';
 import { Picture } from './Picture';
 
@@ -24,6 +31,18 @@ export const Tile = memo(function Tile({ item, side }: TileProps) {
         <div className="tile-detail">
           {item.isArchive ? 'Zip file' : 'Folder'}
         </div>
+      </>
+    );
+  }
+
+  if (item.kind === 'file') {
+    const { name, size } = item.file;
+    return (
+      <>
+        <div className="picture other-file" aria-hidden="true" />
+        <div className="tile-name">{name}</div>
+        <div className="tile-detail">{fileKind(name)}</div>
+        <div className="tile-detail">{fileSize(size)}</div>
       </>
     );
   }
