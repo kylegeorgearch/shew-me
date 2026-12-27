@@ -1,9 +1,12 @@
-import { render, screen, within } from '@testing-library/react';
-import { expect, test, vi } from 'vitest';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { beforeEach, expect, test, vi } from 'vitest';
+import { api } from './api';
 import { DetailsPane } from './DetailsPane';
 import { design, ready } from './testData';
 
 vi.mock('./api');
+
+beforeEach(() => localStorage.clear());
 
 const show = (outcome: Parameters<typeof design>[1]) =>
   render(
@@ -57,4 +60,82 @@ test('explains why a design cannot be shown', () => {
   expect(screen.getByText(/can’t be shown: this design file/)).toBeVisible();
   expect(screen.queryByRole('img')).not.toBeInTheDocument();
   expect(fact('File size')).toBe('1 KB');
+});
+
+const picture = () => screen.getByRole('img');
+const edge = () => screen.getByRole('separator', { name: 'Width of details' });
+const drag = (from: number, to: number) => {
+  fireEvent.pointerDown(edge(), { clientX: from, button: 0 });
+  fireEvent.pointerMove(edge(), { clientX: to });
+};
+
+test('can be made wider, and remembers it', () => {
+  window.innerWidth = 1280;
+  const { unmount } = show(ready());
+  expect(edge()).toHaveAttribute('aria-valuenow', '340');
+  drag(900, 800);
+  expect(edge()).toHaveAttribute('aria-valuenow', '440');
+  expect(screen.getByRole('complementary')).toHaveStyle({ width: '440px' });
+  // It isn't saved until the user lets go.
+  expect(localStorage.getItem('detailsWidth')).toBeNull();
+  fireEvent.pointerUp(edge());
+  fireEvent.pointerMove(edge(), { clientX: 100 });
+  expect(edge()).toHaveAttribute('aria-valuenow', '440');
+
+  unmount();
+  show(ready());
+  expect(edge()).toHaveAttribute('aria-valuenow', '440');
+  fireEvent.doubleClick(edge());
+  expect(edge()).toHaveAttribute('aria-valuenow', '340');
+});
+
+test('always leaves room for the designs', () => {
+  window.innerWidth = 1280;
+  show(ready());
+  drag(900, 0);
+  fireEvent.pointerUp(edge());
+  expect(edge()).toHaveAttribute('aria-valuenow', '780');
+
+  window.innerWidth = 800;
+  fireEvent(window, new Event('resize'));
+  expect(edge()).toHaveAttribute('aria-valuenow', '300');
+  // A click isn't a new choice, so the width comes back with the window.
+  fireEvent.pointerDown(edge(), { clientX: 500, button: 0 });
+  fireEvent.pointerUp(edge());
+  window.innerWidth = 1280;
+  fireEvent(window, new Event('resize'));
+  expect(edge()).toHaveAttribute('aria-valuenow', '780');
+});
+
+test('can be resized with the keyboard', () => {
+  window.innerWidth = 1280;
+  show(ready());
+  for (const [key, width] of [
+    ['ArrowLeft', '360'],
+    ['ArrowRight', '340'],
+    ['Home', '280'],
+    ['ArrowRight', '280'],
+    ['End', '780'],
+  ]) {
+    fireEvent.keyDown(edge(), { key });
+    expect(edge()).toHaveAttribute('aria-valuenow', width);
+  }
+});
+
+test('draws a bigger picture when there is room for it', () => {
+  window.innerWidth = 2500;
+  vi.mocked(api.thumbnail).mockReturnValue('small');
+  vi.mocked(api.picture).mockImplementation((_, side) => `big-${side}`);
+  show(ready());
+  expect(picture()).toHaveAttribute('src', 'big-900');
+  expect(picture().style.backgroundImage).toContain('small');
+  fireEvent.load(picture());
+  expect(picture().style.backgroundImage).toBe('none');
+
+  drag(2000, 1000);
+  expect(picture()).toHaveAttribute('src', 'big-900');
+  fireEvent.pointerUp(edge());
+  expect(picture()).toHaveAttribute('src', 'big-1400');
+  // The last one stays until the new one is ready.
+  expect(picture().style.backgroundImage).toContain('big-900');
 });

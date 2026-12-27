@@ -15,6 +15,9 @@ globalThis.ResizeObserver = class {
   disconnect() {}
 };
 
+// jsdom has only one pointer, and no way to hold on to it.
+Element.prototype.setPointerCapture = () => {};
+
 // jsdom has no layout to scroll.
 Element.prototype.scrollIntoView = () => {};
 

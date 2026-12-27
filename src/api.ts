@@ -48,7 +48,7 @@ function nextVisit() {
 }
 
 /** Changes when the file does, so an old picture is never shown. */
-function pictureAddress(design: types.DesignFile, size: 'small' | 'large') {
+function pictureAddress(design: types.DesignFile, size: string) {
   const file = convertFileSrc(design.path, 'preview');
   const version = `${design.modified}-${design.size}-${design.colours}`;
   return `${file}?size=${size}&v=${encodeURIComponent(version)}`;
@@ -171,6 +171,7 @@ export const api = {
     invoke<types.MoveReport>('undo_move', { moved }),
   /** The address of a small picture, for the grid. */
   thumbnail: (design: types.DesignFile) => pictureAddress(design, 'small'),
-  /** The address of a large picture, for the details pane. */
-  largePicture: (design: types.DesignFile) => pictureAddress(design, 'large'),
+  /** The address of a picture with its longest side this many pixels long. */
+  picture: (design: types.DesignFile, side: number) =>
+    pictureAddress(design, String(side)),
 };
