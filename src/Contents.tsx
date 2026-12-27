@@ -6,6 +6,8 @@ import { plural } from './format';
 import { arrange, arrangeSets, type SortKey } from './items';
 import { NOTHING_SELECTED, select, type Selection } from './selection';
 import type { Shown } from './useView';
+import { useZoom } from './useZoom';
+import { ZoomButtons } from './ZoomButtons';
 
 interface ContentsProps {
   shown: Shown;
@@ -28,6 +30,7 @@ interface ContentsProps {
 export function Contents(props: ContentsProps) {
   const { shown, isFixed, sets, outcomes, selection } = props;
   const { onSelectionChange } = props;
+  const zoom = useZoom();
   const [sortBy, setSortBy] = useState<SortKey>('name');
   const [isReversed, setReversed] = useState(false);
   const items = useMemo(
@@ -79,6 +82,7 @@ export function Contents(props: ContentsProps) {
             </button>
           </>
         )}
+        <ZoomButtons zoom={zoom} />
       </div>
       {items.length === 0 ? (
         <p className="hint">{props.emptyText}</p>
@@ -89,6 +93,7 @@ export function Contents(props: ContentsProps) {
           folderPath={shown.path}
           items={items}
           isFixed={isFixed ?? false}
+          zoom={zoom}
           selection={selection}
           cutPaths={props.cutPaths}
           onSelect={(path, options) => {

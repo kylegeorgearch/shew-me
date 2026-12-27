@@ -3,6 +3,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type CSSProperties,
   type DragEvent,
   type HTMLAttributes,
   type KeyboardEvent,
@@ -15,15 +16,12 @@ import {
   useDropTarget,
   type DropItems,
 } from './dragging';
-import {
-  gridLayout,
-  keepInPlace,
-  moveSelection,
-  TILE_HEIGHT,
-} from './gridLayout';
+import { gridLayout, keepInPlace, moveSelection, tileSize } from './gridLayout';
 import { choose, type Item } from './items';
+import { tileSideFor } from './Picture';
 import type { SelectOptions, Selection } from './selection';
 import { Tile } from './Tile';
+import type { Zoom } from './useZoom';
 
 interface GridProps {
   /** The folder it's all in. Missing if it came from many folders. */
@@ -31,6 +29,7 @@ interface GridProps {
   items: Item[];
   /** Nothing can be moved out of here. */
   isFixed: boolean;
+  zoom: Zoom;
   selection: Selection;
   /** Folders and designs waiting to be pasted somewhere else. */
   cutPaths: ReadonlySet<string>;
@@ -44,7 +43,7 @@ interface GridProps {
 const optionId = (index: number) => `item-${index}`;
 
 export function DesignGrid(props: GridProps) {
-  const { items, selection, cutPaths, onSelect } = props;
+  const { items, selection, cutPaths, onSelect, zoom } = props;
   const { onOpenFolder, onOpenDesign } = props;
   const firstClick = useDoubleClick(onOpenDesign);
   const scroller = useRef<HTMLDivElement>(null);
@@ -61,26 +60,32 @@ export function DesignGrid(props: GridProps) {
     return () => observer.disconnect();
   }, []);
 
-  const layout = gridLayout(width, height, scrollTop, items.length);
+  const tile = tileSize(zoom.height);
+  const tileHeight = tile.height;
+  const layout = gridLayout(tile, width, height, scrollTop, items.length);
   const { columns, start, end } = layout;
   const selectedIndex = items.findIndex(
     (item) => item.path === selection.focus,
   );
 
   // Opening the details pane makes the grid narrower, for example.
-  const lastColumns = useRef(columns);
+  const lastRows = useRef({ columns, tileHeight });
   useLayoutEffect(() => {
-    const before = lastColumns.current;
-    if (before === columns) return;
-    lastColumns.current = columns;
-    scroller.current!.scrollTop = keepInPlace(
+    const before = lastRows.current;
+    if (before.columns === columns && before.tileHeight === tileHeight) return;
+    const after = { columns, tileHeight };
+    lastRows.current = after;
+    const element = scroller.current!;
+    element.scrollTop = keepInPlace(
       scrollTop,
       height,
       selectedIndex,
       before,
-      columns,
+      after,
     );
-  }, [columns, scrollTop, height, selectedIndex, lastColumns]);
+    // Now, not after the wrong tiles have been drawn.
+    setScrollTop(element.scrollTop);
+  }, [columns, tileHeight, scrollTop, height, selectedIndex, lastRows]);
 
   // Show what was just selected, whether with the keyboard or because it was
   // created, renamed or moved here. Sorting doesn't scroll to it again.
@@ -89,13 +94,13 @@ export function DesignGrid(props: GridProps) {
     if (selection.focus === lastShown.current) return;
     if (selectedIndex < 0 || height === 0) return;
     lastShown.current = selection.focus;
-    const top = Math.floor(selectedIndex / columns) * TILE_HEIGHT;
+    const top = Math.floor(selectedIndex / columns) * tileHeight;
     const element = scroller.current!;
     if (top < element.scrollTop) element.scrollTop = top;
-    else if (top + TILE_HEIGHT > element.scrollTop + height) {
-      element.scrollTop = top + TILE_HEIGHT - height;
+    else if (top + tileHeight > element.scrollTop + height) {
+      element.scrollTop = top + tileHeight - height;
     }
-  }, [selection.focus, selectedIndex, columns, height, lastShown]);
+  }, [selection.focus, selectedIndex, columns, tileHeight, height, lastShown]);
 
   const unread = items
     .slice(start, end)
@@ -128,6 +133,8 @@ export function DesignGrid(props: GridProps) {
     onSelect(items[next]!.path, { extend: event.shiftKey });
   };
 
+  // The usual pictures would be blurry.
+  const side = zoom.isBigger ? tileSideFor(zoom.height) : undefined;
   const isSelectedDrawn = selectedIndex >= start && selectedIndex < end;
   return (
     <div
@@ -140,11 +147,12 @@ export function DesignGrid(props: GridProps) {
         isSelectedDrawn ? optionId(selectedIndex) : undefined
       }
       tabIndex={0}
+      style={{ '--picture': `${zoom.height}px` } as CSSProperties}
       onKeyDown={onKeyDown}
       onClick={(event) => {
         // Clicking a gap between tiles, not a tile.
-        const tile = (event.target as Element).closest('.tile');
-        if (!tile) props.onSelectNone();
+        const clicked = (event.target as Element).closest('.tile');
+        if (!clicked) props.onSelectNone();
       }}
       onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
     >
@@ -164,8 +172,8 @@ export function DesignGrid(props: GridProps) {
             'aria-posinset': index + 1,
             style: {
               width: layout.columnWidth,
-              height: TILE_HEIGHT,
-              transform: `translate(${(index % columns) * layout.columnWidth}px, ${Math.floor(index / columns) * TILE_HEIGHT}px)`,
+              height: tileHeight,
+              transform: `translate(${(index % columns) * layout.columnWidth}px, ${Math.floor(index / columns) * tileHeight}px)`,
             },
             onClick: (event: MouseEvent) => {
               const toggle = event.ctrlKey || event.metaKey;
@@ -220,7 +228,7 @@ export function DesignGrid(props: GridProps) {
                 .join(' ')}
               title={item.design.name}
             >
-              <Tile item={item} />
+              <Tile item={item} side={side} />
             </div>
           );
         })}

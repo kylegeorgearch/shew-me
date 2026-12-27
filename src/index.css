@@ -253,6 +253,7 @@ ol {
 
 .contents-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   padding: 6px 12px;
@@ -278,6 +279,16 @@ select {
   border: 1px solid var(--border);
   border-radius: 6px;
   padding: 4px 6px;
+}
+
+.zoom {
+  display: flex;
+  gap: 4px;
+}
+
+.contents-bar .zoom button {
+  display: flex;
+  width: auto;
 }
 
 .grid {
@@ -307,7 +318,8 @@ select {
 }
 
 .picture {
-  height: 168px;
+  /* Set by the zoom buttons. */
+  height: var(--picture);
   margin-bottom: 6px;
   padding: 8px;
   border-radius: 6px;
@@ -331,6 +343,7 @@ select {
   width: 100%;
   height: 100%;
   object-fit: contain;
+  background: center / contain no-repeat;
 }
 
 .picture.reading {
@@ -353,8 +366,8 @@ select {
 
 .folder-picture::before {
   content: '';
-  width: 104px;
-  height: 78px;
+  width: calc(var(--picture) * 0.62);
+  aspect-ratio: 4 / 3;
   border-radius: 4px 8px 8px 8px;
   background: #d9a54f;
   box-shadow: inset 0 14px 0 -4px #c18c38;

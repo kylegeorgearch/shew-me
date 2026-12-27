@@ -4,28 +4,36 @@ import { api, type DesignFile } from './api';
 /** Drawing every possible size would mean waiting each time it changes. */
 const SIDES = [900, 1400, 2000];
 
+/** Smaller, as there are many of these at once. */
+const TILE_SIDES = [512, 900];
+
 /** How big a picture to draw, so that it's sharp when shown this big. */
-export function sideFor(shown: number) {
+export const sideFor = (shown: number) => enough(SIDES, shown);
+
+export const tileSideFor = (shown: number) => enough(TILE_SIDES, shown);
+
+function enough(sides: number[], shown: number) {
   const needed = shown * window.devicePixelRatio;
-  return SIDES.find((side) => side >= needed) ?? SIDES.at(-1)!;
+  return sides.find((side) => side >= needed) ?? sides.at(-1)!;
 }
 
 interface PictureProps {
   design: DesignFile;
-  /** The length of its longest side, in pixels. */
-  side: number;
+  /** The length of its longest side, in pixels. Missing for the thumbnail. */
+  side: number | undefined;
   alt: string;
 }
 
 /**
- * A picture of a design, bigger than its thumbnail. Give each design its own
- * `key`, so the last one isn't left on screen.
+ * A picture of a design. Give each design its own `key`, so the last one isn't
+ * left on screen.
  */
 export function Picture({ design, side, alt }: PictureProps) {
-  const source = api.picture(design, side);
+  const thumbnail = api.thumbnail(design);
+  const source = side === undefined ? thumbnail : api.picture(design, side);
   const [loaded, setLoaded] = useState<string>();
   // Something else is ready sooner, so show it in the meantime.
-  const meantime = loaded ?? api.thumbnail(design);
+  const meantime = loaded ?? thumbnail;
   return (
     <img
       key={source}
@@ -33,7 +41,10 @@ export function Picture({ design, side, alt }: PictureProps) {
       alt={alt}
       draggable={false}
       style={{
-        backgroundImage: loaded === source ? 'none' : `url("${meantime}")`,
+        backgroundImage:
+          loaded === source || meantime === source
+            ? 'none'
+            : `url("${meantime}")`,
       }}
       onLoad={() => setLoaded(source)}
     />
