@@ -53,11 +53,41 @@ fn reads_hus_files() {
 }
 
 #[test]
-fn reads_hus_files_with_the_other_start() {
+fn reads_hus_files_with_other_starts() {
     let mut data = long_design().build();
     let expected = read(&data).unwrap();
-    data[..4].copy_from_slice(&[0x5D, 0xFC, 0xC8, 0x00]);
-    assert_eq!(read(&data).unwrap(), expected);
+    for start in [[0x5D, 0xFC, 0xC8, 0x00], [0x20, 0x4E, 0xC8, 0x00]] {
+        data[..4].copy_from_slice(&start);
+        assert_eq!(read(&data).unwrap(), expected);
+    }
+}
+
+#[test]
+fn carries_on_after_unknown_steps_that_go_nowhere() {
+    let design = |odd: &[u8]| {
+        let start = HusBuilder::hus(&[3, 1]).stitch(10, 0);
+        odd.iter()
+            .fold(start, |design, &kind| design.step(kind, 0, 0))
+            .stitch(0, -20)
+            .colour_change()
+            .stitch(5, 5)
+            .build()
+    };
+    let expected = read(&design(&[])).unwrap();
+    assert_eq!(read(&design(&[0x82, 0x00, 0xFF])).unwrap(), expected);
+}
+
+#[test]
+fn stops_at_unknown_steps_that_go_somewhere() {
+    let builder = HusBuilder::hus(&[3]).stitch(10, 0).step(0x82, 5, 5);
+    for data in [
+        builder.clone().stitch(1, 1).build(),
+        builder.stitch(1, 1).without_end(),
+    ] {
+        let design = read(&data).unwrap();
+        assert_eq!(design.stitch_count(), 1);
+        assert!(design.truncated);
+    }
 }
 
 #[test]
