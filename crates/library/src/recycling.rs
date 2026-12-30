@@ -96,7 +96,7 @@ fn delete_each(
 
 /// Moves a file or folder to the Recycle Bin, then its colour lists. Returns any
 /// lists that couldn't go, or why the file itself couldn't.
-fn recycle_design(
+pub(crate) fn recycle_design(
     path: &Path,
     lists: &[PathBuf],
     move_to_bin: impl Fn(&Path) -> Result<(), String>,
@@ -118,7 +118,7 @@ pub(crate) fn recycle(path: &Path) -> Result<(), Failure> {
     recycle_with(path, move_to_bin)
 }
 
-fn recycle_with(
+pub(crate) fn recycle_with(
     path: &Path,
     move_to_bin: impl Fn(&Path) -> Result<(), String>,
 ) -> Result<(), Failure> {

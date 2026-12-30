@@ -10,7 +10,7 @@ use shew_design::{Design, Fingerprint, read_colour_list, render, write_pes};
 use crate::{archive, colour_lists};
 
 /// Real designs are far smaller than this.
-const MAX_FILE_SIZE: u64 = 64 * 1024 * 1024;
+pub(crate) const MAX_FILE_SIZE: u64 = 64 * 1024 * 1024;
 
 /// A thousand colours fit easily, even with long names.
 const MAX_COLOUR_LIST_SIZE: u64 = 256 * 1024;
@@ -131,7 +131,7 @@ pub fn picture(path: &Path, side: u32) -> io::Result<Option<Vec<u8>>> {
 }
 
 /// Returns `None` if the file is bigger than `limit`.
-fn read_file(path: &Path, limit: u64) -> io::Result<Option<Vec<u8>>> {
+pub(crate) fn read_file(path: &Path, limit: u64) -> io::Result<Option<Vec<u8>>> {
     if let Some((zip, inside)) = archive::split(path) {
         return archive::read(zip, inside, limit);
     }

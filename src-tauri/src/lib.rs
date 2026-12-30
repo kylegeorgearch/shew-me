@@ -76,6 +76,8 @@ pub fn run() {
             commands::check_name,
             commands::convert,
             commands::undo_conversion,
+            commands::zip_extras,
+            commands::undo_zip_extras,
             commands::progress,
             commands::cancel,
             commands::stop_and_close,

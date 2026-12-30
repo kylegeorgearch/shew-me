@@ -22,6 +22,7 @@ mod recycling;
 mod scan;
 mod search;
 mod task;
+mod zip_extras;
 
 pub use archive::{archive_of, is_in_archive};
 pub use browse::{
@@ -43,6 +44,7 @@ pub use recycling::DeleteReport;
 pub use scan::{Found, ScanProgress};
 pub use search::Query;
 pub use task::Progress;
+pub use zip_extras::{ZipReport, ZippedSet, ZipsUndone};
 
 use std::fs::Metadata;
 use std::path::PathBuf;

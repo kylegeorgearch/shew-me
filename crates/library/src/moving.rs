@@ -162,7 +162,7 @@ pub(crate) enum Outcome {
 
 pub(crate) struct Finished {
     /// Where it is now.
-    to: PathBuf,
+    pub(crate) to: PathBuf,
     /// The files that went with it.
     with: Vec<Move>,
     /// Those that should have, but couldn't.

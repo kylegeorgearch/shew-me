@@ -113,6 +113,11 @@ To remove it, use **Settings > Apps**. Designs are never touched.
 - [ ] Unzip with "Move the zip file to the Recycle Bin afterwards" ticked
 - [ ] A zip file with a password says that it needs one
 
+**Finding duplicates**
+- [ ] Each set of matching designs is on its own row
+- [ ] “Zip all but one of each…” makes one zip file for each set in a folder called “duplicates”. The other copies are in the Recycle Bin, and one Undo puts everything back
+- [ ] Do the same on the USB drive. If it has no Recycle Bin, the designs stay where they are and it says why
+
 **Converting to PES**
 - [ ] Convert a DST and a HUS file. Both open in the embroidery program, the right size and the right way up
 - [ ] The embroidery machine reads a converted file, shows its picture, and stops at each colour

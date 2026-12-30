@@ -103,6 +103,89 @@ test('shows each set on its own row', async () => {
   vi.restoreAllMocks();
 });
 
+test('zips all but one of each, and undoes it', async () => {
+  const zipped = ['rose', 'tulip'].map((name) => ({
+    zip: `/A/duplicates/${name}.zip`,
+    designs: [
+      { from: `/A/B/${name}.pes`, inside: `B/${name}.pes`, modified: 1 },
+    ],
+    lists: [],
+  }));
+  vi.mocked(api.zipExtras).mockImplementation(async () => {
+    files = ['/A/rose.pes', '/A/tulip.pes'];
+    return { zipped, newFolder: '/A/duplicates', failed: [], cancelled: false };
+  });
+  vi.mocked(api.undoZipExtras)
+    .mockResolvedValueOnce({
+      putBack: ['/A/B/rose.pes'],
+      failed: [{ path: '/A/C/tulip.pes', message: 'it is in use' }],
+      cancelled: false,
+      left: zipped.slice(1),
+    })
+    .mockResolvedValueOnce({
+      putBack: ['/A/C/tulip.pes'],
+      failed: [],
+      cancelled: false,
+      left: [],
+    });
+  const user = await findDuplicates();
+  await user.click(button('Zip all but one of each…'));
+  const dialog = screen.getByRole('dialog', { name: 'Zip 2 extra copies?' });
+  expect(dialog).toHaveTextContent(
+    'The others go into 2 zip files, one for each set, in a folder called “duplicates” in “A”.',
+  );
+  expect(dialog).not.toHaveTextContent('Look again');
+  await user.click(within(dialog).getByRole('button', { name: 'Zip' }));
+  expect(api.zipExtras).toHaveBeenCalledWith('/A', [
+    ['/A/rose.pes', '/A/B/rose.pes'],
+    ['/A/tulip.pes', '/A/C/tulip.pes'],
+  ]);
+  const status = screen.getByRole('status');
+  expect(status).toHaveTextContent(
+    'Put 2 extra copies into 2 zip files in “duplicates”.',
+  );
+  await vi.waitFor(() => expect(tiles()).toEqual([]));
+
+  await user.click(button('Undo'));
+  expect(api.undoZipExtras).toHaveBeenLastCalledWith(zipped, '/A/duplicates');
+  expect(status).toHaveTextContent(
+    'Undone: 1 design put back. 1 item couldn’t be put back. tulip.pes: it is in use.',
+  );
+  // What failed can be tried again.
+  await user.click(button('Undo'));
+  expect(vi.mocked(api.undoZipExtras).mock.lastCall![0]).toEqual(
+    zipped.slice(1),
+  );
+  expect(button('Undo')).toBeDisabled();
+});
+
+test('says if there are more sets than can be zipped at once', async () => {
+  vi.mocked(api.findDuplicates).mockResolvedValue({
+    stopped: false,
+    sets: [named('rose')],
+    totals: { sets: 2, extra: 2, extraBytes: 2000 },
+  });
+  const user = userEvent.setup();
+  render(<App />);
+  await vi.waitFor(() => expect(button('Find duplicates')).toBeEnabled());
+  await user.click(button('Find duplicates'));
+  await user.click(
+    await screen.findByRole('button', { name: 'Zip all but one of each…' }),
+  );
+  expect(screen.getByRole('dialog')).toHaveTextContent(
+    'This only does the sets that are shown.',
+  );
+  vi.mocked(api.zipExtras).mockImplementation(async () => {
+    files = ['/A/rose.pes'];
+    return { zipped: [], newFolder: null, failed: [], cancelled: false };
+  });
+  await user.click(button('Zip'));
+  expect(
+    await screen.findByText('0 sets left. Look again to find more.'),
+  ).toBeVisible();
+  expect(screen.queryByText('No duplicates found.')).toBeNull();
+});
+
 test('warns before deleting every copy', async () => {
   const user = await findDuplicates();
   const roses = screen.getAllByRole('option', { name: /rose/ });

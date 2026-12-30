@@ -11,12 +11,15 @@ export interface Duplicates extends Lookup {
   sets: DesignFile[][];
   /** Missing until everything has been compared. */
   totals?: DuplicatesReport['totals'] | undefined;
+  /** There were too many sets to show them all. */
+  hasMore: boolean;
   /** Designs and folders looked at so far. */
   looked: { designs: number; folders: number; unopened: number };
 }
 
 const NOTHING_FOUND: Duplicates = {
   sets: [],
+  hasMore: false,
   looked: { designs: 0, folders: 0, unopened: 0 },
   status: 'looking',
 };
@@ -36,7 +39,8 @@ async function look(
     sameness,
     (looked) => update({ looked }),
   );
-  return stopped ? { status: 'stopped' } : { status: 'done', sets, totals };
+  if (stopped) return { status: 'stopped' };
+  return { status: 'done', sets, totals, hasMore: totals.sets > sets.length };
 }
 
 /** Finds matching designs in a folder and every folder inside it. */
