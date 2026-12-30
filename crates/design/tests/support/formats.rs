@@ -181,17 +181,36 @@ pub fn emd(steps: &[Step]) -> Vec<u8> {
     data
 }
 
+pub const SHV_START: &[u8; 0x56] =
+    b"Embroidery disk created using software licensed from Viking Sewing Machines AB, Sweden";
+
 /// There's no command to trim. Colours are numbers in the palette.
 pub fn shv(name: &str, colours: &[u8], steps: &[Step]) -> Vec<u8> {
-    let mut data = b"Embroidery disk created using software licensed from Viking Sewing \
-        Machines AB, Sweden"
-        .to_vec();
-    assert_eq!(data.len(), 0x56);
+    shv_with(SHV_START, (4, 5), name, colours, steps)
+}
+
+/// The size is that of the picture at the start.
+pub fn shv_with(
+    start: &[u8; 0x56],
+    (width, height): (u16, u16),
+    name: &str,
+    colours: &[u8],
+    steps: &[Step],
+) -> Vec<u8> {
+    let mut data = start.to_vec();
     data.push(name.len() as u8);
     data.extend(name.bytes());
-    let (width, height) = (4, 5);
-    data.extend([width, height]);
-    data.extend([0; 4 * 3 + 4]);
+    if let (Ok(width), Ok(height)) = (u8::try_from(width), u8::try_from(height)) {
+        data.extend([width, height]);
+        data.extend([width / 2, height / 2].repeat(2));
+    } else {
+        data.extend([255, 255, 1]);
+        let middle = [width / 2, height / 2];
+        let places = [[width, height], middle, middle];
+        data.extend(places.iter().flatten().flat_map(|n| n.to_be_bytes()));
+    }
+    let picture = usize::from(width) * usize::from(height).div_ceil(2);
+    data.resize(data.len() + picture, 0x77);
     data.push(colours.len() as u8);
     data.extend([0; 18]);
     let sections: Vec<Vec<u8>> = steps

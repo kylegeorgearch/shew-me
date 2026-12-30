@@ -129,6 +129,27 @@ fn special_formats_give_the_same_design() {
 }
 
 #[test]
+fn reads_every_kind_of_shv_file() {
+    let steps = [Jump(50, 60), Stitch(10, 0), Change, Stitch(5, -10)];
+    let expected = read_as("shv", &shv("Rose", &[3, 5], &steps)).unwrap();
+    let words =
+        b"This is an SHV format embroidery file: please view the thumbnail image for more detail";
+    for start in [SHV_START, words, &[0; 0x56]] {
+        for size in [(4, 5), (255, 255), (159, 259), (300, 7)] {
+            let data = shv_with(start, size, "Rose", &[3, 5], &steps);
+            assert_eq!(read_as("shv", &data).unwrap(), expected, "{size:?}");
+        }
+    }
+}
+
+#[test]
+fn a_blank_shv_file_is_not_a_design() {
+    for length in [0x56, 0x60, 5000] {
+        assert!(read_as("shv", &vec![0; length]).is_err(), "{length}");
+    }
+}
+
+#[test]
 fn every_extension_is_tested_and_can_be_read() {
     let tested: Vec<_> = every_format()
         .into_iter()

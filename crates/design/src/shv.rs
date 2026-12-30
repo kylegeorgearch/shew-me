@@ -10,8 +10,13 @@ use crate::reader::{Reader, clean_text};
 use crate::sewing::{Sewing, Trims};
 use crate::{Design, Error, Rgb, Thread};
 
-/// Disks also have menu files that start with this.
-const START: &[u8] = b"Embroidery disk created using software licensed from Viking";
+/// What the first part says depends on the program that wrote it. Disks also
+/// have menu files that start with the first of these.
+const STARTS: [&[u8]; 3] = [
+    b"Embroidery disk created using software licensed from Viking",
+    b"This is an SHV format embroidery file",
+    &[0; HEADER],
+];
 const HEADER: usize = 0x56;
 
 const COLOURS: [(u32, &str, &str); 43] = [
@@ -61,11 +66,14 @@ const COLOURS: [(u32, &str, &str); 43] = [
 ];
 
 pub(crate) fn read(data: &[u8]) -> Result<Design, Error> {
-    if !data.starts_with(START) {
+    if !STARTS.iter().any(|start| data.starts_with(start)) {
         return Err(Error::UnknownFormat);
     }
     let mut reader = Reader::at(data, HEADER);
     let header = read_header(&mut reader).ok_or(Error::Damaged("the header is incomplete"))?;
+    if header.threads.is_empty() {
+        return Err(Error::Damaged("it has no threads"));
+    }
 
     let mut sewing = Sewing::new(Trims::Marked);
     let mut lengths = header.lengths.iter().copied();
@@ -114,12 +122,26 @@ struct Header {
     lengths: Vec<u32>,
 }
 
+/// Also skips where the middle of the picture is, which is stored twice.
+fn read_picture_size(reader: &mut Reader) -> Option<(usize, usize)> {
+    let (width, height, next) = (reader.u8()?, reader.u8()?, reader.u8()?);
+    // One byte can't hold more than 255, so the real size of a big picture
+    // comes after. For one that really is 255 by 255, the middle would be 127.
+    if (width, height, next) == (255, 255, 1) {
+        let size = (reader.u16_be()?.into(), reader.u16_be()?.into());
+        reader.skip(8)?;
+        return Some(size);
+    }
+    reader.skip(3)?;
+    Some((width.into(), height.into()))
+}
+
 fn read_header(reader: &mut Reader) -> Option<Header> {
     let length = reader.u8()?;
     let name = clean_text(reader.bytes(usize::from(length))?);
-    let (width, height) = (usize::from(reader.u8()?), usize::from(reader.u8()?));
+    let (width, height) = read_picture_size(reader)?;
     // The picture has two dots in each byte.
-    reader.skip(height.div_ceil(2) * width + 4)?;
+    reader.skip(height.div_ceil(2).checked_mul(width)?)?;
     let count = reader.u8()?;
     reader.skip(18)?;
     let (mut threads, mut lengths) = (Vec::new(), Vec::new());
