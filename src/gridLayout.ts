@@ -12,30 +12,55 @@ export function tileSize(pictureHeight: number): TileSize {
 /** Rows drawn beyond each edge, so scrolling doesn't show gaps. */
 const SPARE_ROWS = 2;
 
+/** How many tiles fit side by side. */
+export function columnsIn(width: number, tile: TileSize) {
+  return Math.max(1, Math.floor(width / tile.width));
+}
+
+/**
+ * The index of the first tile in each row. `startsGroup` says which tiles have
+ * to start a new row, even if there's space left in the one before.
+ */
+export function rowStarts(
+  count: number,
+  columns: number,
+  startsGroup: (index: number) => boolean = () => false,
+) {
+  const rows: number[] = [];
+  for (let index = 0; index < count; index += 1) {
+    const last = rows.at(-1);
+    if (last === undefined || index - last >= columns || startsGroup(index)) {
+      rows.push(index);
+    }
+  }
+  return rows;
+}
+
+/** Which row a tile is in. */
+export function rowOf(rows: number[], index: number) {
+  let [low, high] = [0, rows.length - 1];
+  while (low < high) {
+    const middle = Math.ceil((low + high) / 2);
+    if (rows[middle]! <= index) low = middle;
+    else high = middle - 1;
+  }
+  return low;
+}
+
 /** Works out which tiles to draw. Drawing only those keeps big folders fast. */
 export function gridLayout(
-  tile: TileSize,
-  width: number,
+  tileHeight: number,
   height: number,
   scrollTop: number,
+  rows: number[],
   count: number,
 ) {
-  const columns = Math.max(1, Math.floor(width / tile.width));
-  const rows = Math.ceil(count / columns);
-  const firstRow = Math.max(
-    0,
-    Math.floor(scrollTop / tile.height) - SPARE_ROWS,
-  );
-  const lastRow = Math.min(
-    rows,
-    Math.ceil((scrollTop + height) / tile.height) + SPARE_ROWS,
-  );
+  const firstRow = Math.max(0, Math.floor(scrollTop / tileHeight) - SPARE_ROWS);
+  const lastRow = Math.ceil((scrollTop + height) / tileHeight) + SPARE_ROWS;
   return {
-    columns,
-    columnWidth: width / columns,
-    totalHeight: rows * tile.height,
-    start: Math.min(count, firstRow * columns),
-    end: Math.min(count, lastRow * columns),
+    totalHeight: rows.length * tileHeight,
+    start: rows[firstRow] ?? count,
+    end: rows[lastRow] ?? count,
   };
 }
 
@@ -43,34 +68,33 @@ export function gridLayout(
 export function moveSelection(
   key: string,
   index: number,
-  columns: number,
+  rows: number[],
   count: number,
 ) {
   if (count === 0) return undefined;
-  const steps: Record<string, number> = {
-    ArrowLeft: -1,
-    ArrowRight: 1,
-    ArrowUp: -columns,
-    ArrowDown: columns,
-  };
   if (key === 'Home') return 0;
   if (key === 'End') return count - 1;
-  const step = steps[key];
-  if (step === undefined) return undefined;
+  if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(key)) {
+    return undefined;
+  }
   if (index < 0) return 0;
-  const next = index + step;
-  // Down from the last full row goes to the last tile, not nowhere.
-  if (next >= count) return key === 'ArrowDown' ? count - 1 : index;
-  return next < 0 ? index : next;
+  if (key === 'ArrowLeft') return Math.max(0, index - 1);
+  if (key === 'ArrowRight') return Math.min(count - 1, index + 1);
+  const from = rowOf(rows, index);
+  const to = from + (key === 'ArrowUp' ? -1 : 1);
+  if (to < 0) return index;
+  // Down from the last row, or to a shorter one, goes to the last tile there.
+  const last = (rows[to + 1] ?? count) - 1;
+  return Math.min(last, (rows[to] ?? count) + index - rows[from]!);
 }
 
 interface Rows {
-  columns: number;
+  rows: number[];
   tileHeight: number;
 }
 
 /**
- * Where to scroll to when the columns or the size of the tiles change, so that
+ * Where to scroll to when the rows or the size of the tiles change, so that
  * what the user is looking at stays put: the selected tile if it's on screen, or
  * else the first one that is.
  */
@@ -81,14 +105,14 @@ export function keepInPlace(
   before: Rows,
   after: Rows,
 ) {
-  const top = (index: number, { columns, tileHeight }: Rows) =>
-    Math.floor(index / columns) * tileHeight;
+  const top = (index: number, { rows, tileHeight }: Rows) =>
+    rowOf(rows, index) * tileHeight;
   const isOnScreen =
     selected >= 0 &&
     top(selected, before) + before.tileHeight > scrollTop &&
     top(selected, before) < scrollTop + height;
   const index = isOnScreen
     ? selected
-    : Math.floor(scrollTop / before.tileHeight) * before.columns;
+    : (before.rows[Math.floor(scrollTop / before.tileHeight)] ?? 0);
   return Math.max(0, scrollTop + top(index, after) - top(index, before));
 }

@@ -114,6 +114,14 @@ export function arrangeSets(sets: DesignFile[][], maxSize: number): Item[] {
   );
 }
 
+/** Whether an item is the first of a set of matching designs. */
+export function startsSet(items: Item[], index: number) {
+  const setOf = (item?: Item) =>
+    item?.kind === 'design' ? item.set : undefined;
+  const set = setOf(items[index]);
+  return set !== undefined && set !== setOf(items[index - 1]);
+}
+
 /** Folders and designs the user has chosen to do something with. */
 export interface Chosen {
   paths: string[];

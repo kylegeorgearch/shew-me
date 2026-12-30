@@ -326,8 +326,14 @@ select {
   background: var(--fabric);
 }
 
-.tile.odd-set:not([aria-selected='true']) {
-  background: var(--hover);
+/* Between two sets of matching designs. */
+.set-line {
+  position: absolute;
+  /* Tiles have a border that would cover it. */
+  z-index: 1;
+  right: 0;
+  left: 0;
+  border-top: 1px solid var(--border);
 }
 
 .set-label {
