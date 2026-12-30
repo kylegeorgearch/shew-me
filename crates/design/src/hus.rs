@@ -12,8 +12,9 @@ use crate::unpack::unpack;
 use crate::{Design, Error, Rgb, Thread};
 
 const HUS: [u8; 4] = [0x5B, 0xAF, 0xC8, 0x00];
-/// Some programs start HUS files with this instead. The rest is the same.
-const OTHER_HUS: [u8; 4] = [0x5D, 0xFC, 0xC8, 0x00];
+/// Some programs start HUS files with one of these instead. The rest is the
+/// same.
+const OTHER_HUS: [[u8; 4]; 2] = [[0x5D, 0xFC, 0xC8, 0x00], [0x20, 0x4E, 0xC8, 0x00]];
 const VIP: [u8; 4] = [0x5D, 0xFC, 0x90, 0x01];
 
 const PLACES: usize = 20;
@@ -85,8 +86,9 @@ const SCRAMBLE: [u8; 400] = [
 ];
 
 pub(crate) fn matches(data: &[u8]) -> bool {
-    [HUS, OTHER_HUS, VIP]
+    [HUS, VIP]
         .iter()
+        .chain(&OTHER_HUS)
         .any(|start| data.starts_with(start))
 }
 
@@ -125,6 +127,7 @@ pub(crate) fn read(data: &[u8]) -> Result<Design, Error> {
 
     let mut sewing = Sewing::new(Trims::Marked);
     let mut has_end = false;
+    let mut makes_sense = true;
     for ((kind, dx), up) in kinds.iter().zip(&across).zip(&up) {
         let (dx, dy) = (i32::from(*dx as i8), -i32::from(*up as i8));
         match kind {
@@ -142,10 +145,17 @@ pub(crate) fn read(data: &[u8]) -> Result<Design, Error> {
                 has_end = true;
                 break;
             }
-            _ => break,
+            // Real designs have a few of other kinds, which don't go anywhere.
+            // Some look like whatever was in memory at the time.
+            _ if (dx, dy) == (0, 0) => {}
+            _ => {
+                makes_sense = false;
+                break;
+            }
         }
     }
-    let is_whole = has_end || [kinds, across, up].iter().all(|list| list.len() == steps);
+    let is_whole =
+        has_end || makes_sense && [kinds, across, up].iter().all(|list| list.len() == steps);
 
     let (format, threads) = if is_vip {
         ("VIP", read_vip_threads(data, colours))
