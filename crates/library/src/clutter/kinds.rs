@@ -173,7 +173,8 @@ fn may_be_wanted_inside(path: &Path) -> bool {
     .iter()
     .any(|mark| start.starts_with(mark));
     // Anything else means that it looked like a design.
-    is_known || !matches!(shew_design::read(&start), Err(Error::UnknownFormat))
+    let design = shew_design::read(&start);
+    is_known || !matches!(design, Err(Error::UnknownFormat | Error::Blank))
 }
 
 fn start_of(path: &Path) -> Option<Vec<u8>> {

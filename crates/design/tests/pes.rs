@@ -171,7 +171,7 @@ fn a_design_without_stitches_has_no_size() {
 
 #[test]
 fn rejects_other_files() {
-    for data in [&b""[..], b"#PE", b"PK\x03\x04", b"hello world"] {
+    for data in [&b"#PE"[..], b"PK\x03\x04", b"hello world"] {
         assert_eq!(read(data), Err(Error::UnknownFormat));
     }
 }

@@ -194,9 +194,12 @@ fn notices_missing_pcs_stitches() {
 }
 
 #[test]
-fn a_blank_shv_file_is_not_a_design() {
-    for length in [0x56, 0x60, 5000] {
-        assert!(read_as("shv", &vec![0; length]).is_err(), "{length}");
+fn says_when_a_file_is_blank() {
+    for extension in EXTENSIONS {
+        for length in [0, 1, 0x56, 0x60, 5000] {
+            let blank = read_as(extension, &vec![0; length]);
+            assert_eq!(blank.unwrap_err(), Error::Blank, "{extension} {length}");
+        }
     }
 }
 

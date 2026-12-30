@@ -178,6 +178,8 @@ impl Design {
 pub enum Error {
     /// Not a kind of design file this library can read.
     UnknownFormat,
+    /// There's nothing in it, or only zeros.
+    Blank,
     /// Recognised, but too damaged to read.
     Damaged(&'static str),
 }
@@ -186,6 +188,7 @@ impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Error::UnknownFormat => write!(f, "this is not a design file we can read"),
+            Error::Blank => write!(f, "the file is blank, so you'll need another copy of it"),
             Error::Damaged(what) => write!(f, "this design file is damaged: {what}"),
         }
     }
@@ -206,6 +209,10 @@ pub const WITHOUT_COLOURS: [&str; 8] = ["dst", "exp", "jpx", "emd", "tap", "t01"
 /// Reads a design, using its file extension if there's nothing inside to say
 /// what kind it is.
 pub fn read_as(extension: &str, data: &[u8]) -> Result<Design, Error> {
+    // Often left behind when copying went wrong.
+    if data.iter().all(|&byte| byte == 0) {
+        return Err(Error::Blank);
+    }
     if pes::matches(data) {
         return pes::read(data);
     }

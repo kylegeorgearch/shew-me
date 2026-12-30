@@ -142,13 +142,7 @@ fn recognises_files_without_a_header() {
 #[test]
 fn other_files_are_not_mistaken_for_designs() {
     let text = "This is a letter about sewing. ".repeat(100);
-    for data in [
-        text.as_bytes(),
-        &[0; 5000],
-        b"LA:",
-        &b"LA: short header\r".repeat(40),
-        &[],
-    ] {
+    for data in [text.as_bytes(), b"LA:", &b"LA: short header\r".repeat(40)] {
         assert_eq!(read(data).unwrap_err(), Error::UnknownFormat);
     }
 }
