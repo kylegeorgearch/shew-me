@@ -1,12 +1,14 @@
 import { Modal } from './Modal';
-import { RELEASES } from './releases';
+import { COMMIT, RELEASES } from './releases';
 
 /** Says which version this is, and what's in it and those before it. */
 export function AboutDialog({ onClose }: { onClose: () => void }) {
   const [current, ...older] = RELEASES;
   return (
     <Modal title="About Shew Me" onCancel={onClose}>
-      <p>You have version {current.version}.</p>
+      <p>
+        You have version {current.version} ({COMMIT}).
+      </p>
       <div className="releases">
         <h3>
           {older.length > 0 ? 'What’s new in this version' : 'What it can do'}
