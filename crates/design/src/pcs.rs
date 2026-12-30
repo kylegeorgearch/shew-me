@@ -1,9 +1,12 @@
 //! PCS, the older Pfaff format.
 //!
-//! Real colours, then nine bytes for each step: where it is, not how far it
-//! moves, and what it does. It's only recognised by its file extension.
+//! Real colours, the number of steps, then nine bytes for each: where it is, not
+//! how far it moves, and what it does. A small picture can come after them. It's
+//! only recognised by its file extension.
 //!
-//! The layout follows pyembroidery's reader (see THIRD_PARTY.md).
+//! The layout follows pyembroidery's reader (see THIRD_PARTY.md), apart from the
+//! number of steps and which colour each change is to. Those are from comparing
+//! real files with PES versions of the same designs.
 
 use crate::reader::Reader;
 use crate::sewing::{MAX_THREADS, Sewing, Trims};
@@ -33,28 +36,41 @@ pub(crate) fn read(data: &[u8]) -> Result<Design, Error> {
             code: None,
         })
         .collect();
-    if threads.len() < count || reader.skip(2).is_none() {
-        return Err(Error::Damaged("the stitches are missing"));
-    }
+    let steps = reader.u16().filter(|_| threads.len() == count);
+    let mut left = steps.ok_or(Error::Damaged("the stitches are missing"))?;
 
     let mut sewing = Sewing::new(Trims::FromJumps);
-    let mut is_whole = true;
-    while let Some(step) = reader.bytes(9) {
+    // The threads in the order they are used. Anything sewn before the first
+    // change uses the first one.
+    let mut used: Vec<Thread> = threads.first().cloned().into_iter().collect();
+    // What comes after the last step isn't sewing, but can look like it.
+    while left > 0 {
+        let Some(step) = reader.bytes(9) else {
+            break;
+        };
         let place = Point {
             x: tenths(&step[1..4]),
             y: -tenths(&step[5..8]),
         };
         match step[8] {
-            0 => sewing.stitch_at(place),
-            kind if kind & 0x01 != 0 => sewing.change_thread(),
-            kind if kind & 0x04 != 0 => sewing.jump_to(place),
-            _ => {
-                is_whole = false;
-                break;
+            0 | 2 => sewing.stitch_at(place),
+            4..=7 => sewing.jump_to(place),
+            1 | 3 => {
+                sewing.change_thread();
+                if used.len() > MAX_THREADS {
+                    return Err(Error::Damaged("it has too many thread changes"));
+                }
+                if !threads.is_empty() {
+                    used.push(threads[usize::from(step[0]) % threads.len()].clone());
+                }
+                // These aren't included in the number of steps.
+                continue;
             }
+            _ => break,
         }
+        left -= 1;
     }
-    sewing.into_design("PCS", &threads, !is_whole)
+    sewing.into_design("PCS", &used, left > 0)
 }
 
 /// A signed 24-bit number, in sixths of a millimetre.

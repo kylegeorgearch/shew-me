@@ -143,26 +143,39 @@ pub fn vp3(colours: &[[u8; 3]], steps: &[Step]) -> Vec<u8> {
 pub fn pcs(colours: &[[u8; 3]], steps: &[Step]) -> Vec<u8> {
     let mut data = vec![b'2', 3];
     data.extend((colours.len() as u16).to_le_bytes());
-    data.extend(colours.iter().flat_map(|&[r, g, b]| [r, g, b, 0]));
-    data.extend((steps.len() as u16).to_le_bytes());
+    // Stored backwards, as changes say which colour is next.
+    data.extend(colours.iter().rev().flat_map(|&[r, g, b]| [r, g, b, 0]));
     let mut needle = (0, 0);
     let mut write = |(dx, dy): (i8, i8), kind: u8| {
         needle = (needle.0 + i32::from(dx), needle.1 + i32::from(dy));
+        let mut step = Vec::new();
         for value in [needle.0, -needle.1] {
             assert_eq!(value % 5, 0);
-            data.push(0);
-            data.extend(&(value * 3 / 5).to_le_bytes()[..3]);
+            step.push(0);
+            step.extend(&(value * 3 / 5).to_le_bytes()[..3]);
         }
-        data.push(kind);
+        step.push(kind);
+        step
     };
+    let mut colour = colours.len() as u8;
+    let mut change = || {
+        colour -= 1;
+        vec![colour, 0, 0, 0, 0, 0, 0, 0, 3]
+    };
+    let mut written = change();
     for step in steps {
-        match *step {
+        written.extend(match *step {
             Step::Stitch(dx, dy) => write((dx, dy), 0),
             Step::Jump(dx, dy) => write((dx, dy), 4),
-            Step::Trim => (0..3).for_each(|_| write((0, 0), 4)),
-            Step::Change => write((0, 0), 1),
-        }
+            Step::Trim => (0..3).flat_map(|_| write((0, 0), 4)).collect(),
+            Step::Change => change(),
+        });
     }
+    let count = written.len() / 9 - colours.len();
+    data.extend((count as u16).to_le_bytes());
+    data.extend(written);
+    // Real files end with something that looks like a stitch at 0, 0.
+    data.extend([0; 14]);
     data
 }
 

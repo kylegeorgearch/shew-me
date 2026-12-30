@@ -143,6 +143,31 @@ fn reads_every_kind_of_shv_file() {
 }
 
 #[test]
+fn reads_every_kind_of_pcs_step() {
+    let steps = [Jump(50, 60), Stitch(10, 0), Change, Stitch(5, -10)];
+    let mut data = pcs(&[[1, 2, 3], [4, 5, 6]], &steps);
+    let expected = read_as("pcs", &data).unwrap();
+    // The steps start after two colours and the number of steps.
+    for step in data[14..].as_chunks_mut::<9>().0.iter_mut().take(5) {
+        step[8] = match step[8] {
+            0 => 2,
+            4 => 5,
+            other => other,
+        };
+    }
+    assert_eq!(read_as("pcs", &data).unwrap(), expected);
+}
+
+#[test]
+fn notices_missing_pcs_stitches() {
+    let data = pcs(&[[1, 2, 3]], &[Stitch(10, 0), Stitch(5, -10)]);
+    assert!(!read_as("pcs", &data).unwrap().truncated);
+    let cut = read_as("pcs", &data[..data.len() - 14 - 1]).unwrap();
+    assert!(cut.truncated);
+    assert_eq!(cut.stitch_count(), 1);
+}
+
+#[test]
 fn a_blank_shv_file_is_not_a_design() {
     for length in [0x56, 0x60, 5000] {
         assert!(read_as("shv", &vec![0; length]).is_err(), "{length}");
