@@ -251,17 +251,17 @@ pub(crate) fn read_sew(data: &[u8]) -> Result<Design, Error> {
         .collect();
 
     let mut sewing = Sewing::new(Trims::FromJumps);
-    read_steps(&mut sewing, stitches, |sewing, command, dx, dy| {
+    let has_end = read_steps(&mut sewing, stitches, |sewing, command, dx, dy| {
         match command {
             command if command & 1 != 0 => sewing.change_thread(),
             0x02 | 0x04 => sewing.jump(dx, dy),
-            0x10 => sewing.stitch(dx, dy),
+            // Pictures of the design can come after this.
+            0x10 => return Next::End,
             _ => return Next::Unknown,
         }
         Next::Step
     });
-    // How the end is marked isn't known, so a missing one can't be noticed.
-    sewing.into_design("SEW", &threads, false)
+    sewing.into_design("SEW", &threads, !has_end)
 }
 
 /// Finds the stitches and the colour numbers.
