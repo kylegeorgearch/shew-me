@@ -5,7 +5,7 @@ import { expect, test, vi } from 'vitest';
 import { version } from '../package.json';
 import { api } from './api';
 import { App } from './App';
-import { RELEASES } from './releases';
+import { COMMIT, RELEASES } from './releases';
 import { places } from './testData';
 
 vi.mock('./api');
@@ -16,7 +16,8 @@ test('shows the version and what is in it', async () => {
   render(<App />);
   await user.click(screen.getByRole('button', { name: 'About Shew Me' }));
   const about = screen.getByRole('dialog', { name: 'About Shew Me' });
-  expect(about).toHaveTextContent(`You have version ${version}.`);
+  expect(about).toHaveTextContent(`You have version ${version} (${COMMIT}).`);
+  expect(COMMIT).toMatch(/^([0-9a-f]{7,}(-changed)?|unknown)$/);
   const changes = within(about).getAllByRole('listitem');
   expect(changes[0]).toHaveTextContent(RELEASES[0].changes[0]!);
   await user.click(within(about).getByRole('button', { name: 'Close' }));

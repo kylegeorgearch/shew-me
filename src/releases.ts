@@ -1,3 +1,8 @@
+declare const BUILT_FROM: string;
+
+/** What this was built from. Filled in by `vite.config.ts`. */
+export const COMMIT = BUILT_FROM;
+
 interface Release {
   version: string;
   changes: string[];
