@@ -40,6 +40,14 @@ gh api "repos/{owner}/{repo}/secret-scanning/alerts?state=open"
 
 Never commit straight to `main` after the initial setup commit. Never merge with failing checks. Say plainly if something is untested, especially anything that needs a real Windows machine.
 
+## New versions
+
+The (?) button shows the version and what's in each one, from `src/releases.ts`.
+
+- The version number is in `Cargo.toml`, `package.json` and the top of `src/releases.ts`. A test fails if they're different.
+- Version 0.1.0 hasn't been given to anyone yet, so add big new features to its list.
+- Once a version has been released, leave its list alone. Raise the number with the next change the user would notice, and list what's new in plain words.
+
 ## Product decisions
 
 - **Stack:** Rust core with a Tauri front end.

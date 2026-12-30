@@ -232,6 +232,7 @@ export function App() {
             setPanel({ kind: 'cleanUp', look: 1 });
           }}
           onSettings={() => setQuestion({ kind: 'settings' })}
+          onAbout={() => setQuestion({ kind: 'about' })}
           onOpen={visit}
         />
         <FolderTree

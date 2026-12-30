@@ -78,6 +78,7 @@ To remove it, use **Settings > Apps**. Designs are never touched.
 - [ ] With a network drive that can't be reached, the other folders still appear straight away
 - [ ] The largest real folder opens and scrolls smoothly
 - [ ] A design made by each program looks right next to the same design in that program
+- [ ] The (?) button shows the same version as the installer's name
 
 **Moving and copying**
 - [ ] Move a design and a folder to another folder on the USB drive, then undo

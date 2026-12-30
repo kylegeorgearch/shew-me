@@ -13,6 +13,7 @@ interface ToolbarProps {
   onCleanUp: () => void;
   onOpen: (path: string) => void;
   onSettings: () => void;
+  onAbout: () => void;
 }
 
 export function Toolbar(props: ToolbarProps) {
@@ -86,6 +87,15 @@ export function Toolbar(props: ToolbarProps) {
       </button>
       <button type="button" onClick={props.onSettings}>
         Settings
+      </button>
+      <button
+        type="button"
+        className="about"
+        aria-label="About Shew Me"
+        title="About Shew Me"
+        onClick={props.onAbout}
+      >
+        <span aria-hidden="true">?</span>
       </button>
     </header>
   );

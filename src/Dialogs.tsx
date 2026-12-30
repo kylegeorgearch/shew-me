@@ -7,6 +7,7 @@ import {
   type SetToZip,
   type TransferKind,
 } from './api';
+import { AboutDialog } from './AboutDialog';
 import { ClashDialog } from './ClashDialog';
 import { CloseDialog } from './CloseDialog';
 import { ConvertDialog } from './ConvertDialog';
@@ -24,6 +25,7 @@ import type { SettingsStore } from './useSettings';
 /** What the user is being asked, after choosing to do something. */
 export type Question =
   | { kind: 'settings' }
+  | { kind: 'about' }
   | { kind: 'create'; parent: string }
   | {
       kind: 'rename';
@@ -94,6 +96,8 @@ function Ask(props: DialogsProps & { question: Question }) {
   switch (question.kind) {
     case 'settings':
       return <SettingsDialog store={props.store} onClose={onClose} />;
+    case 'about':
+      return <AboutDialog onClose={onClose} />;
     case 'create':
       return (
         <NameDialog
