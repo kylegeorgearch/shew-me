@@ -16,8 +16,16 @@ import {
   useDropTarget,
   type DropItems,
 } from './dragging';
-import { gridLayout, keepInPlace, moveSelection, tileSize } from './gridLayout';
-import { choose, type Item } from './items';
+import {
+  columnsIn,
+  gridLayout,
+  keepInPlace,
+  moveSelection,
+  rowOf,
+  rowStarts,
+  tileSize,
+} from './gridLayout';
+import { choose, startsSet, type Item } from './items';
 import { tileSideFor } from './Picture';
 import type { SelectOptions, Selection } from './selection';
 import { Tile } from './Tile';
@@ -63,19 +71,29 @@ export function DesignGrid(props: GridProps) {
 
   const tile = tileSize(zoom.height);
   const tileHeight = tile.height;
-  const layout = gridLayout(tile, width, height, scrollTop, items.length);
-  const { columns, start, end } = layout;
+  const columns = columnsIn(width, tile);
+  const columnWidth = width / columns;
+  const rows = rowStarts(items.length, columns, (index) =>
+    startsSet(items, index),
+  );
+  const { totalHeight, start, end } = gridLayout(
+    tileHeight,
+    height,
+    scrollTop,
+    rows,
+    items.length,
+  );
   const selectedIndex = items.findIndex(
     (item) => item.path === selection.focus,
   );
 
   // Opening the details pane makes the grid narrower, for example.
-  const lastRows = useRef({ columns, tileHeight });
+  const lastRows = useRef({ columns, rows, tileHeight });
   useLayoutEffect(() => {
     const before = lastRows.current;
-    if (before.columns === columns && before.tileHeight === tileHeight) return;
-    const after = { columns, tileHeight };
+    const after = { columns, rows, tileHeight };
     lastRows.current = after;
+    if (before.columns === columns && before.tileHeight === tileHeight) return;
     const element = scroller.current!;
     element.scrollTop = keepInPlace(
       scrollTop,
@@ -86,7 +104,7 @@ export function DesignGrid(props: GridProps) {
     );
     // Now, not after the wrong tiles have been drawn.
     setScrollTop(element.scrollTop);
-  }, [columns, tileHeight, scrollTop, height, selectedIndex, lastRows]);
+  }, [columns, rows, tileHeight, scrollTop, height, selectedIndex, lastRows]);
 
   // Show what was just selected, whether with the keyboard or because it was
   // created, renamed or moved here. Sorting doesn't scroll to it again.
@@ -95,13 +113,13 @@ export function DesignGrid(props: GridProps) {
     if (selection.focus === lastShown.current) return;
     if (selectedIndex < 0 || height === 0) return;
     lastShown.current = selection.focus;
-    const top = Math.floor(selectedIndex / columns) * tileHeight;
+    const top = rowOf(rows, selectedIndex) * tileHeight;
     const element = scroller.current!;
     if (top < element.scrollTop) element.scrollTop = top;
     else if (top + tileHeight > element.scrollTop + height) {
       element.scrollTop = top + tileHeight - height;
     }
-  }, [selection.focus, selectedIndex, columns, tileHeight, height, lastShown]);
+  }, [selection.focus, selectedIndex, rows, tileHeight, height, lastShown]);
 
   const unread = items
     .slice(start, end)
@@ -120,8 +138,8 @@ export function DesignGrid(props: GridProps) {
   // Only what can be seen, not the spare rows above and below.
   const onScreen = items
     .slice(
-      Math.floor(scrollTop / tileHeight) * columns,
-      Math.ceil((scrollTop + height) / tileHeight) * columns,
+      rows[Math.floor(scrollTop / tileHeight)] ?? items.length,
+      rows[Math.ceil((scrollTop + height) / tileHeight)],
     )
     .filter((item) => item.kind === 'design')
     .map((item) => item.path)
@@ -143,7 +161,7 @@ export function DesignGrid(props: GridProps) {
       onOpenFile(item.path);
       return;
     }
-    const next = moveSelection(event.key, selectedIndex, columns, items.length);
+    const next = moveSelection(event.key, selectedIndex, rows, items.length);
     if (next === undefined) return;
     event.preventDefault();
     onSelect(items[next]!.path, { extend: event.shiftKey });
@@ -175,10 +193,24 @@ export function DesignGrid(props: GridProps) {
       <div
         className="grid-space"
         role="presentation"
-        style={{ height: layout.totalHeight }}
+        style={{ height: totalHeight }}
       >
+        {items
+          .slice(start, end)
+          .map((item, offset) =>
+            start + offset > 0 && startsSet(items, start + offset) ? (
+              <div
+                key={`above ${item.path}`}
+                className="set-line"
+                role="presentation"
+                style={{ top: rowOf(rows, start + offset) * tileHeight }}
+              />
+            ) : null,
+          )}
         {items.slice(start, end).map((item, offset) => {
           const index = start + offset;
+          const row = rowOf(rows, index);
+          const left = (index - rows[row]!) * columnWidth;
           const isSelected = selection.paths.has(item.path);
           const attributes = {
             id: optionId(index),
@@ -187,9 +219,9 @@ export function DesignGrid(props: GridProps) {
             'aria-setsize': items.length,
             'aria-posinset': index + 1,
             style: {
-              width: layout.columnWidth,
+              width: columnWidth,
               height: tileHeight,
-              transform: `translate(${(index % columns) * layout.columnWidth}px, ${Math.floor(index / columns) * tileHeight}px)`,
+              transform: `translate(${left}px, ${row * tileHeight}px)`,
             },
             onClick: (event: MouseEvent) => {
               const toggle = event.ctrlKey || event.metaKey;
@@ -233,16 +265,7 @@ export function DesignGrid(props: GridProps) {
               key={item.path}
               {...attributes}
               {...dragging}
-              className={[
-                'tile',
-                isCut && 'cut',
-                // Shows where each set starts and ends.
-                item.kind === 'design' &&
-                  item.set !== undefined &&
-                  (item.set % 2 ? 'odd-set' : 'even-set'),
-              ]
-                .filter(Boolean)
-                .join(' ')}
+              className={isCut ? 'tile cut' : 'tile'}
               title={item.kind === 'file' ? item.file.name : item.design.name}
             >
               <Tile item={item} side={side} />

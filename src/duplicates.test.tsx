@@ -85,6 +85,24 @@ test('deletes all but one of each', async () => {
   expect(api.findDuplicates).toHaveBeenCalledTimes(1);
 });
 
+test('shows each set on its own row', async () => {
+  // Wide enough for three designs.
+  vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(700);
+  await findDuplicates();
+  const corners = screen
+    .getAllByRole('option', { name: /pes/ })
+    .map((tile) => tile.style.transform.match(/[\d.]+/g)!.map(Number))
+    // A zero at the end is left out.
+    .map(([left, top = 0]) => [left! > 0, top > 0]);
+  expect(corners).toEqual([
+    [false, false],
+    [true, false],
+    [false, true],
+    [true, true],
+  ]);
+  vi.restoreAllMocks();
+});
+
 test('warns before deleting every copy', async () => {
   const user = await findDuplicates();
   const roses = screen.getAllByRole('option', { name: /rose/ });
