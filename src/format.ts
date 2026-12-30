@@ -1,4 +1,5 @@
 import type { Summary } from './api';
+import type { Units } from './settings';
 
 export function plural(count: number, one: string, many = `${one}s`) {
   return `${count.toLocaleString('en-GB')} ${count === 1 ? one : many}`;
@@ -14,14 +15,33 @@ export function fileSize(bytes: number) {
     : `${(megabytes / 1024).toFixed(1)} GB`;
 }
 
+/** How many tenths of a millimetre, and how many decimal places are useful. */
+const UNITS: Record<Units, { tenths: number; places: number }> = {
+  mm: { tenths: 10, places: 0 },
+  cm: { tenths: 100, places: 1 },
+  in: { tenths: 254, places: 2 },
+};
+
 /** Such as "64 × 120 mm". */
-export function designSize({ width, height }: Summary) {
-  return `${Math.round(width / 10)} × ${Math.round(height / 10)} mm`;
+export function designSize({ width, height }: Summary, units: Units) {
+  const { tenths, places } = UNITS[units];
+  const [w, h] = [width, height].map((side) => (side / tenths).toFixed(places));
+  return `${w} × ${h} ${units}`;
 }
 
-/** A round number of millimetres, such as "100 cm". */
-export function designLength(millimetres: number) {
-  return `${millimetres / 10} cm`;
+/** One side of a design as exactly as is useful, such as "64.1 mm". */
+export function exactLength(length: number, units: Units) {
+  const { tenths, places } = UNITS[units];
+  // A hundredth of an inch is already about as small as a design can say.
+  const exact = units === 'in' ? places : places + 1;
+  return `${(length / tenths).toFixed(exact)} ${units}`;
+}
+
+/** A round number of millimetres, such as "100 cm" or "39.4 in". */
+export function roundLength(millimetres: number, units: Units) {
+  const length = (millimetres * 10) / UNITS[units].tenths;
+  // Leaves out a zero after the point.
+  return `${Number(length.toFixed(1))} ${units}`;
 }
 
 /** The folder that a file or folder is in. */

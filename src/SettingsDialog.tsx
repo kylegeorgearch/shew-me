@@ -1,8 +1,8 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { FolderNameField } from './FolderNameField';
-import { designLength } from './format';
+import { roundLength } from './format';
 import { Modal } from './Modal';
-import { MAX_SIZES } from './settings';
+import { MAX_SIZES, type Units } from './settings';
 import { useNameCheck } from './useNameCheck';
 import { ThumbnailSettings } from './ThumbnailSettings';
 import type { SettingsStore } from './useSettings';
@@ -46,6 +46,17 @@ export function SettingsDialog({ store, onClose }: SettingsProps) {
           each folder.
         </Option>
         <label className="setting-choice">
+          Show sizes in
+          <select
+            value={settings.units}
+            onChange={(event) => change({ units: event.target.value as Units })}
+          >
+            <option value="mm">Millimetres</option>
+            <option value="cm">Centimetres</option>
+            <option value="in">Inches</option>
+          </select>
+        </label>
+        <label className="setting-choice">
           Largest design size
           <select
             value={settings.maxSize}
@@ -56,7 +67,7 @@ export function SettingsDialog({ store, onClose }: SettingsProps) {
           >
             {MAX_SIZES.map((size) => (
               <option key={size} value={size}>
-                {size === 0 ? 'No limit' : designLength(size)}
+                {size === 0 ? 'No limit' : roundLength(size, settings.units)}
               </option>
             ))}
           </select>

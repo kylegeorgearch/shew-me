@@ -1,17 +1,33 @@
+import { useContext } from 'react';
 import type { SearchQuery } from './api';
 import { checked, unopened } from './format';
+import type { Units } from './settings';
+import { SettingsContext } from './SettingsContext';
 import type { Search } from './useSearch';
 
-/** Common hoop sizes in millimetres. */
-const HOOPS: [number, number][] = [
-  [100, 100],
-  [130, 180],
-  [160, 260],
-  [200, 200],
-  [200, 300],
-  [240, 240],
-  [360, 200],
+interface Hoop {
+  /** In millimetres. */
+  size: [number, number];
+  /** What it's known as in inches, which isn't exact. */
+  inches: string;
+}
+
+/** Common hoop sizes. */
+const HOOPS: Hoop[] = [
+  { size: [100, 100], inches: '4 × 4' },
+  { size: [130, 180], inches: '5 × 7' },
+  { size: [160, 260], inches: '6 × 10' },
+  { size: [200, 200], inches: '8 × 8' },
+  { size: [200, 300], inches: '8 × 12' },
+  { size: [240, 240], inches: '9½ × 9½' },
+  { size: [360, 200], inches: '14 × 8' },
 ];
+
+function hoopName({ size, inches }: Hoop, units: Units) {
+  if (units === 'in') return `${inches} in`;
+  const sides = units === 'cm' ? size.map((side) => side / 10) : size;
+  return `${sides.join(' × ')} ${units}`;
+}
 
 interface SearchBarProps {
   folderName: string;
@@ -25,6 +41,7 @@ interface SearchBarProps {
 
 export function SearchBar(props: SearchBarProps) {
   const { folderName, query, search, onChange, onStop, onClose } = props;
+  const { units } = useContext(SettingsContext);
   const limit = (name: NumberKey, label: string) => (
     <input
       type="number"
@@ -77,15 +94,15 @@ export function SearchBar(props: SearchBarProps) {
             disabled={query.brokenOnly}
             onChange={(event) => {
               const chosen = HOOPS.find(
-                (hoop) => hoop.join('x') === event.target.value,
+                ({ size }) => size.join('x') === event.target.value,
               );
-              onChange({ ...query, hoop: chosen });
+              onChange({ ...query, hoop: chosen?.size });
             }}
           >
             <option value="">Any size</option>
             {HOOPS.map((hoop) => (
-              <option key={hoop.join('x')} value={hoop.join('x')}>
-                {hoop.join(' × ')} mm
+              <option key={hoop.size.join('x')} value={hoop.size.join('x')}>
+                {hoopName(hoop, units)}
               </option>
             ))}
           </select>

@@ -127,6 +127,7 @@ To remove it, use **Settings > Apps**. Designs are never touched.
 
 **The app itself**
 - [ ] Settings stay as they were after closing and opening the app
+- [ ] Choose each kind of units in Settings. Sizes, hoops and the largest design size all change
 - [ ] Search with “Only broken designs” ticked. Everything listed really is damaged
 - [ ] Clear the thumbnails in Settings. The space used drops to nothing, and pictures come back when a folder is opened
 - [ ] With “Show files that aren’t designs” ticked, a PDF opens in its usual program, and a program or shortcut is refused

@@ -3,6 +3,11 @@ import type { RemoveFirst } from './api';
 /** How much space thumbnails can use, in megabytes. */
 export const THUMBNAIL_LIMITS = [250, 500, 1024, 2048, 5120];
 
+/** What sizes are shown in. */
+export type Units = 'mm' | 'cm' | 'in';
+
+const UNITS: Units[] = ['mm', 'cm', 'in'];
+
 /** The longest a design's side can be, in millimetres. 0 is no limit. */
 export const MAX_SIZES = [400, 600, 800, 1000, 1500, 2000, 0];
 
@@ -16,6 +21,7 @@ export interface Settings {
   originalsFolder: string;
   /** Whether to list files that aren't designs. */
   showOthers: boolean;
+  units: Units;
   /** Designs with a longer side than this are broken, in millimetres. */
   maxSize: number;
   /** The most space that thumbnails can use, in megabytes. */
@@ -28,6 +34,7 @@ export const USUAL_SETTINGS: Settings = {
   moveOriginals: false,
   originalsFolder: 'originals',
   showOthers: false,
+  units: 'mm',
   maxSize: 1000,
   thumbnailLimit: 1024,
   removeFirst: 'leastRecentlyViewed',
@@ -35,6 +42,7 @@ export const USUAL_SETTINGS: Settings = {
 
 /** Settings that can only be one of a few things. */
 const CHOICES: { [Name in keyof Settings]?: Settings[Name][] } = {
+  units: UNITS,
   maxSize: MAX_SIZES,
   thumbnailLimit: THUMBNAIL_LIMITS,
   removeFirst: REMOVE_FIRST,

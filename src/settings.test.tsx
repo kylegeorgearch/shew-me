@@ -148,7 +148,7 @@ test.each([
   'null',
   '[1]',
   '{"showOthers":"yes","old":1}',
-  '{"maxSize":-1}',
+  '{"maxSize":-1,"units":"miles"}',
   '{"thumbnailLimit":-5,"removeFirst":"largest"}',
 ])('ignores damaged settings: %s', (saved) => {
   localStorage.setItem('settings', saved);
@@ -182,11 +182,37 @@ test('chooses how big a design can be', async () => {
 
   const dialog = await openSettings(user);
   const size = dialog.getByRole('combobox', { name: 'Largest design size' });
-  expect(size).toHaveDisplayValue('100 cm');
+  expect(size).toHaveDisplayValue('1000 mm');
   await user.selectOptions(size, 'No limit');
   await user.click(dialog.getByRole('button', { name: 'Close' }));
   expect(border).not.toHaveTextContent('Broken');
   expect(border).toHaveTextContent('1155 × 120 mm');
+});
+
+test('chooses what sizes are shown in', async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  const tile = await screen.findByRole('option', { name: /1.dst/ });
+  expect(tile).toHaveTextContent('64 × 120 mm');
+  await user.click(tile);
+  const details = screen.getByRole('complementary');
+
+  const dialog = await openSettings(user);
+  const units = dialog.getByRole('combobox', { name: 'Show sizes in' });
+  const largest = dialog.getByRole('combobox', { name: 'Largest design size' });
+  await user.selectOptions(units, 'Centimetres');
+  expect(tile).toHaveTextContent('6.4 × 12.0 cm');
+  expect(details).toHaveTextContent('6.41 cm');
+  expect(largest).toHaveDisplayValue('100 cm');
+  await user.selectOptions(units, 'Inches');
+  expect(tile).toHaveTextContent('2.52 × 4.72 in');
+  expect(details).toHaveTextContent('2.52 in');
+  expect(largest).toHaveDisplayValue('39.4 in');
+  await user.click(dialog.getByRole('button', { name: 'Close' }));
+
+  await user.keyboard('{Control>}f{/Control}');
+  const hoop = screen.getByLabelText('Fits hoop');
+  expect(within(hoop).getByText('5 × 7 in')).toHaveValue('130x180');
 });
 
 test('chooses how much space thumbnails use, and clears them', async () => {
