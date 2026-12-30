@@ -38,6 +38,18 @@ fn are_steps(data: &[u8], wanted: usize) -> bool {
             .all(|step| step[2] & 0b11 == 0b11)
 }
 
+/// Some T01 files start with their own size, in lots of 12 bytes, and then eight
+/// empty bytes. Only one has been seen, so its steps have to look right too.
+const T01_HEADER: usize = 12;
+
+pub(crate) fn read_t01(data: &[u8]) -> Result<Design, Error> {
+    let steps = data
+        .split_at_checked(T01_HEADER)
+        .filter(|(header, steps)| header[4..] == [0; 8] && are_steps(steps, STEPS_TO_RECOGNISE))
+        .map_or(data, |(_, steps)| steps);
+    read_without_header("T01", steps)
+}
+
 /// TAP, the Happy format, and T01, an older Tajima one. They have the same steps
 /// as DST, but no header.
 pub(crate) fn read_without_header(format: &str, data: &[u8]) -> Result<Design, Error> {
