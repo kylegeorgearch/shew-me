@@ -143,6 +143,14 @@ fn reads_every_kind_of_shv_file() {
 }
 
 #[test]
+fn pictures_after_a_sew_design_are_not_sewn() {
+    let mut data = sew(&[10, 3], &STEPS);
+    let expected = read_as("sew", &data).unwrap();
+    data.extend([0, 0, 0x7F, 0x7F, 0x80, 0x01, 0xFF, 0x3F].repeat(20));
+    assert_eq!(read_as("sew", &data).unwrap(), expected);
+}
+
+#[test]
 fn reads_every_kind_of_pcs_step() {
     let steps = [Jump(50, 60), Stitch(10, 0), Change, Stitch(5, -10)];
     let mut data = pcs(&[[1, 2, 3], [4, 5, 6]], &steps);
@@ -239,7 +247,7 @@ fn other_files_are_not_mistaken_for_designs() {
 fn notices_missing_stitches() {
     for (extension, data) in every_format() {
         // Nothing marks the end of these.
-        if ["exp", "sew", "fxy"].contains(&extension) {
+        if ["exp", "fxy"].contains(&extension) {
             continue;
         }
         let end = data.len() - if extension == "xxx" { 20 } else { 6 };

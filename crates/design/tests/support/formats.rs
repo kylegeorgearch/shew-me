@@ -36,6 +36,7 @@ pub fn sew(colours: &[u16], steps: &[Step]) -> Vec<u8> {
     data.extend(colours.iter().flat_map(|colour| colour.to_le_bytes()));
     data.resize(0x1D78, 0);
     data.extend(janome(steps));
+    data.extend([0x80, 0x10]);
     data
 }
 
