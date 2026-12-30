@@ -4,19 +4,20 @@ import {
   type DesignFile,
   type Folder,
   type Outcome,
+  type SetToZip,
   type TransferKind,
 } from './api';
 import { ClashDialog } from './ClashDialog';
 import { CloseDialog } from './CloseDialog';
 import { ConvertDialog } from './ConvertDialog';
 import { DeleteDialog } from './DeleteDialog';
-import { FolderPicker } from './FolderPicker';
 import { fileName } from './format';
 import type { Chosen } from './items';
 import { NameDialog } from './NameDialog';
 import { SettingsDialog } from './SettingsDialog';
+import { TransferDialog } from './TransferDialog';
 import { UnzipDialog } from './UnzipDialog';
-import { ZipExtrasDialog } from './ZipExtrasDialog';
+import { ZipSetsDialog } from './ZipSetsDialog';
 import type { FileActions } from './useFileActions';
 import type { SettingsStore } from './useSettings';
 
@@ -30,11 +31,12 @@ export type Question =
       path: string;
       name: string;
     }
-  | { kind: 'transfer'; how: TransferKind; chosen: Chosen }
+  /** `firsts` is the first of each whole set of matching designs chosen. */
+  | { kind: 'transfer'; how: TransferKind; chosen: Chosen; firsts: string[] }
   | { kind: 'convert'; chosen: Chosen; designs: DesignFile[]; isInZip: boolean }
   /** `chosen` is what's wanted from the zip file. None means everything. */
   | { kind: 'unzip'; zip: string; chosen: string[] }
-  | { kind: 'zipExtras'; sets: string[][]; hasMore: boolean; folder: Folder }
+  | { kind: 'zipSets'; sets: SetToZip[]; folder: Folder }
   | {
       kind: 'delete';
       chosen: Chosen;
@@ -118,13 +120,14 @@ function Ask(props: DialogsProps & { question: Question }) {
       );
     case 'transfer':
       return (
-        <FolderPicker
+        <TransferDialog
           {...picker}
-          kind={question.how}
+          how={question.how}
           chosen={question.chosen}
-          onChoose={(folder) => {
+          firsts={question.firsts}
+          onChoose={(chosen, folder) => {
             onClose();
-            void files.transfer(question.how, question.chosen, folder);
+            void files.transfer(question.how, chosen, folder);
           }}
         />
       );
@@ -161,16 +164,15 @@ function Ask(props: DialogsProps & { question: Question }) {
         />
       );
     }
-    case 'zipExtras': {
-      const { sets, folder } = question;
+    case 'zipSets': {
+      const { folder } = question;
       return (
-        <ZipExtrasDialog
-          sets={sets}
-          hasMore={question.hasMore}
+        <ZipSetsDialog
+          sets={question.sets}
           folderName={folder.name}
-          onZip={() => {
+          onZip={(sets) => {
             onClose();
-            void files.zipExtras(sets, folder);
+            void files.zipSets(sets, folder);
           }}
           onCancel={onClose}
         />

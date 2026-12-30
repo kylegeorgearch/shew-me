@@ -78,11 +78,6 @@ export const Tile = memo(function Tile({ item, side }: TileProps) {
   return (
     <>
       <div className="picture">
-        {item.set !== undefined && (
-          <span className="set-label">
-            Set {item.set.toLocaleString('en-GB')}
-          </span>
-        )}
         {summary.stitches > 0 && (
           <Picture
             key={api.thumbnail(design)}

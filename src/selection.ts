@@ -15,6 +15,21 @@ export interface SelectOptions {
 
 export const NOTHING_SELECTED: Selection = { paths: new Set() };
 
+/** Adds a set of matching designs to whatever is selected, or takes it away. */
+export function selectSet(
+  old: Selection,
+  set: string[],
+  isWanted: boolean,
+): Selection {
+  const paths = new Set(old.paths);
+  for (const path of set) {
+    if (isWanted) paths.add(path);
+    else paths.delete(path);
+  }
+  const [first] = set;
+  return first === undefined ? old : { paths, focus: first, anchor: first };
+}
+
 /** `order` is every path in the grid, as shown. */
 export function select(
   old: Selection,

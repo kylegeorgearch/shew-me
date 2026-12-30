@@ -122,6 +122,13 @@ export function startsSet(items: Item[], index: number) {
   return set !== undefined && set !== setOf(items[index - 1]);
 }
 
+/** The set of matching designs that starts here. */
+export function setFrom(items: Item[], index: number) {
+  let end = index + 1;
+  while (end < items.length && !startsSet(items, end)) end += 1;
+  return items.slice(index, end).map((item) => item.path);
+}
+
 /** Folders and designs the user has chosen to do something with. */
 export interface Chosen {
   paths: string[];

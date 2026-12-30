@@ -9,8 +9,8 @@ use serde::{Deserialize, Serialize};
 use shew_library::{
     Cache, CleanReport, ClutterFile, ClutterKind, ClutterProgress, Conversion, ConversionUndone,
     DeleteReport, Extraction, FileStamp, Folder, Library, Move, MoveReport, OnClash, Outcome,
-    PlaceFinder, Places, Progress, Query, RemoveFirst, Sameness, ScanProgress, Totals, ZipReport,
-    ZippedSet, ZipsUndone,
+    PlaceFinder, Places, Progress, Query, RemoveFirst, Sameness, ScanProgress, SetToZip, Totals,
+    ZipReport, ZippedSet, ZipsUndone,
 };
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State, WebviewWindow};
@@ -506,12 +506,12 @@ pub fn undo_conversion(
     library.undo_conversion(made, originals, &new_folders)
 }
 
-/// Zips up all but the first of each set of matching designs. `root` is the
-/// folder they were found in.
+/// Zips up chosen designs from sets that match, one zip file for each set. `root`
+/// is the folder they were found in.
 #[tauri::command(async)]
 pub fn zip_extras(
     root: PathBuf,
-    sets: Vec<Vec<PathBuf>>,
+    sets: Vec<SetToZip>,
     library: State<Library>,
 ) -> Result<ZipReport, String> {
     library

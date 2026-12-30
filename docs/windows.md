@@ -115,8 +115,9 @@ To remove it, use **Settings > Apps**. Designs are never touched.
 
 **Finding duplicates**
 - [ ] Each set of matching designs is on its own row
-- [ ] “Zip all but one of each…” makes one zip file for each set in a folder called “duplicates”. The other copies are in the Recycle Bin, and one Undo puts everything back
-- [ ] Do the same on the USB drive. If it has no Recycle Bin, the designs stay where they are and it says why
+- [ ] Tick two sets and choose “Zip selected…”. There is one zip file for each of them in a folder called “duplicates”, and the other sets are untouched. The zipped designs are in the Recycle Bin, and one Undo puts everything back
+- [ ] Tick a set and choose “Move to…”. The first design stays, unless you untick that
+- [ ] Zip a set on the USB drive. If it has no Recycle Bin, the designs stay where they are and it says why
 
 **Converting to PES**
 - [ ] Convert a DST and a HUS file. Both open in the embroidery program, the right size and the right way up

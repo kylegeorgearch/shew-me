@@ -10,6 +10,7 @@ import {
   type OnClash,
   type Progress,
   type Report,
+  type SetToZip,
   type TransferKind,
   type TransferResult,
   type ZippedSet,
@@ -63,7 +64,7 @@ interface Converted {
   newFolders: string[];
 }
 
-/** Extra copies of designs, which are now in zip files. */
+/** Matching designs, which are now in zip files. */
 interface Zipped {
   kind: 'zipped';
   sets: ZippedSet[];
@@ -430,8 +431,8 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
       finish({ moved: [], failed, cancelled }, count > 0 && success, 'deleted');
     });
 
-  /** Zips up all but the first of each set of matching designs. */
-  const zipExtras = (sets: string[][], folder: Folder) =>
+  /** Zips up designs that match, one zip file for each set. */
+  const zipSets = (sets: SetToZip[], folder: Folder) =>
     run(async () => {
       setNotice('Zipping…');
       const { zipped, newFolder, failed, cancelled } = await follow(
@@ -441,7 +442,7 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
         setDone([...done, { kind: 'zipped', sets: zipped, newFolder }]);
       }
       const count = zipped.flatMap((set) => set.designs).length;
-      const success = `Put ${plural(count, 'extra copy', 'extra copies')} into ${plural(zipped.length, 'zip file')} in “duplicates”.`;
+      const success = `Put ${plural(count, 'design')} into ${plural(zipped.length, 'zip file')} in “duplicates”.`;
       finish({ moved: [], failed, cancelled }, count > 0 && success, 'zipped');
     });
 
@@ -519,7 +520,7 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
     convert,
     undo,
     deleteChosen,
-    zipExtras,
+    zipSets,
     cleanUp,
     openFile,
     createFolder,

@@ -15,7 +15,6 @@ use crate::archive::{Archive, is_in_archive};
 use crate::convert::save_and_check;
 use crate::examine::{MAX_FILE_SIZE, read_file};
 use crate::failure::explain;
-use crate::moving::files::is_same_file;
 use crate::moving::places::{Transfer, claim, fill};
 use crate::recycling::{move_to_bin, recycle_design, recycle_with};
 use crate::{Failure, Library, Move, OnClash, colour_lists, leftovers, modified, naming};
@@ -25,6 +24,15 @@ const FOLDER: &str = "duplicates";
 
 /// Fewer letters and numbers than this say nothing about a design.
 const SHORTEST_NAME: usize = 3;
+
+/// Matching designs, and which of them to zip.
+#[derive(Debug, Clone, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+pub struct SetToZip {
+    /// Those that stay where they are. Can be empty.
+    pub kept: Vec<PathBuf>,
+    pub designs: Vec<PathBuf>,
+}
 
 /// A file that is now in a zip file instead.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -37,7 +45,7 @@ pub struct ZippedFile {
     pub modified: i64,
 }
 
-/// The extra copies of one design.
+/// Matching designs that are now in a zip file.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct ZippedSet {
@@ -72,17 +80,17 @@ pub struct ZipsUndone {
 }
 
 impl Library {
-    /// Puts all but the first of each set into a zip file, in a folder called
+    /// Puts designs from each set into a zip file, in a folder called
     /// "duplicates" inside `root`. Once a zip file has been checked, the
     /// originals in it go to the Recycle Bin, along with their colour lists.
-    pub fn zip_extras(&self, root: &Path, sets: &[Vec<PathBuf>]) -> io::Result<ZipReport> {
+    pub fn zip_extras(&self, root: &Path, sets: &[SetToZip]) -> io::Result<ZipReport> {
         self.zip_extras_with(root, sets, move_to_bin)
     }
 
     fn zip_extras_with(
         &self,
         root: &Path,
-        sets: &[Vec<PathBuf>],
+        sets: &[SetToZip],
         move_to_bin: impl Fn(&Path) -> Result<(), String>,
     ) -> io::Result<ZipReport> {
         if is_in_archive(root) {
@@ -97,33 +105,30 @@ impl Library {
             Err(error) => return Err(error),
         }
         self.task
-            .expect(sets.iter().map(|set| set.len().saturating_sub(1)).sum());
+            .expect(sets.iter().map(|set| set.designs.len()).sum());
         let mut names = Names {
             folder: &folder,
             unnamed: 0,
         };
         for set in sets {
-            let Some((kept, extras)) = set.split_first() else {
-                continue;
-            };
-            if extras.is_empty() {
+            if set.designs.is_empty() {
                 continue;
             }
             if self.task.check().is_err() {
                 report.cancelled = true;
                 break;
             }
-            match zip_set(root, kept, extras, &mut names) {
+            match zip_set(root, set, &mut names) {
                 Ok((zip, found)) => {
                     let zipped = remove_originals(zip, found, &mut report.failed, &move_to_bin);
                     report.zipped.extend(zipped);
                 }
-                Err(error) => report.failed.extend(extras.iter().map(|path| Failure {
+                Err(error) => report.failed.extend(set.designs.iter().map(|path| Failure {
                     path: path.clone(),
                     message: explain(&error),
                 })),
             }
-            for _ in extras {
+            for _ in &set.designs {
                 self.task.finished_file();
             }
         }
@@ -220,20 +225,20 @@ impl Extra {
     }
 }
 
-/// Makes a zip file of the extra copies in a set, and checks it. Nothing happens
+/// Makes a zip file of the designs in a set, and checks it. Nothing happens
 /// to the originals.
-fn zip_set(
-    root: &Path,
-    kept: &Path,
-    extras: &[PathBuf],
-    names: &mut Names,
-) -> io::Result<(PathBuf, Vec<Extra>)> {
-    if !kept.is_file() || extras.iter().any(|extra| is_same_file(kept, extra)) {
+fn zip_set(root: &Path, set: &SetToZip, names: &mut Names) -> io::Result<(PathBuf, Vec<Extra>)> {
+    // Two paths can lead to the same file, so a kept one could be a design that
+    // is about to go.
+    let designs: HashSet<PathBuf> = set.designs.iter().filter_map(|path| real(path)).collect();
+    let is_kept = |path: &PathBuf| real(path).is_some_and(|path| !designs.contains(&path));
+    if !set.kept.is_empty() && !set.kept.iter().any(is_kept) {
         return Err(io::Error::other(
             "the copy that would be kept has gone. Look for duplicates again",
         ));
     }
-    let found = extras
+    let found = set
+        .designs
         .iter()
         .map(|extra| Extra::new(root, extra))
         .collect::<io::Result<Vec<_>>>()?;
@@ -244,8 +249,7 @@ fn zip_set(
         .flat_map(|extra| std::iter::once(&extra.design).chain(&extra.lists))
         .filter(|file| seen.insert(&file.inside))
         .collect();
-    let stems: Vec<_> = std::iter::once(kept)
-        .chain(extras.iter().map(PathBuf::as_path))
+    let stems: Vec<_> = (set.kept.iter().chain(&set.designs))
         .map(|path| path.file_stem().unwrap_or_default().to_string_lossy())
         .collect();
     let zip = names.make(shared_part(&stems), |to| {
@@ -255,6 +259,11 @@ fn zip_set(
         })
     })?;
     Ok((zip, found))
+}
+
+/// Where a file really is, if it's there.
+fn real(path: &Path) -> Option<PathBuf> {
+    path.canonicalize().ok().filter(|path| path.is_file())
 }
 
 fn write_zip(to: &Path, files: &[&ZippedFile]) -> io::Result<()> {
@@ -522,14 +531,21 @@ mod tests {
             self.files().into_iter().map(|(name, _)| name).collect()
         }
 
+        /// Keeps the first of each set.
         fn zip(&self, sets: &[&[&str]], bin: impl Fn(&Path) -> Result<(), String>) -> ZipReport {
-            let sets: Vec<Vec<PathBuf>> = sets
-                .iter()
-                .map(|set| set.iter().map(|name| self.path(name)).collect())
-                .collect();
+            let sets: Vec<SetToZip> = sets.iter().map(|set| self.set(set, 1)).collect();
             library()
                 .zip_extras_with(self.0.path(), &sets, bin)
                 .unwrap()
+        }
+
+        fn set(&self, names: &[&str], kept: usize) -> SetToZip {
+            let mut kept_paths: Vec<_> = names.iter().map(|name| self.path(name)).collect();
+            let designs = kept_paths.split_off(kept);
+            SetToZip {
+                kept: kept_paths,
+                designs,
+            }
         }
 
         fn undo(&self, report: ZipReport) -> ZipsUndone {
@@ -731,6 +747,31 @@ mod tests {
     }
 
     #[test]
+    fn can_zip_a_whole_set_or_only_some() {
+        let example = Example::new(&["Rose 1.pes", "Rose 2.pes", "Red Rose.pes"]);
+        let before = example.files();
+        let zip = |names: &[&str], kept| {
+            library()
+                .zip_extras_with(example.0.path(), &[example.set(names, kept)], remove)
+                .unwrap()
+        };
+        let all = ["Rose 1.pes", "Rose 2.pes", "Red Rose.pes"];
+        let report = zip(&all, 0);
+        assert_eq!(example.names(), ["duplicates/Rose.zip"]);
+        assert_eq!(example.inside("duplicates/Rose.zip"), all);
+        assert!(example.undo(report).failed.is_empty());
+        assert_eq!(example.files(), before);
+
+        // Those that stay help to name it too.
+        let report = zip(&all, 2);
+        assert_eq!(
+            example.names(),
+            ["Rose 1.pes", "Rose 2.pes", "duplicates/Rose.zip"]
+        );
+        assert!(example.undo(report).failed.is_empty());
+    }
+
+    #[test]
     fn undoing_never_replaces_anything() {
         let example = Example::new(&["Rose.pes", "B/Rose.pes", "C/Rose.pes"]);
         let report = example.zip(&[&["Rose.pes", "B/Rose.pes", "C/Rose.pes"]], remove);
@@ -781,8 +822,7 @@ mod tests {
     #[test]
     fn stops_between_sets() {
         let example = Example::new(&["1/a.pes", "2/a.pes", "1/b.pes", "2/b.pes"]);
-        let sets = [["1/a.pes", "2/a.pes"], ["1/b.pes", "2/b.pes"]]
-            .map(|set| set.map(|name| example.path(name)).to_vec());
+        let sets = [["1/a.pes", "2/a.pes"], ["1/b.pes", "2/b.pes"]].map(|set| example.set(&set, 1));
         let library = library();
         let report = library
             .zip_extras_with(example.0.path(), &sets, |path| {

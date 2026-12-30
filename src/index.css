@@ -336,12 +336,25 @@ select {
   border-top: 1px solid var(--border);
 }
 
-.set-label {
+/* Beside the first row of each set. */
+.set-head {
   position: absolute;
-  padding: 1px 8px;
+  left: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 12px 4px 12px 12px;
   border-radius: 6px;
+}
+
+.set-head:hover {
+  background: var(--hover);
+}
+
+.set-head small {
+  display: block;
   font-size: 13px;
-  background: var(--surface);
+  color: var(--muted);
 }
 
 .picture img {

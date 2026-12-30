@@ -242,6 +242,15 @@ export type SearchReport = {
  */
 hasMore: boolean, };
 
+/**
+ * Matching designs, and which of them to zip.
+ */
+export type SetToZip = { 
+/**
+ * Those that stay where they are. Can be empty.
+ */
+kept: Array<string>, designs: Array<string>, };
+
 export type Summary = { format: string, name: string | null, 
 /**
  * Tenths of a millimetre.
@@ -299,7 +308,7 @@ inside: string,
 modified: number, };
 
 /**
- * The extra copies of one design.
+ * Matching designs that are now in a zip file.
  */
 export type ZippedSet = { zip: string, designs: Array<ZippedFile>, 
 /**

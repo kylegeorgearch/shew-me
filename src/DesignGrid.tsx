@@ -26,6 +26,7 @@ import {
   tileSize,
 } from './gridLayout';
 import { choose, startsSet, type Item } from './items';
+import { SET_HEAD_WIDTH, SetHead } from './SetHead';
 import { tileSideFor } from './Picture';
 import type { SelectOptions, Selection } from './selection';
 import { Tile } from './Tile';
@@ -43,6 +44,7 @@ interface GridProps {
   /** Folders and designs waiting to be pasted somewhere else. */
   cutPaths: ReadonlySet<string>;
   onSelect: (path: string, options?: SelectOptions) => void;
+  onSelectSet: (paths: string[], isWanted: boolean) => void;
   onSelectNone: () => void;
   onOpenFolder: (path: string) => void;
   onOpenFile: (path: string) => void;
@@ -71,8 +73,9 @@ export function DesignGrid(props: GridProps) {
 
   const tile = tileSize(zoom.height);
   const tileHeight = tile.height;
-  const columns = columnsIn(width, tile);
-  const columnWidth = width / columns;
+  const margin = startsSet(items, 0) ? SET_HEAD_WIDTH : 0;
+  const columns = columnsIn(width - margin, tile);
+  const columnWidth = (width - margin) / columns;
   const rows = rowStarts(items.length, columns, (index) =>
     startsSet(items, index),
   );
@@ -151,6 +154,8 @@ export function DesignGrid(props: GridProps) {
   }, [onScreen]);
 
   const onKeyDown = (event: KeyboardEvent) => {
+    // Not when a set's tick box has the keyboard.
+    if (event.target !== event.currentTarget) return;
     if (event.altKey || event.ctrlKey || event.metaKey) return;
     const item = items[selectedIndex];
     if (event.key === 'Enter' && item?.kind === 'folder') {
@@ -185,7 +190,7 @@ export function DesignGrid(props: GridProps) {
       onKeyDown={onKeyDown}
       onClick={(event) => {
         // Clicking a gap between tiles, not a tile.
-        const clicked = (event.target as Element).closest('.tile');
+        const clicked = (event.target as Element).closest('.tile, .set-head');
         if (!clicked) props.onSelectNone();
       }}
       onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
@@ -195,22 +200,23 @@ export function DesignGrid(props: GridProps) {
         role="presentation"
         style={{ height: totalHeight }}
       >
-        {items
-          .slice(start, end)
-          .map((item, offset) =>
-            start + offset > 0 && startsSet(items, start + offset) ? (
-              <div
-                key={`above ${item.path}`}
-                className="set-line"
-                role="presentation"
-                style={{ top: rowOf(rows, start + offset) * tileHeight }}
-              />
-            ) : null,
-          )}
+        {items.slice(start, end).map((item, offset) => {
+          const index = start + offset;
+          return startsSet(items, index) ? (
+            <SetHead
+              key={`set ${item.path}`}
+              items={items}
+              index={index}
+              top={rowOf(rows, index) * tileHeight}
+              selected={selection.paths}
+              onSelect={props.onSelectSet}
+            />
+          ) : null;
+        })}
         {items.slice(start, end).map((item, offset) => {
           const index = start + offset;
           const row = rowOf(rows, index);
-          const left = (index - rows[row]!) * columnWidth;
+          const left = margin + (index - rows[row]!) * columnWidth;
           const isSelected = selection.paths.has(item.path);
           const attributes = {
             id: optionId(index),

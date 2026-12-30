@@ -9,8 +9,8 @@ interface PanelBarProps {
   view: View;
   isBusy: boolean;
   onSelect: (paths: string[]) => void;
-  /** Asks about zipping the extra copies. */
-  onZipExtra: () => void;
+  /** Asks about zipping the selected duplicates. Missing if it can't now. */
+  onZip: (() => void) | undefined;
   onCleanUp: (kinds: string[], keep: string[]) => void;
 }
 
@@ -44,8 +44,7 @@ export function PanelBar(props: PanelBarProps) {
           const extra = duplicates.sets.flatMap((set) => set.slice(1));
           props.onSelect(extra.map((item) => item.path));
         }}
-        // Nothing inside a zip file can change.
-        onZipExtra={props.isBusy || view.archive ? undefined : props.onZipExtra}
+        onZip={props.onZip}
       />
     );
   }

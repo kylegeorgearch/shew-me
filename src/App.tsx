@@ -95,6 +95,10 @@ export function App() {
   const zip = isOne ? zips[0] : undefined;
   const other = isOne ? others[0] : undefined;
 
+  /** Matching designs, with every one of them selected. */
+  const wholeSets = view.sets?.filter((set) => set.every(isSelected)) ?? [];
+  const firsts = wholeSets.map((set) => set[0]!.path);
+
   // What can be done with it
   const canChange = !archive && !files.isBusy;
   const canTransfer = chosen.paths.length > 0 && canChange;
@@ -127,7 +131,18 @@ export function App() {
       kind: 'delete',
       chosen,
       hasFolders: folders.length > 0,
-      lastCopies: view.sets?.filter((set) => set.every(isSelected)).length ?? 0,
+      lastCopies: wholeSets.length,
+    });
+  };
+  const askToZip = () => {
+    const sets = (view.sets ?? []).map((set) => ({
+      kept: set.filter((item) => !isSelected(item)).map((item) => item.path),
+      designs: set.filter(isSelected).map((item) => item.path),
+    }));
+    setQuestion({
+      kind: 'zipSets',
+      sets: sets.filter((set) => set.designs.length > 0),
+      folder: here!,
     });
   };
   const pickUp = (kind: TransferKind) => {
@@ -235,10 +250,10 @@ export function App() {
             canUnzip={canUnzip}
             canConvert={canConvert}
             onCopyTo={() =>
-              setQuestion({ kind: 'transfer', how: 'copy', chosen })
+              setQuestion({ kind: 'transfer', how: 'copy', chosen, firsts })
             }
             onMoveTo={() =>
-              setQuestion({ kind: 'transfer', how: 'move', chosen })
+              setQuestion({ kind: 'transfer', how: 'move', chosen, firsts })
             }
             onConvert={() =>
               setQuestion({
@@ -266,16 +281,7 @@ export function App() {
               view={view}
               isBusy={files.isBusy}
               onSelect={select}
-              onZipExtra={() =>
-                setQuestion({
-                  kind: 'zipExtras',
-                  sets: view.duplicates.sets.map((set) =>
-                    set.map((item) => item.path),
-                  ),
-                  hasMore: view.duplicates.hasMore,
-                  folder: here,
-                })
-              }
+              onZip={canTransfer ? askToZip : undefined}
               onCleanUp={(kinds, keep) =>
                 void files.cleanUp(kinds, keep, view.setKinds)
               }
