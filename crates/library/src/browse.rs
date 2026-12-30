@@ -167,10 +167,10 @@ pub fn is_design(path: &Path) -> bool {
 /// Whether a file is a kind that only ever gets looked at. Opening some others,
 /// such as programs and shortcuts, would run them.
 pub fn is_safe_to_open(path: &Path) -> bool {
-    const SAFE: [&str; 31] = [
-        "avi", "bmp", "csv", "doc", "docx", "gif", "heic", "jpeg", "jpg", "m4v", "mov", "mp3",
-        "mp4", "mpg", "odt", "pdf", "png", "ppt", "pptx", "rtf", "svg", "tif", "tiff", "txt",
-        "wav", "webp", "wmv", "wps", "wri", "xls", "xlsx",
+    const SAFE: [&str; 33] = [
+        "avi", "bmp", "csv", "dgt", "doc", "docx", "gif", "heic", "jpeg", "jpg", "m4v", "mov",
+        "mp3", "mp4", "mpg", "odt", "pdf", "png", "ppt", "pptx", "rtf", "svg", "tif", "tiff",
+        "txt", "wav", "wcn", "webp", "wmv", "wps", "wri", "xls", "xlsx",
     ];
     let extension = path.extension().and_then(|extension| extension.to_str());
     is_design(path)
