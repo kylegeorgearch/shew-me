@@ -78,6 +78,17 @@ ol {
   white-space: nowrap;
 }
 
+.toolbar .about {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  margin-left: 4px;
+  padding: 0;
+  font-weight: 600;
+  border-color: var(--border);
+  border-radius: 50%;
+}
+
 .trail {
   flex: 1;
   min-width: 0;
@@ -695,6 +706,27 @@ dialog h2 {
 .convert-note {
   margin: 0 0 12px;
   padding-left: 20px;
+}
+
+.releases {
+  max-height: calc(100vh - 260px);
+  margin-bottom: 16px;
+  overflow-y: auto;
+}
+
+.releases h3 {
+  margin: 0 0 8px;
+  font-size: 15px;
+}
+
+.releases ul {
+  margin: 0 0 16px;
+  padding-left: 20px;
+  list-style: disc;
+}
+
+.releases li {
+  margin-bottom: 4px;
 }
 
 .option {

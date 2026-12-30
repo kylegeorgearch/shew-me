@@ -1,0 +1,23 @@
+interface Release {
+  version: string;
+  changes: string[];
+}
+
+/** What's in each version, newest first, in words anyone can follow. */
+export const RELEASES: [Release, ...Release[]] = [
+  {
+    version: '0.1.0',
+    changes: [
+      'See folders of designs as pictures, with their size, colours and number of stitches',
+      'Read PES, DST, HUS, VIP, VP3, JEF, EXP, XXX, SEW and other types of design',
+      'Copy, move, rename and delete designs and folders, and undo mistakes',
+      'Open a design in your embroidery program',
+      'Search by name, stitches, colours or hoop size',
+      'Find duplicates, including designs that only look the same, then zip, move or delete them',
+      'Look inside zip files, and unzip all or some of what’s in them',
+      'Convert designs to PES',
+      'Clean up files that aren’t designs',
+      'Spot designs that are broken or far too big',
+    ],
+  },
+];
