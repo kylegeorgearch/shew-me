@@ -266,6 +266,16 @@ export function App() {
               view={view}
               isBusy={files.isBusy}
               onSelect={select}
+              onZipExtra={() =>
+                setQuestion({
+                  kind: 'zipExtras',
+                  sets: view.duplicates.sets.map((set) =>
+                    set.map((item) => item.path),
+                  ),
+                  hasMore: view.duplicates.hasMore,
+                  folder: here,
+                })
+              }
               onCleanUp={(kinds, keep) =>
                 void files.cleanUp(kinds, keep, view.setKinds)
               }

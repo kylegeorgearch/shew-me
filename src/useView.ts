@@ -72,7 +72,9 @@ export function useView(
   }
   if (matching) {
     ({ problem } = duplicates);
-    emptyText = duplicates.status === 'done' ? 'No duplicates found.' : '';
+    // The panel says if there are more to find.
+    const isEmpty = duplicates.status === 'done' && !duplicates.hasMore;
+    emptyText = isEmpty ? 'No duplicates found.' : '';
   }
   if (cleaning) ({ problem } = clutter);
 

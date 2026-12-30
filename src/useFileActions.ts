@@ -12,6 +12,7 @@ import {
   type Report,
   type TransferKind,
   type TransferResult,
+  type ZippedSet,
 } from './api';
 import { fileName, fileSize, plural } from './format';
 import type { Chosen } from './items';
@@ -62,7 +63,15 @@ interface Converted {
   newFolders: string[];
 }
 
-type Done = Changed | Deleted | Made | Converted;
+/** Extra copies of designs, which are now in zip files. */
+interface Zipped {
+  kind: 'zipped';
+  sets: ZippedSet[];
+  /** Made for the zip files. */
+  newFolder: string | null;
+}
+
+type Done = Changed | Deleted | Made | Converted | Zipped;
 
 type Clashing = Extract<TransferResult, { result: 'clash' }>;
 
@@ -376,6 +385,21 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
         );
         return;
       }
+      if (last.kind === 'zipped') {
+        setNotice('Undoing…');
+        const { putBack, failed, cancelled, left } = await follow(
+          api.undoZipExtras(last.sets, last.newFolder),
+        );
+        const rest = done.slice(0, -1);
+        setDone(left.length > 0 ? [...rest, { ...last, sets: left }] : rest);
+        finish(
+          { moved: [], failed, cancelled },
+          putBack.length > 0 &&
+            `Undone: ${plural(putBack.length, 'design')} put back.`,
+          'put back',
+        );
+        return;
+      }
       const isCopy = last.kind === 'copied';
       setNotice('Undoing…');
       const report = await follow(
@@ -404,6 +428,21 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
       if (count > 0) setDone([...done, { kind: 'deleted', noun }]);
       const success = `Moved ${plural(count, noun)} to the ${BIN}.`;
       finish({ moved: [], failed, cancelled }, count > 0 && success, 'deleted');
+    });
+
+  /** Zips up all but the first of each set of matching designs. */
+  const zipExtras = (sets: string[][], folder: Folder) =>
+    run(async () => {
+      setNotice('Zipping…');
+      const { zipped, newFolder, failed, cancelled } = await follow(
+        api.zipExtras(folder.path, sets),
+      );
+      if (zipped.length > 0) {
+        setDone([...done, { kind: 'zipped', sets: zipped, newFolder }]);
+      }
+      const count = zipped.flatMap((set) => set.designs).length;
+      const success = `Put ${plural(count, 'extra copy', 'extra copies')} into ${plural(zipped.length, 'zip file')} in “duplicates”.`;
+      finish({ moved: [], failed, cancelled }, count > 0 && success, 'zipped');
     });
 
   /** `onLeft` is given whatever is still there. */
@@ -480,6 +519,7 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
     convert,
     undo,
     deleteChosen,
+    zipExtras,
     cleanUp,
     openFile,
     createFolder,

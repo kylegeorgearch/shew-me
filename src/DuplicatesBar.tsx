@@ -9,6 +9,8 @@ interface DuplicatesBarProps {
   onChange: (query: DuplicatesQuery) => void;
   /** Selects all but one of each set. */
   onSelectExtra: () => void;
+  /** Missing if it can't be done now. */
+  onZipExtra: (() => void) | undefined;
   onStop: () => void;
   onClose: () => void;
 }
@@ -53,25 +55,38 @@ export function DuplicatesBar(props: DuplicatesBarProps) {
           </button>
         )}
         {query.sameness === 'colours' && sets.length > 0 && (
-          <button type="button" onClick={props.onSelectExtra}>
-            Select all but one of each
-          </button>
+          <>
+            <button type="button" onClick={props.onSelectExtra}>
+              Select all but one of each
+            </button>
+            <button
+              type="button"
+              disabled={!props.onZipExtra}
+              onClick={props.onZipExtra}
+            >
+              Zip all but one of each…
+            </button>
+          </>
         )}
       </div>
     </section>
   );
 }
 
-function describe({ sets, totals, looked, status }: Duplicates) {
+function describe(duplicates: Duplicates) {
+  const { sets, totals, hasMore, looked, status } = duplicates;
   const where = checked(looked.designs, 'design', looked);
   if (status === 'looking') return `Looking… Checked ${where} so far.`;
   if (status === 'stopped') return `Stopped after checking ${where}.`;
   const parts = totals
     ? [
         `Found ${plural(totals.sets, 'set')}, with ${plural(totals.extra, 'extra copy', 'extra copies')} using ${fileSize(totals.extraBytes)}.`,
-        totals.sets > sets.length &&
+        hasMore &&
           `Only the first ${plural(sets.length, 'set')} can be shown at once.`,
       ]
-    : [`${plural(sets.length, 'set')} left.`];
+    : [
+        `${plural(sets.length, 'set')} left.`,
+        hasMore && 'Look again to find more.',
+      ];
   return [...parts, unopened(looked)].filter(Boolean).join(' ');
 }

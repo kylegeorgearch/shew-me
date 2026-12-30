@@ -220,7 +220,7 @@ fn convert(item: &Move, on_clash: OnClash, task: &Task) -> io::Result<Outcome> {
     Ok(Outcome::Done(finished))
 }
 
-fn save_and_check(data: &[u8], to: &Path) -> io::Result<()> {
+pub(crate) fn save_and_check(data: &[u8], to: &Path) -> io::Result<()> {
     let mut options = File::options();
     options.read(true).write(true).create(true).truncate(true);
     let mut file = options.open(to)?;

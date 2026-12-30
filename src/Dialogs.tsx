@@ -16,6 +16,7 @@ import type { Chosen } from './items';
 import { NameDialog } from './NameDialog';
 import { SettingsDialog } from './SettingsDialog';
 import { UnzipDialog } from './UnzipDialog';
+import { ZipExtrasDialog } from './ZipExtrasDialog';
 import type { FileActions } from './useFileActions';
 import type { SettingsStore } from './useSettings';
 
@@ -33,6 +34,7 @@ export type Question =
   | { kind: 'convert'; chosen: Chosen; designs: DesignFile[]; isInZip: boolean }
   /** `chosen` is what's wanted from the zip file. None means everything. */
   | { kind: 'unzip'; zip: string; chosen: string[] }
+  | { kind: 'zipExtras'; sets: string[][]; hasMore: boolean; folder: Folder }
   | {
       kind: 'delete';
       chosen: Chosen;
@@ -156,6 +158,21 @@ function Ask(props: DialogsProps & { question: Question }) {
               () => props.onOpenFolder(folder.path),
             );
           }}
+        />
+      );
+    }
+    case 'zipExtras': {
+      const { sets, folder } = question;
+      return (
+        <ZipExtrasDialog
+          sets={sets}
+          hasMore={question.hasMore}
+          folderName={folder.name}
+          onZip={() => {
+            onClose();
+            void files.zipExtras(sets, folder);
+          }}
+          onCancel={onClose}
         />
       );
     }

@@ -274,3 +274,45 @@ export type Totals = { sets: number,
 extra: number, extraBytes: number, };
 
 export type TransferKind = "copy" | "move";
+
+export type ZipReport = { zipped: Array<ZippedSet>, 
+/**
+ * The folder for the zip files, if it wasn't there before.
+ */
+newFolder: string | null, failed: Array<Failure>, 
+/**
+ * The user stopped it. The rest of the sets haven't been touched.
+ */
+cancelled: boolean, };
+
+/**
+ * A file that is now in a zip file instead.
+ */
+export type ZippedFile = { from: string, 
+/**
+ * Its path in the zip file.
+ */
+inside: string, 
+/**
+ * Milliseconds since 1970.
+ */
+modified: number, };
+
+/**
+ * The extra copies of one design.
+ */
+export type ZippedSet = { zip: string, designs: Array<ZippedFile>, 
+/**
+ * Colour lists that went with them.
+ */
+lists: Array<ZippedFile>, };
+
+export type ZipsUndone = { 
+/**
+ * Designs that are back where they were.
+ */
+putBack: Array<string>, failed: Array<Failure>, cancelled: boolean, 
+/**
+ * What can still be undone.
+ */
+left: Array<ZippedSet>, };

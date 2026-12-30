@@ -30,6 +30,7 @@ export type {
   SearchFound,
   Summary,
   TransferKind,
+  ZippedSet,
 } from './types';
 
 /** What the user can choose. The app refuses if they haven't been asked. */
@@ -185,6 +186,15 @@ export const api = {
       originals,
       newFolders,
     }),
+  /**
+   * Zips up all but the first of each set, in a folder inside `root`. The
+   * originals then go to the bin.
+   */
+  zipExtras: (root: string, sets: string[][]) =>
+    invoke<types.ZipReport>('zip_extras', { root, sets }),
+  /** Unpacks them to where they were, then moves the zip files to the bin. */
+  undoZipExtras: (zipped: types.ZippedSet[], newFolder: string | null) =>
+    invoke<types.ZipsUndone>('undo_zip_extras', { zipped, newFolder }),
   /** Rejects with a message if a folder can't have this name. */
   checkName: (name: string) => invoke<void>('check_name', { name }),
   /** Unpacks a zip file. Without `onClash`, nothing happens if any names are taken. */

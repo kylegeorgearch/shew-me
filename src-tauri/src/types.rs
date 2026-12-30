@@ -10,7 +10,8 @@ use std::path::Path;
 
 use shew_library::{
     CleanReport, ClutterFile, ClutterKind, ClutterProgress, ConversionUndone, DeleteReport, Move,
-    MoveReport, OnClash, Places, Progress, Query, RemoveFirst, Sameness, ScanProgress,
+    MoveReport, OnClash, Places, Progress, Query, RemoveFirst, Sameness, ScanProgress, ZipReport,
+    ZipsUndone,
 };
 use ts_rs::{Config, TS, TypeVisitor};
 
@@ -80,6 +81,8 @@ fn typescript() -> String {
         SearchFound,
         SearchReport,
         TransferKind,
+        ZipReport,
+        ZipsUndone,
     );
     let types: Vec<_> = types.found.into_values().collect();
     format!(
