@@ -53,6 +53,14 @@ fn reads_hus_files() {
 }
 
 #[test]
+fn reads_hus_files_with_the_other_start() {
+    let mut data = long_design().build();
+    let expected = read(&data).unwrap();
+    data[..4].copy_from_slice(&[0x5D, 0xFC, 0xC8, 0x00]);
+    assert_eq!(read(&data).unwrap(), expected);
+}
+
+#[test]
 fn reads_vip_files() {
     let colours = [[255, 0, 0], [1, 2, 3], [200, 100, 50]];
     let mut builder = HusBuilder::vip(&colours);

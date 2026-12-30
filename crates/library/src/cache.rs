@@ -17,10 +17,7 @@ use crate::{Examined, FileStamp, Outcome};
 
 /// Increase this whenever designs would be read or drawn differently, or the
 /// table changes. Older caches are then thrown away.
-const VERSION: i32 = 6;
-
-/// The last version without `viewed`. Everything else is the same.
-const VERSION_WITHOUT_VIEWED: i32 = 5;
+const VERSION: i32 = 7;
 
 /// Which thumbnails go when there are too many. They're drawn again when needed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -79,9 +76,7 @@ impl Cache {
         // Losing the last few entries in a power cut does no harm.
         connection.pragma_update(None, "synchronous", "NORMAL")?;
         let version: i32 = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
-        if version == VERSION_WITHOUT_VIEWED {
-            connection.execute_batch("ALTER TABLE design ADD COLUMN viewed INTEGER;")?;
-        } else if version != VERSION {
+        if version != VERSION {
             connection.execute_batch(
                 "DROP TABLE IF EXISTS design;
                  CREATE TABLE design (
@@ -96,14 +91,10 @@ impl Cache {
                      thumbnail BLOB,
                      viewed INTEGER,
                      UNIQUE (folder, file)
-                 );",
-            )?;
-        }
-        if version != VERSION {
-            // The date comes after the thumbnail, so finding it without this
-            // would mean reading them all.
-            connection.execute_batch(
-                "CREATE INDEX IF NOT EXISTS design_viewed ON design (viewed, thumbnail_size);",
+                 );
+                 -- The date comes after the thumbnail, so finding it without this
+                 -- would mean reading them all.
+                 CREATE INDEX design_viewed ON design (viewed, thumbnail_size);",
             )?;
             connection.pragma_update(None, "user_version", VERSION)?;
         }
@@ -539,23 +530,9 @@ mod tests {
     }
 
     #[test]
-    fn keeps_a_cache_from_before_dates_were_kept() {
-        let folder = tempfile::tempdir().unwrap();
-        let path = folder.path().join("cache.db");
-        let cache = Cache::open(&path);
+    fn a_copy_was_viewed_when_the_original_was() {
+        let cache = Cache::in_memory();
         cache.remember(&stamp("a.pes"), &examined(Some(vec![1])));
-        cache
-            .connection
-            .execute_batch(
-                "DROP INDEX design_viewed;
-                 ALTER TABLE design DROP COLUMN viewed;
-                 PRAGMA user_version = 5;",
-            )
-            .unwrap();
-        drop(cache);
-
-        let cache = Cache::open(&path);
-        assert_eq!(cache.thumbnail(&stamp("a.pes")), Some(vec![1]));
         cache.viewed(&[stamp("a.pes").path], 3);
         let copy = Path::new("/designs/b.pes");
         cache.file_copied(&stamp("a.pes").path, copy);
@@ -600,15 +577,17 @@ mod tests {
     fn ignores_caches_from_other_versions() {
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join("cache.db");
-        let cache = Cache::open(&path);
-        cache.remember(&stamp("a.pes"), &examined(None));
-        cache
-            .connection
-            .pragma_update(None, "user_version", VERSION + 1)
-            .unwrap();
-        drop(cache);
+        for other in [VERSION - 1, VERSION + 1] {
+            let cache = Cache::open(&path);
+            cache.remember(&stamp("a.pes"), &examined(None));
+            cache
+                .connection
+                .pragma_update(None, "user_version", other)
+                .unwrap();
+            drop(cache);
 
-        let outcomes = Cache::open(&path).outcomes(Path::new("/designs"), &[stamp("a.pes")]);
-        assert_eq!(outcomes, [None]);
+            let outcomes = Cache::open(&path).outcomes(Path::new("/designs"), &[stamp("a.pes")]);
+            assert_eq!(outcomes, [None]);
+        }
     }
 }
