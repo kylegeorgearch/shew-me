@@ -148,10 +148,45 @@ test.each([
   'null',
   '[1]',
   '{"showOthers":"yes","old":1}',
+  '{"maxSize":-1}',
   '{"thumbnailLimit":-5,"removeFirst":"largest"}',
 ])('ignores damaged settings: %s', (saved) => {
   localStorage.setItem('settings', saved);
   expect(readSettings()).toEqual(USUAL_SETTINGS);
+});
+
+test('chooses how big a design can be', async () => {
+  vi.mocked(api.openFolder).mockResolvedValue({
+    path: '/A',
+    trail: [A],
+    folders: [],
+    archives: [],
+    archive: null,
+    designs: [
+      design('/A/border.pes', ready({ width: 11_549 })),
+      design('/A/half.pes', ready({ truncated: true })),
+      design('/A/small.pes', ready({ width: 9 })),
+    ],
+  });
+  const user = userEvent.setup();
+  render(<App />);
+  const border = await screen.findByRole('option', { name: /border/ });
+  expect(border).toHaveTextContent('Broken');
+  expect(border).toHaveTextContent('Far too big');
+  expect(screen.getByRole('option', { name: /half/ })).toHaveTextContent(
+    'Broken: part is missing',
+  );
+  const sort = screen.getByRole('combobox', { name: 'Sort by' });
+  await user.selectOptions(sort, 'Design size');
+  expect(names()).toEqual(['small.pes', 'border.pes', 'half.pes']);
+
+  const dialog = await openSettings(user);
+  const size = dialog.getByRole('combobox', { name: 'Largest design size' });
+  expect(size).toHaveDisplayValue('100 cm');
+  await user.selectOptions(size, 'No limit');
+  await user.click(dialog.getByRole('button', { name: 'Close' }));
+  expect(border).not.toHaveTextContent('Broken');
+  expect(border).toHaveTextContent('1155 × 120 mm');
 });
 
 test('chooses how much space thumbnails use, and clears them', async () => {

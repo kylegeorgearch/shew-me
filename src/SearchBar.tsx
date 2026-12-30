@@ -30,6 +30,7 @@ export function SearchBar(props: SearchBarProps) {
       type="number"
       min={0}
       aria-label={label}
+      disabled={query.brokenOnly}
       value={query[name] ?? ''}
       onChange={(event) => {
         const value = event.target.valueAsNumber;
@@ -73,6 +74,7 @@ export function SearchBar(props: SearchBarProps) {
           Fits hoop{' '}
           <select
             value={query.hoop?.join('x') ?? ''}
+            disabled={query.brokenOnly}
             onChange={(event) => {
               const chosen = HOOPS.find(
                 (hoop) => hoop.join('x') === event.target.value,
@@ -87,6 +89,19 @@ export function SearchBar(props: SearchBarProps) {
               </option>
             ))}
           </select>
+        </label>
+        <label>
+          <input
+            type="checkbox"
+            checked={query.brokenOnly ?? false}
+            onChange={(event) =>
+              onChange({
+                ...query,
+                brokenOnly: event.target.checked || undefined,
+              })
+            }
+          />{' '}
+          Only broken designs
         </label>
       </div>
       {search && (

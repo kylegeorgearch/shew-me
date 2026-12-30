@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useContext, type ReactNode } from 'react';
 import {
   api,
   type Colour,
@@ -6,9 +6,11 @@ import {
   type Outcome,
   type Summary,
 } from './api';
+import { findFault } from './broken';
 import { fileName, fileSize, parentPath, plural } from './format';
 import { Picture, sideFor } from './Picture';
 import { ResizeHandle } from './ResizeHandle';
+import { SettingsContext } from './SettingsContext';
 import { SMALLEST, useDetailsWidth } from './useDetailsWidth';
 
 interface DetailsProps {
@@ -86,8 +88,16 @@ interface DesignProps {
 }
 
 function Design({ design, summary, side }: DesignProps) {
+  const { maxSize } = useContext(SettingsContext);
+  const fault = findFault({ status: 'ready', summary }, maxSize);
   return (
     <>
+      {fault === 'tooBig' && (
+        <p className="warning" role="note">
+          This design is probably broken, as it’s far too big. If this is really
+          its size, choose a bigger “Largest design size” in Settings.
+        </p>
+      )}
       {summary.truncated && (
         <p className="warning" role="note">
           Part of this design is missing from the file, so it may not sew

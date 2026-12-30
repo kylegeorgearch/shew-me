@@ -12,6 +12,7 @@ import { PanelBar } from './PanelBar';
 import { Problem } from './Problem';
 import { ProgressBar } from './ProgressBar';
 import { NOTHING_SELECTED, type Selection } from './selection';
+import { SettingsContext } from './SettingsContext';
 import { Toolbar } from './Toolbar';
 import { useFileActions } from './useFileActions';
 import { useHistory } from './useHistory';
@@ -29,7 +30,7 @@ export function App() {
   const store = useSettings();
   const { settings } = store;
   useThumbnailLimit(settings);
-  const view = useView(current, refreshes, settings.showOthers);
+  const view = useView(current, refreshes, settings);
   const {
     panel,
     setPanel,
@@ -84,6 +85,7 @@ export function App() {
       outcomes,
       'name',
       false,
+      settings.maxSize,
     ),
   );
   const isOne = selection.paths.size === 1;
@@ -196,135 +198,142 @@ export function App() {
     clipboard?.kind === 'move' ? clipboard.chosen.paths : [],
   );
   return (
-    <div className="app">
-      <Toolbar
-        trail={trail}
-        canGoBack={history.canGoBack || panel !== undefined}
-        canGoForward={history.canGoForward}
-        onBack={goBack}
-        onForward={goForward}
-        onRefresh={refresh}
-        onSearch={openSearch}
-        onFindDuplicates={() =>
-          setPanel({ kind: 'duplicates', query: { sameness: 'colours' } })
-        }
-        onCleanUp={() => {
-          setSelection(NOTHING_SELECTED);
-          setPanel({ kind: 'cleanUp', look: 1 });
-        }}
-        onSettings={() => setQuestion({ kind: 'settings' })}
-        onOpen={visit}
-      />
-      <FolderTree
-        places={places}
-        isLooking={isLooking}
-        trail={realTrail}
-        refreshes={refreshes}
-        onOpen={visit}
-        onDropItems={dropItems}
-      />
-      <main className="contents">
-        <ActionBar
-          canTransfer={canTransfer}
-          canUndo={files.canUndo}
-          canCreate={canCreate}
-          canRename={canRename}
-          canUnzip={canUnzip}
-          canConvert={canConvert}
-          onCopyTo={() =>
-            setQuestion({ kind: 'transfer', how: 'copy', chosen })
+    <SettingsContext value={settings}>
+      <div className="app">
+        <Toolbar
+          trail={trail}
+          canGoBack={history.canGoBack || panel !== undefined}
+          canGoForward={history.canGoForward}
+          onBack={goBack}
+          onForward={goForward}
+          onRefresh={refresh}
+          onSearch={openSearch}
+          onFindDuplicates={() =>
+            setPanel({ kind: 'duplicates', query: { sameness: 'colours' } })
           }
-          onMoveTo={() =>
-            setQuestion({ kind: 'transfer', how: 'move', chosen })
-          }
-          onConvert={() =>
-            setQuestion({
-              kind: 'convert',
-              chosen,
-              designs,
-              isInZip: archive !== undefined,
-            })
-          }
-          onUnzip={() =>
-            setQuestion({
-              kind: 'unzip',
-              zip: archive ?? zip!.path,
-              chosen: archive ? chosen.paths : [],
-            })
-          }
-          onDelete={askToDelete}
-          onUndo={undo}
-          onCreate={() => setQuestion({ kind: 'create', parent: here!.path })}
-          onRename={rename}
+          onCleanUp={() => {
+            setSelection(NOTHING_SELECTED);
+            setPanel({ kind: 'cleanUp', look: 1 });
+          }}
+          onSettings={() => setQuestion({ kind: 'settings' })}
+          onOpen={visit}
         />
-        {here && (
-          <PanelBar
-            folderName={here.name}
-            view={view}
-            isBusy={files.isBusy}
-            onSelect={select}
-            onCleanUp={(kinds, keep) =>
-              void files.cleanUp(kinds, keep, view.setKinds)
+        <FolderTree
+          places={places}
+          isLooking={isLooking}
+          trail={realTrail}
+          refreshes={refreshes}
+          onOpen={visit}
+          onDropItems={dropItems}
+        />
+        <main className="contents">
+          <ActionBar
+            canTransfer={canTransfer}
+            canUndo={files.canUndo}
+            canCreate={canCreate}
+            canRename={canRename}
+            canUnzip={canUnzip}
+            canConvert={canConvert}
+            onCopyTo={() =>
+              setQuestion({ kind: 'transfer', how: 'copy', chosen })
             }
+            onMoveTo={() =>
+              setQuestion({ kind: 'transfer', how: 'move', chosen })
+            }
+            onConvert={() =>
+              setQuestion({
+                kind: 'convert',
+                chosen,
+                designs,
+                isInZip: archive !== undefined,
+              })
+            }
+            onUnzip={() =>
+              setQuestion({
+                kind: 'unzip',
+                zip: archive ?? zip!.path,
+                chosen: archive ? chosen.paths : [],
+              })
+            }
+            onDelete={askToDelete}
+            onUndo={undo}
+            onCreate={() => setQuestion({ kind: 'create', parent: here!.path })}
+            onRename={rename}
           />
-        )}
-        {problem && current && (
-          <Problem key={current} path={current} places={places} onOpen={visit}>
-            {problem}
-          </Problem>
-        )}
-        {!problem && !shown && (
-          <p className="hint">
-            Choose a folder on the left to see its designs.
+          {here && (
+            <PanelBar
+              folderName={here.name}
+              view={view}
+              isBusy={files.isBusy}
+              onSelect={select}
+              onCleanUp={(kinds, keep) =>
+                void files.cleanUp(kinds, keep, view.setKinds)
+              }
+            />
+          )}
+          {problem && current && (
+            <Problem
+              key={current}
+              path={current}
+              places={places}
+              onOpen={visit}
+            >
+              {problem}
+            </Problem>
+          )}
+          {!problem && !shown && (
+            <p className="hint">
+              Choose a folder on the left to see its designs.
+            </p>
+          )}
+          {shown && panel?.kind !== 'cleanUp' && (
+            <Contents
+              shown={shown}
+              isFixed={archive !== undefined}
+              sets={view.sets}
+              emptyText={view.emptyText}
+              outcomes={outcomes}
+              selection={selection}
+              cutPaths={cutPaths}
+              onSelectionChange={setSelection}
+              onOpenFolder={visit}
+              onOpenFile={(path) => void files.openFile(path)}
+              onDropItems={dropItems}
+            />
+          )}
+          <p className="notice" role="status">
+            {files.notice}
           </p>
-        )}
-        {shown && panel?.kind !== 'cleanUp' && (
-          <Contents
-            shown={shown}
-            isFixed={archive !== undefined}
-            sets={view.sets}
-            emptyText={view.emptyText}
-            outcomes={outcomes}
-            selection={selection}
-            cutPaths={cutPaths}
-            onSelectionChange={setSelection}
-            onOpenFolder={visit}
-            onOpenFile={(path) => void files.openFile(path)}
-            onDropItems={dropItems}
+          {files.progress && (
+            <ProgressBar
+              progress={files.progress}
+              isCancelling={files.isCancelling}
+              onCancel={files.cancel}
+            />
+          )}
+        </main>
+        {design && (
+          <DetailsPane
+            design={design}
+            outcome={outcomes.get(design.path) ?? design.outcome}
+            onOpen={() => void files.openFile(design.path)}
+            onShowInFolder={
+              view.isFromMany ? () => visit(parentPath(design.path)) : undefined
+            }
+            onClose={() => setSelection(NOTHING_SELECTED)}
           />
         )}
-        <p className="notice" role="status">
-          {files.notice}
-        </p>
-        {files.progress && (
-          <ProgressBar
-            progress={files.progress}
-            isCancelling={files.isCancelling}
-            onCancel={files.cancel}
-          />
-        )}
-      </main>
-      {design && (
-        <DetailsPane
-          design={design}
-          outcome={outcomes.get(design.path) ?? design.outcome}
-          onOpen={() => void files.openFile(design.path)}
-          onShowInFolder={
-            view.isFromMany ? () => visit(parentPath(design.path)) : undefined
-          }
-          onClose={() => setSelection(NOTHING_SELECTED)}
+        <Dialogs
+          question={question}
+          onClose={() => setQuestion(undefined)}
+          files={files}
+          store={store}
+          places={places}
+          trail={realTrail}
+          outcomes={outcomes}
+          onOpenFolder={visit}
         />
-      )}
-      <Dialogs
-        question={question}
-        onClose={() => setQuestion(undefined)}
-        files={files}
-        store={store}
-        places={places}
-        trail={realTrail}
-        outcomes={outcomes}
-        onOpenFolder={visit}
-      />
-    </div>
+      </div>
+    </SettingsContext>
   );
 }

@@ -35,6 +35,8 @@ export function useSearch(
   root: string | undefined,
   query: SearchQuery | undefined,
   refreshes: number,
+  /** Designs bigger than this are broken, in millimetres. 0 is no limit. */
+  maxSize: number,
 ) {
   const [search, setSearch] = useState(NOTHING_FOUND);
   // Don't show what the last search found when a new one starts.
@@ -60,8 +62,9 @@ export function useSearch(
       if (isStale) return;
       // Until something is reported, the last results stay on screen.
       let designs: DesignFile[] = [];
+      const wanted = { ...query, maxSize: maxSize || undefined };
       try {
-        const { hasMore } = await api.search(root, query, (found) => {
+        const { hasMore } = await api.search(root, wanted, (found) => {
           designs = [...designs, ...found.designs];
           update({ designs, looked: found.progress, problem: undefined });
         });
@@ -81,7 +84,7 @@ export function useSearch(
       clearTimeout(timer);
     };
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- refreshing searches again
-  }, [root, query, refreshes]);
+  }, [root, query, refreshes, maxSize]);
 
   return search;
 }

@@ -44,6 +44,12 @@ test('warns when part of the design is missing', () => {
   expect(screen.getByRole('note')).toHaveTextContent('may not sew properly');
 });
 
+test('warns when a design is too big to be right', () => {
+  show(ready({ width: 10_001 }));
+  expect(screen.getByRole('note')).toHaveTextContent('probably broken');
+  expect(fact('Width')).toBe('1000.1 mm');
+});
+
 test.each([
   { hasColours: true, coloursFrom: null, note: /^$/ },
   { hasColours: false, coloursFrom: null, note: /only examples/ },

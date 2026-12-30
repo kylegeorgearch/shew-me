@@ -47,7 +47,7 @@ export const Tile = memo(function Tile({ item, side }: TileProps) {
     );
   }
 
-  const { design, outcome } = item;
+  const { design, outcome, fault } = item;
   if (outcome === null) {
     return (
       <>
@@ -57,14 +57,17 @@ export const Tile = memo(function Tile({ item, side }: TileProps) {
       </>
     );
   }
-  if (outcome.status === 'failed') {
+  if (outcome.status === 'failed' || fault === 'tooBig') {
     return (
       <>
         <div className="picture unreadable" aria-hidden="true">
           ?
         </div>
         <div className="tile-name">{design.name}</div>
-        <div className="tile-detail">Can’t be read</div>
+        <div className="tile-detail">Broken</div>
+        <div className="tile-detail">
+          {outcome.status === 'failed' ? 'Can’t be read' : 'Far too big'}
+        </div>
       </>
     );
   }
@@ -94,7 +97,9 @@ export const Tile = memo(function Tile({ item, side }: TileProps) {
           ? plural(summary.stitches, 'stitch', 'stitches')
           : `In ${fileName(parentPath(design.path)) || 'the top folder'}`}
       </div>
-      <div className="tile-detail">{designSize(summary)}</div>
+      <div className="tile-detail">
+        {fault === 'cutShort' ? 'Broken: part is missing' : designSize(summary)}
+      </div>
       <div className="tile-detail tile-colours">
         {plural(summary.colours.length, 'colour')}
         <Swatches colours={summary.colours} />

@@ -1,4 +1,5 @@
 import type { DesignFile, Folder, OtherFile, Outcome, Summary } from './api';
+import { findFault, type Fault } from './broken';
 
 export type Item =
   | {
@@ -14,6 +15,8 @@ export type Item =
       path: string;
       design: DesignFile;
       outcome: Outcome | null;
+      /** What's wrong with it, if it's broken. */
+      fault: Fault | undefined;
       /** Which set of matching designs it's in, counting from 1. */
       set?: number | undefined;
     };
@@ -38,13 +41,15 @@ interface ContentsOfFolder {
 
 /**
  * Folders first, then zip files, then designs in order, then other files. They arrive sorted by name, which
- * settles ties. Any without details go last, whichever way round the rest are.
+ * settles ties. Any that are broken or not read yet go last, whichever way
+ * round the rest are.
  */
 export function arrange(
   contents: ContentsOfFolder,
   outcomes: ReadonlyMap<string, Outcome>,
   sortBy: SortKey,
   isReversed: boolean,
+  maxSize: number,
 ): Item[] {
   const { folders, archives, designs, others } = contents;
   const files = others.map((file) => ({
@@ -53,17 +58,24 @@ export function arrange(
     file,
   }));
   if (sortBy === 'name' && isReversed) files.reverse();
-  const items = designs.map((design) => ({
-    kind: 'design' as const,
-    path: design.path,
-    design,
-    outcome: outcomes.get(design.path) ?? design.outcome,
-  }));
+  const items = designs.map((design) => {
+    const outcome = outcomes.get(design.path) ?? design.outcome;
+    const fault = findFault(outcome, maxSize);
+    return {
+      kind: 'design' as const,
+      path: design.path,
+      design,
+      outcome,
+      fault,
+    };
+  });
   if (sortBy === 'name') {
     if (isReversed) items.reverse();
   } else {
-    const measure = ({ outcome }: (typeof items)[number]) =>
-      outcome?.status === 'ready' ? measures[sortBy](outcome.summary) : null;
+    const measure = ({ outcome, fault }: (typeof items)[number]) =>
+      outcome?.status === 'ready' && !fault
+        ? measures[sortBy](outcome.summary)
+        : null;
     items.sort((a, b) => {
       const [x, y] = [measure(a), measure(b)];
       if (x === null || y === null)
@@ -89,13 +101,14 @@ export function arrange(
 }
 
 /** Designs that match each other, kept together. */
-export function arrangeSets(sets: DesignFile[][]): Item[] {
+export function arrangeSets(sets: DesignFile[][], maxSize: number): Item[] {
   return sets.flatMap((designs, index) =>
     designs.map((design) => ({
       kind: 'design' as const,
       path: design.path,
       design,
       outcome: design.outcome,
+      fault: findFault(design.outcome, maxSize),
       set: index + 1,
     })),
   );
