@@ -5,7 +5,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
-use shew_design::{Design, Fingerprint, read_colour_list, render, write_pes};
+use shew_design::{Design, Fingerprint, Look, read_colour_list, render, write_pes};
 
 use crate::{archive, colour_lists};
 
@@ -128,6 +128,13 @@ pub fn picture(path: &Path, side: u32) -> io::Result<Option<Vec<u8>>> {
     let picture =
         protect(|| Ok(render(&parse(path, &data)?.0, side).and_then(|image| image.to_png())));
     Ok(picture.ok().flatten())
+}
+
+/// What a design looks like without its colours. `None` means it can't be read
+/// or has nothing to see.
+pub(crate) fn appearance(path: &Path) -> Option<Look> {
+    let data = read_file(path, MAX_FILE_SIZE).ok()?;
+    protect(|| Ok(Look::of(&parse(path, &data)?.0))).ok()?
 }
 
 /// Returns `None` if the file is bigger than `limit`.

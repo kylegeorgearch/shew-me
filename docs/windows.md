@@ -117,6 +117,7 @@ To remove it, use **Settings > Apps**. Designs are never touched.
 - [ ] Each set of matching designs is on its own row
 - [ ] Tick two sets and choose “Zip selected…”. There is one zip file for each of them in a folder called “duplicates”, and the other sets are untouched. The zipped designs are in the Recycle Bin, and one Undo puts everything back
 - [ ] Tick a set and choose “Move to…”. The first design stays, unless you untick that
+- [ ] Match designs that look the same, on the whole USB drive. Note how long comparing takes, and check that the sets really are the same design. Changing how many stitches apart they can be looks again
 - [ ] Zip a set on the USB drive. If it has no Recycle Bin, the designs stay where they are and it says why
 
 **Converting to PES**

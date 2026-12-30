@@ -45,7 +45,11 @@ beforeEach(() => {
   vi.mocked(api.findDuplicates)
     .mockReset()
     .mockImplementation(async (_root, _sameness, onProgress) => {
-      onProgress({ designs: 9, folders: 3, unopened: 0 });
+      onProgress({
+        looked: { designs: 9, folders: 3, unopened: 0 },
+        pictures: 0,
+        totalPictures: 0,
+      });
       return {
         stopped: false,
         sets: [named('rose'), named('tulip')],
@@ -64,6 +68,9 @@ const selected = () =>
   screen
     .getAllByRole('option', { name: /pes/, selected: true })
     .map((tile) => tile.title);
+
+/** What it was last asked to match. */
+const asked = () => vi.mocked(api.findDuplicates).mock.lastCall?.[1];
 
 async function findDuplicates() {
   const user = userEvent.setup();
@@ -329,4 +336,62 @@ test('writes sizes in a sensible unit', () => {
     '4.8 MB',
     '8.4 GB',
   ]);
+});
+
+test('looks for designs that are a chosen number of stitches apart', async () => {
+  const user = await findDuplicates();
+  expect(screen.queryByRole('spinbutton')).toBeNull();
+  await user.selectOptions(screen.getByLabelText('Match'), 'looks');
+  expect(asked()).toEqual({ looks: { stitchesApart: 100 } });
+
+  await screen.findByText(/Found 2 sets/);
+  // It can match different designs, so they need checking first.
+  expect(screen.queryByText('Select all but one of each')).toBeNull();
+  const type = async (stitches: string) => {
+    const box = screen.getByRole('spinbutton', { name: /Stitch counts/ });
+    await user.clear(box);
+    await user.type(box, `${stitches}{Enter}`);
+  };
+  await type('25');
+  expect(asked()).toEqual({ looks: { stitchesApart: 25 } });
+  await type('99999');
+  expect(asked()).toEqual({ looks: { stitchesApart: 5000 } });
+  const times = vi.mocked(api.findDuplicates).mock.calls.length;
+  await type('');
+  expect(screen.getByRole('spinbutton')).toHaveValue(5000);
+  expect(api.findDuplicates).toHaveBeenCalledTimes(times);
+});
+
+test('says how comparing pictures is getting on', async () => {
+  const user = await findDuplicates();
+  vi.mocked(api.findDuplicates).mockImplementation(
+    (_root, _sameness, onProgress) => {
+      onProgress({
+        looked: { designs: 9, folders: 3, unopened: 0 },
+        pictures: 2,
+        totalPictures: 1500,
+      });
+      return new Promise(() => {});
+    },
+  );
+  await user.selectOptions(screen.getByLabelText('Match'), 'looks');
+  await screen.findByText(/Comparing what they look like: 2 of 1,500…/);
+  expect(button('Stop')).toBeEnabled();
+});
+
+test('says how far apart the stitch counts in a set are', async () => {
+  const user = await findDuplicates();
+  expect(screen.queryByText(/apart/)).toBeNull();
+  vi.mocked(api.findDuplicates).mockResolvedValue({
+    stopped: false,
+    sets: [
+      [
+        design('/A/rose.pes', ready({ stitches: 1052 })),
+        design('/A/B/rose.pes', ready({ stitches: 1000 })),
+      ],
+    ],
+    totals: { sets: 1, extra: 1, extraBytes: 1000 },
+  });
+  await user.selectOptions(screen.getByLabelText('Match'), 'looks');
+  await screen.findByText('52 stitches apart');
 });

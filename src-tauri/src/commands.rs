@@ -8,9 +8,9 @@ use std::sync::{Mutex, PoisonError};
 use serde::{Deserialize, Serialize};
 use shew_library::{
     Cache, CleanReport, ClutterFile, ClutterKind, ClutterProgress, Conversion, ConversionUndone,
-    DeleteReport, Extraction, FileStamp, Folder, Library, Move, MoveReport, OnClash, Outcome,
-    PlaceFinder, Places, Progress, Query, RemoveFirst, Sameness, ScanProgress, SetToZip, Totals,
-    ZipReport, ZippedSet, ZipsUndone,
+    DeleteReport, DuplicatesProgress, Extraction, FileStamp, Folder, Library, Move, MoveReport,
+    OnClash, Outcome, PlaceFinder, Places, Progress, Query, RemoveFirst, Sameness, ScanProgress,
+    SetToZip, Totals, ZipReport, ZippedSet, ZipsUndone,
 };
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State, WebviewWindow};
@@ -186,7 +186,7 @@ pub fn find_duplicates(
     path: PathBuf,
     sameness: Sameness,
     visit: u64,
-    on_progress: Channel<ScanProgress>,
+    on_progress: Channel<DuplicatesProgress>,
     library: State<Library>,
 ) -> Result<DuplicatesReport, String> {
     let duplicates = library

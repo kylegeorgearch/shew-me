@@ -126,7 +126,19 @@ export function startsSet(items: Item[], index: number) {
 export function setFrom(items: Item[], index: number) {
   let end = index + 1;
   while (end < items.length && !startsSet(items, end)) end += 1;
-  return items.slice(index, end).map((item) => item.path);
+  return items.slice(index, end);
+}
+
+/** The most stitches between any two designs. */
+export function stitchesApart(items: Item[]) {
+  const stitches = items.flatMap((item) =>
+    item.kind === 'design' && item.design.outcome?.status === 'ready'
+      ? [item.design.outcome.summary.stitches]
+      : [],
+  );
+  return stitches.length > 0
+    ? Math.max(...stitches) - Math.min(...stitches)
+    : 0;
 }
 
 /** Folders and designs the user has chosen to do something with. */

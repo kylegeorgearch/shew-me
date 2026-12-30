@@ -99,6 +99,16 @@ outcome: Outcome | null, };
 
 export type DesignRead = { path: string, outcome: Outcome, };
 
+export type DuplicatesProgress = { looked: ScanProgress, 
+/**
+ * Pictures of designs made so far, after looking everywhere.
+ */
+pictures: number, 
+/**
+ * How many there will be. Zero until it's known.
+ */
+totalPictures: number, };
+
 export type DuplicatesReport = { 
 /**
  * It was stopped before the end, so nothing was compared.
@@ -226,7 +236,7 @@ export type RemoveFirst = "leastRecentlyViewed" | "oldest";
 /**
  * What has to match for two designs to count as the same.
  */
-export type Sameness = "colours" | "stitching" | "anyType";
+export type Sameness = "colours" | "stitching" | { "looks": { stitchesApart: number, } };
 
 export type ScanProgress = { folders: number, designs: number, 
 /**

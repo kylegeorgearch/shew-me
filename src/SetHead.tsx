@@ -1,5 +1,5 @@
 import { plural } from './format';
-import { setFrom, type Item } from './items';
+import { setFrom, stitchesApart, type Item } from './items';
 
 /** The space for it, to the left of the designs. */
 export const SET_HEAD_WIDTH = 124;
@@ -18,7 +18,9 @@ export function SetHead(props: SetHeadProps) {
   const { items, index, top, selected, onSelect } = props;
   const item = items[index];
   const set = item?.kind === 'design' ? (item.set ?? 0) : 0;
-  const paths = setFrom(items, index);
+  const designs = setFrom(items, index);
+  const paths = designs.map((design) => design.path);
+  const apart = stitchesApart(designs);
   const count = paths.filter((path) => selected.has(path)).length;
   const isWhole = count === paths.length;
   return (
@@ -38,6 +40,9 @@ export function SetHead(props: SetHeadProps) {
         <span>
           Set {set.toLocaleString('en-GB')}{' '}
           <small>{plural(paths.length, 'design')}</small>
+          {apart > 0 && (
+            <small>{plural(apart, 'stitch', 'stitches')} apart</small>
+          )}
         </span>
       </label>
     </>

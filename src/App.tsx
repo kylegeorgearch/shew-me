@@ -14,6 +14,7 @@ import { ProgressBar } from './ProgressBar';
 import { NOTHING_SELECTED, type Selection } from './selection';
 import { SettingsContext } from './SettingsContext';
 import { Toolbar } from './Toolbar';
+import { FIRST_QUERY } from './useDuplicates';
 import { useFileActions } from './useFileActions';
 import { useHistory } from './useHistory';
 import { usePlaces } from './usePlaces';
@@ -224,7 +225,7 @@ export function App() {
           onRefresh={refresh}
           onSearch={openSearch}
           onFindDuplicates={() =>
-            setPanel({ kind: 'duplicates', query: { sameness: 'colours' } })
+            setPanel({ kind: 'duplicates', query: FIRST_QUERY })
           }
           onCleanUp={() => {
             setSelection(NOTHING_SELECTED);

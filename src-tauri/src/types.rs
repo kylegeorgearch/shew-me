@@ -9,9 +9,9 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use shew_library::{
-    CleanReport, ClutterFile, ClutterKind, ClutterProgress, ConversionUndone, DeleteReport, Move,
-    MoveReport, OnClash, Places, Progress, Query, RemoveFirst, Sameness, ScanProgress, SetToZip,
-    ZipReport, ZipsUndone,
+    CleanReport, ClutterFile, ClutterKind, ClutterProgress, ConversionUndone, DeleteReport,
+    DuplicatesProgress, Move, MoveReport, OnClash, Places, Progress, Query, RemoveFirst, Sameness,
+    ScanProgress, SetToZip, ZipReport, ZipsUndone,
 };
 use ts_rs::{Config, TS, TypeVisitor};
 
@@ -65,6 +65,7 @@ fn typescript() -> String {
         ConvertResult,
         DeleteReport,
         DesignRead,
+        DuplicatesProgress,
         DuplicatesReport,
         ExtractRequest,
         Move,

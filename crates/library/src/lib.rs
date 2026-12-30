@@ -32,7 +32,7 @@ pub use cache::{Cache, RemoveFirst};
 pub use clutter::{CleanReport, ClutterFile, ClutterKind, ClutterProgress, Group};
 pub use convert::{Conversion, ConversionUndone, conversion_clashes};
 pub use drives::{drive_size, find_elsewhere, is_unplugged};
-pub use duplicates::{Duplicates, Sameness, Totals};
+pub use duplicates::{Duplicates, DuplicatesProgress, Sameness, Totals};
 pub use examine::{Colour, Examined, Outcome, Summary, examine, picture};
 pub use extract::{Extraction, extraction_clashes};
 pub use failure::{Failure, explain};
