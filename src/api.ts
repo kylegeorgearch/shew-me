@@ -101,7 +101,7 @@ export const api = {
   findDuplicates: (
     path: string,
     sameness: types.Sameness,
-    onProgress: (progress: types.ScanProgress) => void,
+    onProgress: (progress: types.DuplicatesProgress) => void,
   ) =>
     invoke<types.DuplicatesReport>('find_duplicates', {
       path,

@@ -376,17 +376,47 @@ fn finds_designs_that_are_the_same() {
     let (sets, _) = find(2, Sameness::Stitching, 10);
     assert_eq!(sets, [["a.pes", "Copies/a.pes", "Copies/blue.pes"]]);
 
-    // One more stitch is close enough for a different type of file.
+    // One more stitch in a different type of file still looks the same.
+    let near = Sameness::Looks { stitches_apart: 1 };
     std::fs::rename(root.path().join("b.pes"), root.path().join("b.pec")).unwrap();
-    let (sets, _) = find(3, Sameness::AnyType, 10);
+    let (sets, _) = find(3, near, 10);
     let same = ["a.pes", "b.pec", "Copies/a.pes", "Copies/blue.pes"];
     assert_eq!(sets, [same]);
 
     // Too many to show, but they are still counted.
-    let (sets, totals) = find(4, Sameness::AnyType, 3);
+    let (sets, totals) = find(4, near, 3);
     assert!(sets.is_empty());
     assert_eq!(totals.extra, 3);
 
-    let stopped = library.find_duplicates(root.path(), 4, Sameness::Colours, 10, |_| true);
+    let exact = Sameness::Looks { stitches_apart: 0 };
+    let (sets, _) = find(5, exact, 10);
+    assert_eq!(sets, [["a.pes", "Copies/a.pes", "Copies/blue.pes"]]);
+
+    let stopped = library.find_duplicates(root.path(), 5, Sameness::Colours, 10, |_| true);
     assert!(stopped.unwrap().is_none());
+}
+
+#[test]
+fn every_design_in_a_set_is_near_the_first() {
+    let root = tempfile::tempdir().unwrap();
+    // Each looks like the one before, but the third is too far from the first.
+    for (name, extra) in [("a.pes", 0), ("b.pes", 1), ("c.pes", 2)] {
+        let mut design = PesBuilder::new("0020").colours(&[5]);
+        for i in 0..2000 {
+            design = design.stitch(if i % 2 == 0 { 60 } else { -55 }, 3);
+        }
+        for _ in 0..extra {
+            design = design.stitch(0, 0);
+        }
+        std::fs::write(root.path().join(name), design.build()).unwrap();
+    }
+    let library = Library::new(Cache::in_memory());
+    let sizes = |visit, stitches_apart| {
+        let looks = Sameness::Looks { stitches_apart };
+        let found = library.find_duplicates(root.path(), visit, looks, 10, |_| true);
+        let sets = found.unwrap().unwrap().sets;
+        sets.iter().map(Vec::len).collect::<Vec<_>>()
+    };
+    assert_eq!(sizes(1, 1), [2]);
+    assert_eq!(sizes(2, 2), [3]);
 }

@@ -11,6 +11,7 @@ mod fingerprint;
 mod hus;
 mod industrial;
 mod janome;
+mod look;
 mod pcs;
 mod pes;
 mod reader;
@@ -25,6 +26,7 @@ use std::fmt;
 
 pub use colour_list::{COLOUR_LISTS, read_colour_list};
 pub use fingerprint::Fingerprint;
+pub use look::Look;
 pub use pes::{CannotConvert, write_pes};
 pub use render::{Image, render};
 

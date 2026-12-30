@@ -89,7 +89,7 @@ export const Tile = memo(function Tile({ item, side }: TileProps) {
       </div>
       <div className="tile-name">{design.name}</div>
       <div className="tile-detail">
-        {/* Matching designs have the same stitches, so where they are matters more. */}
+        {/* Matching designs have much the same stitches, so where they are matters more. */}
         {item.set === undefined
           ? plural(summary.stitches, 'stitch', 'stitches')
           : `In ${fileName(parentPath(design.path)) || 'the top folder'}`}

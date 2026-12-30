@@ -1,10 +1,5 @@
 import { useEffect, useRef } from 'react';
-import {
-  api,
-  type DesignFile,
-  type DuplicatesReport,
-  type Sameness,
-} from './api';
+import { api, type DesignFile, type DuplicatesReport } from './api';
 import { useLookup, type Lookup } from './useLookup';
 
 export interface Duplicates extends Lookup {
@@ -15,29 +10,42 @@ export interface Duplicates extends Lookup {
   hasMore: boolean;
   /** Designs and folders looked at so far. */
   looked: { designs: number; folders: number; unopened: number };
+  /** Pictures compared so far, once it's looked everywhere. */
+  pictures: { done: number; total: number };
 }
 
 const NOTHING_FOUND: Duplicates = {
   sets: [],
   hasMore: false,
   looked: { designs: 0, folders: 0, unopened: 0 },
+  pictures: { done: 0, total: 0 },
   status: 'looking',
 };
 
 /** What to look for. A new one, even if it's the same, looks again. */
 export interface DuplicatesQuery {
-  sameness: Sameness;
+  match: Match;
+  /** How many stitches apart designs that look the same can be. */
+  stitchesApart: number;
 }
+
+export type Match = 'colours' | 'stitching' | 'looks';
+
+export const FIRST_QUERY: DuplicatesQuery = {
+  match: 'colours',
+  stitchesApart: 100,
+};
 
 async function look(
   root: string,
-  { sameness }: DuplicatesQuery,
+  { match, stitchesApart }: DuplicatesQuery,
   update: (change: Partial<Duplicates>) => void,
 ): Promise<Partial<Duplicates>> {
   const { stopped, sets, totals } = await api.findDuplicates(
     root,
-    sameness,
-    (looked) => update({ looked }),
+    match === 'looks' ? { looks: { stitchesApart } } : match,
+    ({ looked, pictures, totalPictures }) =>
+      update({ looked, pictures: { done: pictures, total: totalPictures } }),
   );
   if (stopped) return { status: 'stopped' };
   return { status: 'done', sets, totals, hasMore: totals.sets > sets.length };
