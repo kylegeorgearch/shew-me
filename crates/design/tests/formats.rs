@@ -143,6 +143,24 @@ fn reads_every_kind_of_shv_file() {
 }
 
 #[test]
+fn reads_t01_files_that_start_with_their_size() {
+    let steps = tajima(&STEPS.repeat(3));
+    let expected = read_as("t01", &steps).unwrap();
+    let size = (steps.len() as u32 + 12).div_ceil(12);
+    let header = [&size.to_le_bytes()[..], &[0; 8]].concat();
+    let data = [&header[..], &steps].concat();
+    assert_eq!(read_as("t01", &data).unwrap(), expected);
+
+    let cut = read_as("t01", &data[..data.len() - 6]).unwrap();
+    assert!(cut.truncated);
+    // Without steps, it could be anything.
+    for rest in [vec![], vec![0; 300], steps[1..].to_vec()] {
+        let data = [&header[..], &rest].concat();
+        assert_eq!(read_as("t01", &data).unwrap_err(), Error::UnknownFormat);
+    }
+}
+
+#[test]
 fn pictures_after_a_sew_design_are_not_sewn() {
     let mut data = sew(&[10, 3], &STEPS);
     let expected = read_as("sew", &data).unwrap();

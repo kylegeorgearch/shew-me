@@ -17,7 +17,7 @@ use crate::{Examined, FileStamp, Outcome};
 
 /// Increase this whenever designs would be read or drawn differently, or the
 /// table changes. Older caches are then thrown away.
-const VERSION: i32 = 11;
+const VERSION: i32 = 12;
 
 /// Which thumbnails go when there are too many. They're drawn again when needed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]

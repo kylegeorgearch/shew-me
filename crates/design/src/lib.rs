@@ -226,7 +226,7 @@ pub fn read_as(extension: &str, data: &[u8]) -> Result<Design, Error> {
         "emd" => emd::read(data),
         "phc" => pes::read_phc(data),
         "tap" => dst::read_without_header("TAP", data),
-        "t01" => dst::read_without_header("T01", data),
+        "t01" => dst::read_t01(data),
         "10o" => industrial::read_10o(data),
         "fxy" => industrial::read_fxy(data),
         _ if dst::matches(data) => dst::read(data),
