@@ -265,6 +265,19 @@ fn other_files_are_not_mistaken_for_designs() {
 }
 
 #[test]
+fn a_phc_file_can_stop_halfway_through_its_end_marker() {
+    let data = phc(&[5], &[Stitch(10, 0), Stitch(-100, 5)]);
+    let expected = read_as("phc", &data).unwrap();
+    assert!(!expected.truncated);
+    let whole = &data[..data.len() - 1];
+    assert_eq!(read_as("phc", whole).unwrap(), expected);
+    for missing in 2..10 {
+        let cut = read_as("phc", &data[..data.len() - missing]).unwrap();
+        assert!(cut.truncated, "{missing}");
+    }
+}
+
+#[test]
 fn notices_missing_stitches() {
     for (extension, data) in every_format() {
         // Nothing marks the end of these.

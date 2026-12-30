@@ -156,7 +156,7 @@ fn read_pec(data: &[u8], start: usize, format: String, header: Header) -> Result
         blocks,
         jumps: stitches.jumps,
         trims: stitches.trims,
-        truncated: stitches.truncated,
+        truncated: stitches.end != End::Whole,
         has_colours: true,
     })
 }
@@ -198,7 +198,8 @@ pub(crate) fn read_phc(data: &[u8]) -> Result<Design, Error> {
         blocks: colour_blocks(stitches.blocks, &threads),
         jumps: stitches.jumps,
         trims: stitches.trims,
-        truncated: stitches.truncated,
+        // Some whole files have only half of the end marker.
+        truncated: stitches.end == End::Missing,
         has_colours: true,
     })
 }
@@ -258,7 +259,15 @@ struct Stitches {
     blocks: Vec<Sewn>,
     jumps: usize,
     trims: usize,
-    truncated: bool,
+    end: End,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum End {
+    Whole,
+    /// Every stitch is there, but nothing that should come after them.
+    Half,
+    Missing,
 }
 
 fn read_stitches(data: &[u8]) -> Stitches {
@@ -267,7 +276,7 @@ fn read_stitches(data: &[u8]) -> Stitches {
         blocks: Vec::new(),
         jumps: 0,
         trims: 0,
-        truncated: false,
+        end: End::Whole,
     };
     let mut sewn = Sewn::default();
     // The thread has been cut since the last stitch.
@@ -277,11 +286,15 @@ fn read_stitches(data: &[u8]) -> Stitches {
 
     loop {
         let Some(command) = read_command(&mut reader) else {
-            result.truncated = true;
+            result.end = End::Missing;
             break;
         };
         match command {
             Command::End => break,
+            Command::HalfEnd => {
+                result.end = End::Half;
+                break;
+            }
             Command::Stitch(dx, dy) => {
                 if run.is_empty() {
                     if std::mem::take(&mut is_cut) {
@@ -327,11 +340,16 @@ enum Command {
     Trim(i32, i32),
     ColourChange,
     End,
+    /// The file stops halfway through the end marker.
+    HalfEnd,
 }
 
 fn read_command(reader: &mut Reader) -> Option<Command> {
     let first = reader.u8()?;
-    let second = reader.u8()?;
+    let Some(second) = reader.u8() else {
+        // No step can start like this, as it would be both a jump and a trim.
+        return (first == 0xFF).then_some(Command::HalfEnd);
+    };
     match (first, second) {
         (0xFF, 0x00) => return Some(Command::End),
         (0xFE, 0xB0) => {
