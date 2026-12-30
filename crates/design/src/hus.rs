@@ -12,6 +12,8 @@ use crate::unpack::unpack;
 use crate::{Design, Error, Rgb, Thread};
 
 const HUS: [u8; 4] = [0x5B, 0xAF, 0xC8, 0x00];
+/// Some programs start HUS files with this instead. The rest is the same.
+const OTHER_HUS: [u8; 4] = [0x5D, 0xFC, 0xC8, 0x00];
 const VIP: [u8; 4] = [0x5D, 0xFC, 0x90, 0x01];
 
 const PLACES: usize = 20;
@@ -83,7 +85,9 @@ const SCRAMBLE: [u8; 400] = [
 ];
 
 pub(crate) fn matches(data: &[u8]) -> bool {
-    data.starts_with(&HUS) || data.starts_with(&VIP)
+    [HUS, OTHER_HUS, VIP]
+        .iter()
+        .any(|start| data.starts_with(start))
 }
 
 pub(crate) fn read(data: &[u8]) -> Result<Design, Error> {
