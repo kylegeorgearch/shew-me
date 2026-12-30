@@ -84,7 +84,7 @@ const KINDS: Record<string, string> = {
   'doc docx odt rtf wps wri': 'Document',
   txt: 'Text file',
   'xls xlsx csv': 'Spreadsheet',
-  'jpg jpeg png gif bmp webp heic tif tiff svg': 'Picture',
+  'jpg jpeg png gif bmp webp heic tif tiff svg wcn dgt': 'Picture',
   'avi m4v mov mp4 mpg wmv': 'Video',
   'rgb edr inf col': 'Colour list',
 };

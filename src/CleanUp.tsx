@@ -41,6 +41,7 @@ const NAMES: Record<string, string> = {
   'mac notes': 'Hidden Mac files',
   'thumbs.db': 'Windows picture previews (Thumbs.db)',
   css: 'Parts of web pages (.css)',
+  dgt: 'Pictures (.dgt)',
   doc: 'Word documents (.doc)',
   docx: 'Word documents (.docx)',
   ds_store: 'Hidden Mac folder settings (.DS_Store)',
@@ -57,6 +58,7 @@ const NAMES: Record<string, string> = {
   png: 'Pictures (.png)',
   txt: 'Notes (.txt)',
   url: 'Web links (.url)',
+  wcn: 'Pictures (.wcn)',
 };
 
 const nameOf = (kind: string) => NAMES[kind] ?? `.${kind} files`;

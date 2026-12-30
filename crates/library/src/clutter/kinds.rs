@@ -33,6 +33,9 @@ const OTHER_SEWING: [&str; 41] = [
     "xpd", "zhs",
 ];
 
+/// Endings from sewing programs that are often on ordinary pictures.
+const OFTEN_PICTURES: [&str; 2] = ["dgt", "wcn"];
+
 /// These may hold designs.
 const ARCHIVES: [&str; 12] = [
     "7z", "ace", "arj", "bz2", "cab", "gz", "lha", "lzh", "rar", "tar", "tgz", "zip",
@@ -99,6 +102,9 @@ pub(super) fn kind_of(path: &Path, designs: &Designs) -> Option<(String, Group)>
     let extension = Path::new(name).extension().and_then(OsStr::to_str);
     let extension = extension.unwrap_or(NO_EXTENSION).to_lowercase();
     let is_in = |list: &[&str]| list.contains(&extension.as_str());
+    if is_in(&OFTEN_PICTURES) {
+        return is_picture(path).then_some((extension, Group::MaybeWanted));
+    }
     if is_in(&EXTENSIONS) || is_in(&OTHER_SEWING) || is_in(&ARCHIVES) {
         return None;
     }
@@ -175,6 +181,15 @@ fn may_be_wanted_inside(path: &Path) -> bool {
     // Anything else means that it looked like a design.
     let design = shew_design::read(&start);
     is_known || !matches!(design, Err(Error::UnknownFormat | Error::Blank))
+}
+
+/// Whether what's in a file is a PNG or a bitmap, whatever it's called.
+fn is_picture(path: &Path) -> bool {
+    start_of(path).is_some_and(|start| {
+        // "BM" alone could be anything, but then come the size and four zeros.
+        let is_bitmap = start.starts_with(b"BM") && start.get(6..10) == Some(&[0; 4]);
+        is_bitmap || start.starts_with(b"\x89PNG\r\n\x1A\n")
+    })
 }
 
 fn start_of(path: &Path) -> Option<Vec<u8>> {

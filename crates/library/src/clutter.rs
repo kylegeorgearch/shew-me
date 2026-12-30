@@ -442,6 +442,10 @@ mod tests {
                 ("Rose.zip", b"x"),
                 ("fern.dst", b"x"),
                 ("Fern.RGB", b"x"),
+                // Usually pictures, but not these.
+                ("Rose.pes.wcn", b"x"),
+                ("Rose.dgt", b"BM, but not a picture"),
+                ("empty.wcn", b""),
                 ("shape.art", b"x"),
                 ("SHAPE.col", b"x"),
                 // Named badly, but still a design and an archive.
@@ -503,6 +507,23 @@ mod tests {
         assert_eq!(folders[0].path, root.path().join("b/empty"));
         assert_eq!(folders[1].path, root.path().join("empty"));
         assert_eq!(library.clutter_files("pdf", 1).len(), 1);
+    }
+
+    #[test]
+    fn finds_pictures_with_the_endings_of_sewing_files() {
+        let root = example(
+            &[
+                ("Rose.pes.WCN", b"\x89PNG\r\n\x1A\n\0\0\0\x0DIHDR"),
+                ("Rose.dgt", b"BM\x8E\x24\0\0\0\0\0\0\x36\x04\0\0"),
+                ("Rose.rgb", b"x"),
+                ("fern.wcn", b"x"),
+            ],
+            &[],
+        );
+        let kinds = find(&library(), root.path());
+        // The colour list may belong to something, so it isn't offered.
+        assert_eq!(names(&kinds), [("wcn", 1), ("dgt", 1)]);
+        assert!(kinds.iter().all(|kind| kind.group == Group::MaybeWanted));
     }
 
     #[test]
