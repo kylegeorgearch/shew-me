@@ -19,6 +19,11 @@ export function designSize({ width, height }: Summary) {
   return `${Math.round(width / 10)} × ${Math.round(height / 10)} mm`;
 }
 
+/** A round number of millimetres, such as "100 cm". */
+export function designLength(millimetres: number) {
+  return `${millimetres / 10} cm`;
+}
+
 /** The folder that a file or folder is in. */
 export function parentPath(path: string) {
   const parent = path.replace(/[\\/][^\\/]*$/, '');

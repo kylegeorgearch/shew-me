@@ -6,6 +6,7 @@ import type {
   Outcome,
   SearchQuery,
 } from './api';
+import type { Settings } from './settings';
 import { useClutter } from './useClutter';
 import { useDuplicates, type DuplicatesQuery } from './useDuplicates';
 import { useFolder } from './useFolder';
@@ -43,7 +44,7 @@ const NO_OUTCOMES: ReadonlyMap<string, Outcome> = new Map();
 export function useView(
   current: string | undefined,
   refreshes: number,
-  showOthers: boolean,
+  { showOthers, maxSize }: Settings,
 ) {
   /** Missing when only looking at a folder. */
   const [panel, setPanel] = useState<Panel>();
@@ -58,7 +59,7 @@ export function useView(
     looking !== undefined,
     showOthers,
   );
-  const search = useSearch(current, asked, refreshes);
+  const search = useSearch(current, asked, refreshes, maxSize);
   const duplicates = useDuplicates(current, matching, refreshes);
   const { clutter, setKinds } = useClutter(current, cleaning);
 

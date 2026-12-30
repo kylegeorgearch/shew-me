@@ -208,7 +208,15 @@ words: string, minStitches?: number, maxStitches?: number, minColours?: number, 
  * The width and height of a hoop in millimetres. Designs can be turned to
  * fit.
  */
-hoop?: [number, number], };
+hoop?: [number, number], 
+/**
+ * The longest a side can be, in millimetres. Anything bigger is broken.
+ */
+maxSize?: number, 
+/**
+ * Finds designs that are broken, whatever is in them.
+ */
+brokenOnly?: boolean, };
 
 /**
  * Which thumbnails go when there are too many. They're drawn again when needed.

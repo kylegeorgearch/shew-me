@@ -87,7 +87,22 @@ test('filters by stitches, colours and hoop', async () => {
     maxStitches: 9000,
     minColours: 2,
     hoop: [100, 100],
+    maxSize: 1000,
   });
+});
+
+test('finds only broken designs', async () => {
+  const user = await openSearch();
+  await user.type(screen.getByLabelText('Most stitches'), '9');
+  const broken = screen.getByRole('checkbox', { name: 'Only broken designs' });
+  await user.click(broken);
+  await vi.waitFor(() => expect(lastQuery().brokenOnly).toBe(true));
+  // What a broken design says is in it can't be trusted.
+  expect(screen.getByLabelText('Most stitches')).toBeDisabled();
+  expect(screen.getByLabelText('Fits hoop')).toBeDisabled();
+  await user.click(broken);
+  await vi.waitFor(() => expect(lastQuery().brokenOnly).toBeUndefined());
+  expect(screen.getByLabelText('Most stitches')).toBeEnabled();
 });
 
 test('can be stopped, closed and tried again', async () => {

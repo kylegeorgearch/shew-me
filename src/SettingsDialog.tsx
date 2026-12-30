@@ -1,6 +1,8 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { FolderNameField } from './FolderNameField';
+import { designLength } from './format';
 import { Modal } from './Modal';
+import { MAX_SIZES } from './settings';
 import { useNameCheck } from './useNameCheck';
 import { ThumbnailSettings } from './ThumbnailSettings';
 import type { SettingsStore } from './useSettings';
@@ -14,6 +16,7 @@ interface SettingsProps {
 export function SettingsDialog({ store, onClose }: SettingsProps) {
   const { settings, change, reset } = store;
   const [resets, setResets] = useState(0);
+  const sizeNote = useId();
   return (
     <Modal title="Settings" onCancel={onClose}>
       <p>Changes are kept straight away.</p>
@@ -42,6 +45,26 @@ export function SettingsDialog({ store, onClose }: SettingsProps) {
           Lists instructions, photos and any other files after the designs in
           each folder.
         </Option>
+        <label className="setting-choice">
+          Largest design size
+          <select
+            value={settings.maxSize}
+            aria-describedby={sizeNote}
+            onChange={(event) =>
+              change({ maxSize: Number(event.target.value) })
+            }
+          >
+            {MAX_SIZES.map((size) => (
+              <option key={size} value={size}>
+                {size === 0 ? 'No limit' : designLength(size)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <p id={sizeNote} className="setting-text">
+          Damaged files can seem to be metres wide. Any design with a side
+          longer than this is shown as broken.
+        </p>
       </Section>
       <Section title="Thumbnails">
         <ThumbnailSettings store={store} />

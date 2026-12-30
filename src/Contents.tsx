@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useContext, useMemo, useState } from 'react';
 import type { DesignFile, Outcome } from './api';
 import { DesignGrid } from './DesignGrid';
 import type { DropItems } from './dragging';
 import { plural } from './format';
 import { arrange, arrangeSets, type SortKey } from './items';
 import { NOTHING_SELECTED, select, type Selection } from './selection';
+import { SettingsContext } from './SettingsContext';
 import type { Shown } from './useView';
 import { useZoom } from './useZoom';
 import { ZoomButtons } from './ZoomButtons';
@@ -30,13 +31,16 @@ interface ContentsProps {
 export function Contents(props: ContentsProps) {
   const { shown, isFixed, sets, outcomes, selection } = props;
   const { onSelectionChange } = props;
+  const { maxSize } = useContext(SettingsContext);
   const zoom = useZoom();
   const [sortBy, setSortBy] = useState<SortKey>('name');
   const [isReversed, setReversed] = useState(false);
   const items = useMemo(
     () =>
-      sets ? arrangeSets(sets) : arrange(shown, outcomes, sortBy, isReversed),
-    [shown, sets, outcomes, sortBy, isReversed],
+      sets
+        ? arrangeSets(sets, maxSize)
+        : arrange(shown, outcomes, sortBy, isReversed, maxSize),
+    [shown, sets, outcomes, sortBy, isReversed, maxSize],
   );
   const total = shown.designs.length;
   const waiting = items.filter(

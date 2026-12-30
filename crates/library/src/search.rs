@@ -22,6 +22,11 @@ pub struct Query {
     /// The width and height of a hoop in millimetres. Designs can be turned to
     /// fit.
     pub hoop: Option<(i64, i64)>,
+    /// The longest a side can be, in millimetres. Anything bigger is broken.
+    pub max_size: Option<i64>,
+    /// Finds designs that are broken, whatever is in them.
+    #[cfg_attr(feature = "typescript", ts(as = "Option<bool>"))]
+    pub broken_only: bool,
 }
 
 impl Query {
@@ -34,12 +39,16 @@ impl Query {
             .all(|word| path.contains(word))
     }
 
-    /// Whether what is in the design matches. One that can't be read only does
-    /// when nothing was asked about that.
+    /// Whether what is in the design matches. A broken one only does when
+    /// nothing was asked about that, as what it says can't be trusted.
     pub fn matches_design(&self, outcome: &Outcome) -> bool {
+        if self.broken_only {
+            // It may be fine once it can be opened.
+            return self.is_broken(outcome) && *outcome != Outcome::unopened();
+        }
         match outcome {
-            Outcome::Ready { summary } => self.matches_summary(summary),
-            Outcome::Failed { .. } => {
+            Outcome::Ready { summary } if !self.is_broken(outcome) => self.matches_summary(summary),
+            _ => {
                 let Self {
                     words: _,
                     min_stitches,
@@ -47,11 +56,28 @@ impl Query {
                     min_colours,
                     max_colours,
                     hoop,
+                    max_size: _,
+                    broken_only: _,
                 } = self;
                 [min_stitches, max_stitches, min_colours, max_colours]
                     .iter()
                     .all(|limit| limit.is_none())
                     && hoop.is_none()
+            }
+        }
+    }
+
+    /// `findFault` in the interface has to agree with this.
+    fn is_broken(&self, outcome: &Outcome) -> bool {
+        match outcome {
+            Outcome::Failed { .. } => true,
+            Outcome::Ready { summary } => {
+                // Designs are measured in tenths of a millimetre.
+                let longest = summary.width.max(summary.height);
+                summary.truncated
+                    || self
+                        .max_size
+                        .is_some_and(|size| longest > size.saturating_mul(10))
             }
         }
     }
@@ -126,14 +152,50 @@ mod tests {
         assert_eq!([4, 5, 10, 11].map(matches), [false, true, true, false]);
     }
 
+    fn broken() -> [Outcome; 3] {
+        let failed = Outcome::Failed {
+            message: "it's damaged".into(),
+        };
+        let mut cut_short = design(100, 100, 5);
+        if let Outcome::Ready { summary } = &mut cut_short {
+            summary.truncated = true;
+        }
+        [failed, cut_short, design(100, 10_001, 5)]
+    }
+
     #[test]
-    fn unreadable_designs_only_match_by_name() {
-        let failed = Outcome::unopened();
-        assert!(Query::default().matches_design(&failed));
-        let query = Query {
-            max_colours: Some(3),
+    fn broken_designs_only_match_by_name() {
+        let any = Query {
+            max_size: Some(1000),
             ..Query::default()
         };
-        assert!(!query.matches_design(&failed));
+        let query = Query {
+            max_colours: Some(3),
+            ..any.clone()
+        };
+        for outcome in broken().iter().chain([&Outcome::unopened()]) {
+            assert!(any.matches_design(outcome));
+            assert!(!query.matches_design(outcome), "{outcome:?}");
+        }
+        assert!(query.matches_design(&design(100, 10_000, 5)));
+        let no_limit = Query {
+            max_size: None,
+            ..query
+        };
+        assert!(no_limit.matches_design(&design(100, 10_001, 5)));
+    }
+
+    #[test]
+    fn finds_only_broken_designs() {
+        let query = Query {
+            max_size: Some(1000),
+            broken_only: true,
+            ..Query::default()
+        };
+        for outcome in broken() {
+            assert!(query.matches_design(&outcome), "{outcome:?}");
+        }
+        assert!(!query.matches_design(&design(100, 10_000, 5)));
+        assert!(!query.matches_design(&Outcome::unopened()));
     }
 }
