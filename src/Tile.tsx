@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, useContext } from 'react';
 import { api, type Colour } from './api';
 import {
   designSize,
@@ -10,6 +10,7 @@ import {
 } from './format';
 import type { Item } from './items';
 import { Picture } from './Picture';
+import { SettingsContext } from './SettingsContext';
 
 const MAX_SWATCHES = 7;
 
@@ -20,6 +21,7 @@ interface TileProps {
 }
 
 export const Tile = memo(function Tile({ item, side }: TileProps) {
+  const { units } = useContext(SettingsContext);
   if (item.kind === 'folder') {
     return (
       <>
@@ -98,7 +100,9 @@ export const Tile = memo(function Tile({ item, side }: TileProps) {
           : `In ${fileName(parentPath(design.path)) || 'the top folder'}`}
       </div>
       <div className="tile-detail">
-        {fault === 'cutShort' ? 'Broken: part is missing' : designSize(summary)}
+        {fault === 'cutShort'
+          ? 'Broken: part is missing'
+          : designSize(summary, units)}
       </div>
       <div className="tile-detail tile-colours">
         {plural(summary.colours.length, 'colour')}

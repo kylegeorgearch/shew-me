@@ -7,7 +7,7 @@ import {
   type Summary,
 } from './api';
 import { findFault } from './broken';
-import { fileName, fileSize, parentPath, plural } from './format';
+import { exactLength, fileName, fileSize, parentPath, plural } from './format';
 import { Picture, sideFor } from './Picture';
 import { ResizeHandle } from './ResizeHandle';
 import { SettingsContext } from './SettingsContext';
@@ -88,7 +88,7 @@ interface DesignProps {
 }
 
 function Design({ design, summary, side }: DesignProps) {
-  const { maxSize } = useContext(SettingsContext);
+  const { maxSize, units } = useContext(SettingsContext);
   const fault = findFault({ status: 'ready', summary }, maxSize);
   return (
     <>
@@ -118,8 +118,8 @@ function Design({ design, summary, side }: DesignProps) {
       )}
       <dl>
         {summary.name && <Fact name="Design name">{summary.name}</Fact>}
-        <Fact name="Width">{millimetres(summary.width)}</Fact>
-        <Fact name="Height">{millimetres(summary.height)}</Fact>
+        <Fact name="Width">{exactLength(summary.width, units)}</Fact>
+        <Fact name="Height">{exactLength(summary.height, units)}</Fact>
         <Fact name="Stitches">{summary.stitches.toLocaleString('en-GB')}</Fact>
         <Fact name="Thread changes">{summary.threadChanges}</Fact>
         <Fact name="Trims">{summary.trims}</Fact>
@@ -153,10 +153,6 @@ function Fact({ name, children }: { name: string; children: ReactNode }) {
       <dd>{children}</dd>
     </div>
   );
-}
-
-function millimetres(tenths: number) {
-  return `${(tenths / 10).toFixed(1)} mm`;
 }
 
 /** Where the colours came from, if it wasn't the design itself. */
