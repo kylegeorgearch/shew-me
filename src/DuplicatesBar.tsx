@@ -9,8 +9,8 @@ interface DuplicatesBarProps {
   onChange: (query: DuplicatesQuery) => void;
   /** Selects all but one of each set. */
   onSelectExtra: () => void;
-  /** Missing if it can't be done now. */
-  onZipExtra: (() => void) | undefined;
+  /** Zips whatever is selected. Missing if it can't be done now. */
+  onZip: (() => void) | undefined;
   onStop: () => void;
   onClose: () => void;
 }
@@ -55,18 +55,14 @@ export function DuplicatesBar(props: DuplicatesBarProps) {
           </button>
         )}
         {query.sameness === 'colours' && sets.length > 0 && (
-          <>
-            <button type="button" onClick={props.onSelectExtra}>
-              Select all but one of each
-            </button>
-            <button
-              type="button"
-              disabled={!props.onZipExtra}
-              onClick={props.onZipExtra}
-            >
-              Zip all but one of each…
-            </button>
-          </>
+          <button type="button" onClick={props.onSelectExtra}>
+            Select all but one of each
+          </button>
+        )}
+        {sets.length > 0 && (
+          <button type="button" disabled={!props.onZip} onClick={props.onZip}>
+            Zip selected…
+          </button>
         )}
       </div>
     </section>

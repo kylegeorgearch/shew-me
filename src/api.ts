@@ -28,6 +28,7 @@ export type {
   RemoveFirst,
   Sameness,
   SearchFound,
+  SetToZip,
   Summary,
   TransferKind,
   ZippedSet,
@@ -187,10 +188,10 @@ export const api = {
       newFolders,
     }),
   /**
-   * Zips up all but the first of each set, in a folder inside `root`. The
-   * originals then go to the bin.
+   * Zips up designs, with one zip file for each set, in a folder inside
+   * `root`. The originals then go to the bin.
    */
-  zipExtras: (root: string, sets: string[][]) =>
+  zipExtras: (root: string, sets: types.SetToZip[]) =>
     invoke<types.ZipReport>('zip_extras', { root, sets }),
   /** Unpacks them to where they were, then moves the zip files to the bin. */
   undoZipExtras: (zipped: types.ZippedSet[], newFolder: string | null) =>

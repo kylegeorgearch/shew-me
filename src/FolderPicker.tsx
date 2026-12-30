@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import type { Folder, TransferKind } from './api';
 import { ChooseFolder } from './ChooseFolder';
-import { plural } from './format';
+import { parentPath, plural } from './format';
 import { isWithin, type Chosen } from './items';
 
 interface PickerProps {
@@ -24,7 +24,9 @@ interface PickerProps {
 /** Asks which folder to put things in. */
 export function FolderPicker(props: PickerProps) {
   const { kind, chosen, trail } = props;
-  const current = trail.at(-1)?.path;
+  /** What was found by searching can come from many folders. */
+  const isHere = (folder: string) =>
+    chosen.paths.every((path) => parentPath(path) === folder);
   const count = plural(chosen.paths.length, chosen.noun);
   const verb = { copy: 'Copy', move: 'Move', convert: 'Save' }[kind];
   return (
@@ -39,13 +41,13 @@ export function FolderPicker(props: PickerProps) {
         if (isWithin(path, chosen)) return 'A folder can’t go inside itself.';
         return (
           kind === 'move' &&
-          path === current &&
+          isHere(path) &&
           'They are in this folder now. Choose another one.'
         );
       }}
       note={({ path }) =>
         kind === 'copy' &&
-        path === current &&
+        isHere(path) &&
         'This will make a second copy in the same folder.'
       }
       options={props.options}

@@ -4,7 +4,12 @@ import { DesignGrid } from './DesignGrid';
 import type { DropItems } from './dragging';
 import { plural } from './format';
 import { arrange, arrangeSets, type SortKey } from './items';
-import { NOTHING_SELECTED, select, type Selection } from './selection';
+import {
+  NOTHING_SELECTED,
+  select,
+  selectSet,
+  type Selection,
+} from './selection';
 import { SettingsContext } from './SettingsContext';
 import type { Shown } from './useView';
 import { useZoom } from './useZoom';
@@ -97,6 +102,9 @@ export function Contents(props: ContentsProps) {
             const order = items.map((item) => item.path);
             onSelectionChange((old) => select(old, order, path, options));
           }}
+          onSelectSet={(set, isWanted) =>
+            onSelectionChange((old) => selectSet(old, set, isWanted))
+          }
           onSelectNone={() => onSelectionChange(() => NOTHING_SELECTED)}
           onOpenFolder={props.onOpenFolder}
           onOpenFile={props.onOpenFile}

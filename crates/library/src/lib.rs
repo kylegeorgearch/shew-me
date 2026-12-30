@@ -44,7 +44,7 @@ pub use recycling::DeleteReport;
 pub use scan::{Found, ScanProgress};
 pub use search::Query;
 pub use task::Progress;
-pub use zip_extras::{ZipReport, ZippedSet, ZipsUndone};
+pub use zip_extras::{SetToZip, ZipReport, ZippedSet, ZipsUndone};
 
 use std::fs::Metadata;
 use std::path::PathBuf;

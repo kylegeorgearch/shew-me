@@ -58,6 +58,13 @@ const button = (name: string) => screen.getByRole('button', { name });
 const tiles = () =>
   screen.queryAllByRole('option', { name: /pes/ }).map((tile) => tile.title);
 
+const setBox = (set: number) =>
+  screen.getByRole('checkbox', { name: `Set ${set} 2 designs` });
+const selected = () =>
+  screen
+    .getAllByRole('option', { name: /pes/, selected: true })
+    .map((tile) => tile.title);
+
 async function findDuplicates() {
   const user = userEvent.setup();
   render(<App />);
@@ -70,7 +77,7 @@ async function findDuplicates() {
 test('deletes all but one of each', async () => {
   const user = await findDuplicates();
   expect(tiles()).toHaveLength(4);
-  expect(screen.getAllByText('Set 2')).toHaveLength(2);
+  expect(setBox(2)).not.toBeChecked();
   expect(screen.getByText('In C')).toBeVisible();
 
   await user.click(button('Select all but one of each'));
@@ -86,14 +93,14 @@ test('deletes all but one of each', async () => {
 });
 
 test('shows each set on its own row', async () => {
-  // Wide enough for three designs.
-  vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(700);
+  // Wide enough for two designs, but not for three.
+  vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(740);
   await findDuplicates();
   const corners = screen
     .getAllByRole('option', { name: /pes/ })
     .map((tile) => tile.style.transform.match(/[\d.]+/g)!.map(Number))
     // A zero at the end is left out.
-    .map(([left, top = 0]) => [left! > 0, top > 0]);
+    .map(([left, top = 0]) => [left! > 200, top > 0]);
   expect(corners).toEqual([
     [false, false],
     [true, false],
@@ -103,7 +110,61 @@ test('shows each set on its own row', async () => {
   vi.restoreAllMocks();
 });
 
-test('zips all but one of each, and undoes it', async () => {
+test('selects a whole set', async () => {
+  const user = await findDuplicates();
+  expect(button('Zip selected…')).toBeDisabled();
+  await user.click(setBox(2));
+  expect(selected()).toEqual(['tulip.pes', 'tulip.pes']);
+  await user.click(setBox(1));
+  expect(selected()).toHaveLength(4);
+  await user.click(setBox(2));
+  expect(selected()).toEqual(['rose.pes', 'rose.pes']);
+
+  await user.click(screen.getAllByRole('option', { name: /tulip/ })[0]!);
+  expect(selected()).toEqual(['tulip.pes']);
+  expect(setBox(1)).not.toBeChecked();
+  expect(setBox(2)).toBePartiallyChecked();
+  await user.click(setBox(2));
+  // The keyboard still works after using a tick box.
+  await user.keyboard('{Delete}');
+  expect(screen.getByRole('dialog')).toHaveTextContent(
+    'You have selected every copy of 1 design.',
+  );
+});
+
+test('moves a set, leaving the first unless asked not to', async () => {
+  vi.mocked(api.transfer).mockReset().mockResolvedValue({
+    result: 'done',
+    moved: [],
+    failed: [],
+    cancelled: false,
+  });
+  const user = await findDuplicates();
+  await user.click(setBox(2));
+  await user.click(button('Move to…'));
+  const dialog = within(
+    screen.getByRole('dialog', { name: 'Move 1 design to…' }),
+  );
+  const keep = dialog.getByRole('checkbox', {
+    name: 'Leave the first one, “tulip.pes”, where it is',
+  });
+  // The one that's moving is in a folder inside this one.
+  expect(dialog.getByRole('button', { name: 'Move here' })).toBeEnabled();
+  await user.click(keep);
+  expect(
+    screen.getByRole('dialog', { name: 'Move 2 designs to…' }),
+  ).toBeVisible();
+  await user.click(keep);
+  await user.click(dialog.getByRole('button', { name: 'Move here' }));
+  expect(api.transfer).toHaveBeenCalledWith(
+    'move',
+    ['/A/C/tulip.pes'],
+    '/A',
+    undefined,
+  );
+});
+
+test('zips chosen sets, and undoes it', async () => {
   const zipped = ['rose', 'tulip'].map((name) => ({
     zip: `/A/duplicates/${name}.zip`,
     designs: [
@@ -111,6 +172,7 @@ test('zips all but one of each, and undoes it', async () => {
     ],
     lists: [],
   }));
+  vi.mocked(api.zipExtras).mockReset();
   vi.mocked(api.zipExtras).mockImplementation(async () => {
     files = ['/A/rose.pes', '/A/tulip.pes'];
     return { zipped, newFolder: '/A/duplicates', failed: [], cancelled: false };
@@ -129,20 +191,21 @@ test('zips all but one of each, and undoes it', async () => {
       left: [],
     });
   const user = await findDuplicates();
-  await user.click(button('Zip all but one of each…'));
-  const dialog = screen.getByRole('dialog', { name: 'Zip 2 extra copies?' });
+  await user.click(setBox(1));
+  await user.click(setBox(2));
+  await user.click(button('Zip selected…'));
+  const dialog = screen.getByRole('dialog', { name: 'Zip 2 designs?' });
   expect(dialog).toHaveTextContent(
-    'The others go into 2 zip files, one for each set, in a folder called “duplicates” in “A”.',
+    'This makes 2 zip files, one for each set, in a folder called “duplicates” in “A”.',
   );
-  expect(dialog).not.toHaveTextContent('Look again');
   await user.click(within(dialog).getByRole('button', { name: 'Zip' }));
   expect(api.zipExtras).toHaveBeenCalledWith('/A', [
-    ['/A/rose.pes', '/A/B/rose.pes'],
-    ['/A/tulip.pes', '/A/C/tulip.pes'],
+    { kept: ['/A/rose.pes'], designs: ['/A/B/rose.pes'] },
+    { kept: ['/A/tulip.pes'], designs: ['/A/C/tulip.pes'] },
   ]);
   const status = screen.getByRole('status');
   expect(status).toHaveTextContent(
-    'Put 2 extra copies into 2 zip files in “duplicates”.',
+    'Put 2 designs into 2 zip files in “duplicates”.',
   );
   await vi.waitFor(() => expect(tiles()).toEqual([]));
 
@@ -159,7 +222,44 @@ test('zips all but one of each, and undoes it', async () => {
   expect(button('Undo')).toBeDisabled();
 });
 
-test('says if there are more sets than can be zipped at once', async () => {
+test('zips only what is selected, for any way of matching', async () => {
+  vi.mocked(api.zipExtras).mockReset().mockResolvedValue({
+    zipped: [],
+    newFolder: null,
+    failed: [],
+    cancelled: false,
+  });
+  const user = await findDuplicates();
+  await user.selectOptions(
+    screen.getByLabelText('Match'),
+    'Same stitching, any colours',
+  );
+  await vi.waitFor(() => expect(tiles()).toHaveLength(4));
+  const zip = () =>
+    user.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Zip' }),
+    );
+  // One design from a set, so there's nothing to ask about keeping.
+  await user.click(screen.getAllByRole('option', { name: /rose/ })[0]!);
+  await user.click(button('Zip selected…'));
+  expect(within(screen.getByRole('dialog')).queryByRole('checkbox')).toBeNull();
+  await zip();
+  expect(api.zipExtras).toHaveBeenLastCalledWith('/A', [
+    { kept: ['/A/B/rose.pes'], designs: ['/A/rose.pes'] },
+  ]);
+
+  await user.click(setBox(2));
+  await user.click(button('Zip selected…'));
+  await user.click(
+    screen.getByRole('checkbox', { name: /Leave the first one/ }),
+  );
+  await zip();
+  expect(api.zipExtras).toHaveBeenLastCalledWith('/A', [
+    { kept: [], designs: ['/A/tulip.pes', '/A/C/tulip.pes'] },
+  ]);
+});
+
+test('says if there are more sets to find', async () => {
   vi.mocked(api.findDuplicates).mockResolvedValue({
     stopped: false,
     sets: [named('rose')],
@@ -170,11 +270,9 @@ test('says if there are more sets than can be zipped at once', async () => {
   await vi.waitFor(() => expect(button('Find duplicates')).toBeEnabled());
   await user.click(button('Find duplicates'));
   await user.click(
-    await screen.findByRole('button', { name: 'Zip all but one of each…' }),
+    await screen.findByRole('checkbox', { name: 'Set 1 2 designs' }),
   );
-  expect(screen.getByRole('dialog')).toHaveTextContent(
-    'This only does the sets that are shown.',
-  );
+  await user.click(button('Zip selected…'));
   vi.mocked(api.zipExtras).mockImplementation(async () => {
     files = ['/A/rose.pes'];
     return { zipped: [], newFolder: null, failed: [], cancelled: false };
