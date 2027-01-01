@@ -45,7 +45,7 @@ Never commit straight to `main` after the initial setup commit. Never merge with
 The (?) button shows the version and what's in each one, from `src/releases.ts`.
 
 - The version number is in `Cargo.toml`, `package.json` and the top of `src/releases.ts`. A test fails if they're different.
-- Version 0.1.0 hasn't been given to anyone yet, so add big new features to its list.
+- Version 0.1.0 has been released, as a pre-release. The next change the user would notice starts a new version.
 - Once a version has been released, leave its list alone. Raise the number with the next change the user would notice, and list what's new in plain words.
 
 ## Product decisions
