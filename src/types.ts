@@ -25,7 +25,12 @@ unopened: number,
 /**
  * Folders left alone because a program is installed there.
  */
-programs: number, };
+programs: number, 
+/**
+ * The folder being looked through turned out to have nothing useful in it.
+ * It's never listed, as it's the one that's open.
+ */
+isEmpty: boolean, };
 
 export type ClutterReport = { 
 /**

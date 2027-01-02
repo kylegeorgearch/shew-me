@@ -109,3 +109,45 @@ test('warns when it may be too much for the bin', async () => {
   await user.click(screen.getByRole('button', { name: /^Remove 4 items/ }));
   expect(screen.getByText(/too much/)).toBeVisible();
 });
+
+test('lists folders that were emptied, without ticking them', async () => {
+  const empty = {
+    kind: 'empty folders',
+    group: 'safe' as const,
+    count: 1,
+    bytes: 0,
+  };
+  vi.mocked(api.findClutter).mockImplementation(async (_path, onProgress) => {
+    onProgress({
+      folders: 2,
+      files: 6,
+      unopened: 0,
+      programs: 0,
+      isEmpty: true,
+    });
+    return { stopped: false, kinds: [...kinds, empty], driveBytes: 1e12 };
+  });
+  vi.mocked(api.cleanUp).mockResolvedValue({
+    count: 7,
+    bytes: 1024,
+    failed: [],
+    cancelled: false,
+    left: [{ ...empty }],
+  });
+  const user = userEvent.setup();
+  render(<App />);
+  await screen.findByRole('option', { name: /1\.pes/ });
+  await user.click(screen.getByRole('button', { name: 'Clean up' }));
+  await screen.findByText(/“A” itself has nothing useful in it/);
+  await user.click(box('All of these'));
+  await user.click(screen.getByRole('button', { name: 'Show Empty folders' }));
+  await user.click(screen.getByRole('button', { name: /^Remove 5 items/ }));
+  const dialog = within(screen.getByRole('dialog'));
+  expect(dialog.getByText(/hidden files in them/)).toBeVisible();
+  await user.click(dialog.getByRole('button', { name: /Move to the/ }));
+  expect(box('Empty folders')).not.toBeChecked();
+  // What was inside it has changed, so it's closed.
+  expect(
+    screen.getByRole('button', { name: 'Show Empty folders' }),
+  ).toBeVisible();
+});

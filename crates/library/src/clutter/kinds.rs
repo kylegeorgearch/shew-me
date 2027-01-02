@@ -125,6 +125,34 @@ pub(super) fn kind_of(path: &Path, designs: &Designs) -> Option<(String, Group)>
     Some((extension, group))
 }
 
+/// Whether a file was made by a computer for itself, so that a folder with
+/// nothing else in it may as well be empty.
+pub(super) fn is_junk(path: &Path) -> bool {
+    let Some(name) = path.file_name().and_then(OsStr::to_str) else {
+        return false;
+    };
+    match name.to_lowercase().as_str() {
+        "thumbs.db" | ".ds_store" => true,
+        "desktop.ini" => !marks_special_folder(path),
+        name if name.starts_with("._") => {
+            kind_of(path, &Designs(HashSet::new())).is_some_and(|(kind, _)| kind == MAC_NOTES)
+        }
+        _ => false,
+    }
+}
+
+/// Whether a `desktop.ini` file is from a folder that belongs to Windows, such as
+/// Saved Pictures. Assumes so if it can't be opened.
+fn marks_special_folder(path: &Path) -> bool {
+    let Some(mut start) = start_of(path) else {
+        return true;
+    };
+    // Usually has two bytes for each letter, and one of them is zero.
+    start.retain(|&byte| byte != 0);
+    let text = String::from_utf8_lossy(&start).to_lowercase();
+    text.contains("localizedresourcename") || text.contains("clsid")
+}
+
 /// The names of the sewing files in a folder, without their extensions, to match
 /// colour lists with. Windows ignores capitals, so these are all lowercase.
 pub(super) struct Designs(HashSet<String>);

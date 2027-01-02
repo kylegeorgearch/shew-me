@@ -15,7 +15,7 @@ use std::time::{Duration, Instant, SystemTime};
 use serde::Serialize;
 
 pub use kinds::Group;
-use kinds::{Designs, kind_of};
+use kinds::{Designs, is_junk, kind_of};
 
 use crate::library::lock;
 use crate::recycling::recycle;
@@ -28,8 +28,13 @@ const GIVE_UP_AFTER: usize = 20;
 
 const EMPTY_FOLDERS: &str = "empty folders";
 
-/// Everything found, by kind.
-pub(crate) type Found = BTreeMap<String, Kind>;
+#[derive(Debug, Default, Clone)]
+pub(crate) struct Found {
+    /// The folder that was looked through.
+    root: PathBuf,
+    /// Everything found, by kind.
+    kinds: BTreeMap<String, Kind>,
+}
 
 #[derive(Debug, Clone)]
 pub(crate) struct Kind {
@@ -71,6 +76,10 @@ pub struct ClutterProgress {
     pub unopened: usize,
     /// Folders left alone because a program is installed there.
     pub programs: usize,
+    /// The folder being looked through turned out to have nothing useful in it.
+    /// It's never listed, as it's the one that's open.
+    #[serde(rename = "isEmpty")]
+    pub is_empty: bool,
 }
 
 #[derive(Debug, Default, Serialize)]
@@ -104,7 +113,7 @@ impl Library {
             return Ok(None);
         }
         // Until this finishes, there is nothing that can be removed.
-        lock(&self.clutter).clear();
+        *lock(&self.clutter) = Found::default();
         if is_in_archive(root) {
             return Err(io::Error::other(
                 "This is a zip file. Unzip it first to clean up what's inside.",
@@ -119,7 +128,10 @@ impl Library {
             ));
         }
 
-        let mut found = Found::new();
+        let mut found = Found {
+            root: root.to_owned(),
+            ..Found::default()
+        };
         let mut progress = ClutterProgress::default();
         let mut reported = Instant::now();
         let mut folders = vec![Folder {
@@ -146,10 +158,9 @@ impl Library {
             return Err(io::ErrorKind::NotFound.into());
         }
         add_empty(&mut folders, &mut found);
-        for kind in found.values_mut() {
-            kind.items.sort_by(|a, b| {
-                natural_order(&a.path.to_string_lossy(), &b.path.to_string_lossy())
-            });
+        progress.is_empty = folders[0].is_empty;
+        for kind in found.kinds.values_mut() {
+            kind.sort();
         }
         report(progress);
         let kinds = summarise(&found);
@@ -160,7 +171,7 @@ impl Library {
     /// The first files of one kind that were found.
     pub fn clutter_files(&self, kind: &str, limit: usize) -> Vec<ClutterFile> {
         let found = lock(&self.clutter);
-        let items = found.get(kind).map(|kind| kind.items.as_slice());
+        let items = found.kinds.get(kind).map(|kind| kind.items.as_slice());
         items
             .unwrap_or_default()
             .iter()
@@ -186,19 +197,33 @@ impl Library {
     ) -> CleanReport {
         let _job = self.start_job();
         let mut found = lock(&self.clutter).clone();
-        let is_wanted = |item: &Item| !keep.contains(&item.path);
+        let is_kept = |name: &str, item: &Item| {
+            keep.contains(&item.path)
+                // Taking the folder would take what's in it too.
+                || (name == EMPTY_FOLDERS && keep.iter().any(|path| path.starts_with(&item.path)))
+        };
         let total = found
+            .kinds
             .iter()
             .filter(|(name, _)| kinds.contains(name))
-            .map(|(_, kind)| kind.items.iter().filter(|item| is_wanted(item)).count())
+            .map(|(name, kind)| {
+                let items = kind.items.iter();
+                items.filter(|item| !is_kept(name, item)).count()
+            })
             .sum();
         self.task.expect(total);
 
         let mut report = CleanReport::default();
         let mut failed_in_a_row = 0;
-        for (name, kind) in found.iter_mut().filter(|(name, _)| kinds.contains(name)) {
+        let mut emptier = HashSet::new();
+        let mut gone = HashSet::new();
+        for (name, kind) in found
+            .kinds
+            .iter_mut()
+            .filter(|(name, _)| kinds.contains(name))
+        {
             kind.items.retain(|item| {
-                if keep.contains(&item.path) || failed_in_a_row >= GIVE_UP_AFTER {
+                if is_kept(name, item) || failed_in_a_row >= GIVE_UP_AFTER {
                     return true;
                 }
                 if self.task.check().is_err() {
@@ -222,9 +247,15 @@ impl Library {
                 failed_in_a_row = 0;
                 report.count += 1;
                 report.bytes += item.size;
+                emptier.extend(item.path.parent().map(Path::to_owned));
+                if name == EMPTY_FOLDERS {
+                    gone.insert(item.path.clone());
+                }
                 false
             });
         }
+        found.leave_out(&gone);
+        found.add_emptied(emptier);
         report.left = summarise(&found);
         *lock(&self.clutter) = found;
         report
@@ -246,6 +277,14 @@ impl Item {
         }
     }
 
+    fn folder(path: PathBuf) -> Self {
+        Self {
+            path,
+            size: 0,
+            modified: None,
+        }
+    }
+
     fn check(&self, kind: &str) -> Check {
         let Ok(metadata) = fs::symlink_metadata(&self.path) else {
             return Check::Gone;
@@ -262,6 +301,61 @@ impl Item {
                     .is_some_and(|(now, _)| now == kind)
         };
         if is_same { Check::Same } else { Check::Changed }
+    }
+}
+
+impl Kind {
+    /// Forgets these folders, and everything inside them.
+    fn leave_out(&mut self, folders: &HashSet<PathBuf>) {
+        self.items.retain(|item| {
+            let mut around = item.path.ancestors();
+            !around.any(|folder| folders.contains(folder))
+        });
+    }
+
+    fn sort(&mut self) {
+        self.items
+            .sort_by(|a, b| natural_order(&a.path.to_string_lossy(), &b.path.to_string_lossy()));
+    }
+}
+
+impl Found {
+    fn leave_out(&mut self, folders: &HashSet<PathBuf>) {
+        if !folders.is_empty() {
+            self.kinds
+                .values_mut()
+                .for_each(|kind| kind.leave_out(folders));
+        }
+    }
+
+    /// Lists any of these folders that have nothing useful left in them, or the
+    /// outermost folder around them that doesn't.
+    fn add_emptied(&mut self, folders: HashSet<PathBuf>) {
+        let mut emptied = HashSet::new();
+        for folder in folders {
+            let around = folder
+                .ancestors()
+                .take_while(|folder| *folder != self.root && folder.starts_with(&self.root));
+            if let Some(outermost) = around.take_while(|folder| is_empty(folder)).last() {
+                emptied.insert(outermost.to_owned());
+            }
+        }
+        if emptied.is_empty() {
+            return;
+        }
+        let kind = self.empty_folders();
+        // Those inside one of the new ones go with it.
+        kind.leave_out(&emptied);
+        kind.items.extend(emptied.into_iter().map(Item::folder));
+        kind.sort();
+    }
+
+    fn empty_folders(&mut self) -> &mut Kind {
+        let kind = self.kinds.entry(EMPTY_FOLDERS.to_owned());
+        kind.or_insert_with(|| Kind {
+            group: Group::Safe,
+            items: Vec::new(),
+        })
     }
 }
 
@@ -306,13 +400,16 @@ fn look_in(
             });
             continue;
         }
-        folders[index].is_empty = false;
         if !metadata.is_file() {
+            folders[index].is_empty = false;
             continue;
+        }
+        if !is_junk(&path) {
+            folders[index].is_empty = false;
         }
         progress.files += 1;
         if let Some((name, group)) = kind_of(&path, &designs) {
-            let kind = found.entry(name).or_insert_with(|| Kind {
+            let kind = found.kinds.entry(name).or_insert_with(|| Kind {
                 group,
                 items: Vec::new(),
             });
@@ -329,8 +426,8 @@ fn is_private(folder: &Path) -> bool {
     })
 }
 
-/// Lists folders with nothing in them but other empty folders. Only the
-/// outermost, as the rest go with it.
+/// Lists folders with nothing in them but other empty folders, and files that a
+/// computer made for itself. Only the outermost, as the rest go with it.
 fn add_empty(folders: &mut [Folder], found: &mut Found) {
     for index in (0..folders.len()).rev() {
         if !folders[index].is_empty
@@ -349,18 +446,14 @@ fn add_empty(folders: &mut [Folder], found: &mut Found) {
             let is_outermost = !folders[parent].is_empty || folders[parent].parent.is_none();
             folder.is_empty && is_outermost
         })
-        .map(|folder| Item {
-            path: folder.path.clone(),
-            size: 0,
-            modified: None,
-        })
+        .map(|folder| Item::folder(folder.path.clone()))
         .collect();
     if !items.is_empty() {
-        let group = Group::Safe;
-        found.insert(EMPTY_FOLDERS.to_owned(), Kind { group, items });
+        found.empty_folders().items = items;
     }
 }
 
+/// Whether `add_empty` would count this folder as empty, as it is now.
 fn is_empty(folder: &Path) -> bool {
     let mut folders = vec![folder.to_owned()];
     while let Some(folder) = folders.pop() {
@@ -369,7 +462,8 @@ fn is_empty(folder: &Path) -> bool {
         };
         for entry in entries {
             match entry.and_then(|entry| Ok((entry.file_type()?, entry.path()))) {
-                Ok((kind, path)) if kind.is_dir() => folders.push(path),
+                Ok((kind, path)) if kind.is_dir() && !is_private(&path) => folders.push(path),
+                Ok((kind, path)) if kind.is_file() && is_junk(&path) => {}
                 _ => return false,
             }
         }
@@ -380,6 +474,7 @@ fn is_empty(folder: &Path) -> bool {
 /// The most space first, within each group.
 fn summarise(found: &Found) -> Vec<ClutterKind> {
     let mut kinds: Vec<_> = found
+        .kinds
         .iter()
         .filter(|(_, kind)| !kind.items.is_empty())
         .map(|(name, kind)| ClutterKind {
@@ -491,7 +586,7 @@ mod tests {
                 ("thumbs.db", 1),
                 ("mac notes", 1),
                 ("ds_store", 1),
-                ("empty folders", 2),
+                ("empty folders", 3),
                 ("jpg", 1),
                 ("pdf", 2),
                 ("colour list", 1),
@@ -504,8 +599,9 @@ mod tests {
         assert_eq!(kinds[7].group, Group::Program);
         assert_eq!(kinds[8].group, Group::Unknown);
         let folders = library.clutter_files(EMPTY_FOLDERS, 10);
-        assert_eq!(folders[0].path, root.path().join("b/empty"));
-        assert_eq!(folders[1].path, root.path().join("empty"));
+        // The first only has hidden files in it.
+        let expected = ["a", "b/empty", "empty"].map(|name| root.path().join(name));
+        assert!(folders.iter().map(|folder| &folder.path).eq(&expected));
         assert_eq!(library.clutter_files("pdf", 1).len(), 1);
     }
 
@@ -565,6 +661,88 @@ mod tests {
         }
         let left = names(&report.left);
         assert!(left.contains(&("pdf", 2)) && left.contains(&("txt", 1)));
+    }
+
+    #[test]
+    fn folders_with_only_hidden_system_files_are_empty() {
+        let wide =
+            |text: &str| -> Vec<u8> { text.encode_utf16().flat_map(u16::to_le_bytes).collect() };
+        let special = wide("[.ShellClassInfo]\r\nLocalizedResourceName=@shell32.dll,-1");
+        let root = example(
+            &[
+                ("junk/inside/Thumbs.db", b"1"),
+                ("junk/desktop.ini", b"[ViewState]"),
+                ("mac/.DS_Store", b"1"),
+                ("mac/._Rose.pes", b"\x00\x05\x16\x07"),
+                // Not what its name says.
+                ("design/._Rose.pes", b"#PES0020"),
+                ("hidden/.git/config", b"x"),
+                ("My Pictures/desktop.ini", &special),
+                ("notes/settings.ini", b"x"),
+            ],
+            &["hidden too/.git"],
+        );
+        let library = library();
+        find(&library, root.path());
+        let paths = |library: &Library| -> Vec<_> {
+            let folders = library.clutter_files(EMPTY_FOLDERS, 10).into_iter();
+            folders.map(|folder| folder.path).collect()
+        };
+        let path = |name: &str| root.path().join(name);
+        assert_eq!(paths(&library), [path("junk"), path("mac")]);
+
+        // One file in it is wanted, and the other folder isn't empty any more.
+        fs::write(path("mac/new.pes"), "x").unwrap();
+        let keep = HashSet::from([path("junk/inside/Thumbs.db")]);
+        let report = library.clean_up_with(&[EMPTY_FOLDERS.to_owned()], &keep, remove);
+        assert_eq!((report.count, report.failed.len()), (0, 1));
+        assert!(path("junk/inside/Thumbs.db").exists() && path("mac/new.pes").exists());
+
+        let report = library.clean_up_with(&[EMPTY_FOLDERS.to_owned()], &HashSet::new(), remove);
+        assert_eq!(report.count, 1);
+        assert!(!path("junk").exists() && path("My Pictures/desktop.ini").exists());
+        // What was inside has gone too.
+        assert!(!names(&report.left).contains(&("thumbs.db", 1)));
+    }
+
+    #[test]
+    fn lists_folders_that_it_empties() {
+        let root = example(
+            &[
+                ("a/b/1.pdf", b"1"),
+                ("a/c/2.pdf", b"1"),
+                ("d/3.pdf", b"1"),
+                ("d/Rose.pes", b"x"),
+                ("4.pdf", b"1"),
+            ],
+            &["a/empty", "other"],
+        );
+        let library = library();
+        find(&library, root.path());
+        let report = library.clean_up_with(&["pdf".to_owned()], &HashSet::new(), remove);
+        assert_eq!(names(&report.left), [(EMPTY_FOLDERS, 2)]);
+        let folders = library.clutter_files(EMPTY_FOLDERS, 10);
+        assert_eq!(folders[0].path, root.path().join("a"));
+        assert_eq!(folders[1].path, root.path().join("other"));
+        // Nothing is removed without being chosen.
+        assert!(root.path().join("a/b").exists());
+    }
+
+    #[test]
+    fn says_if_the_folder_itself_is_empty() {
+        let is_empty = |root: &Path| {
+            let mut is_empty = false;
+            let report = |progress: ClutterProgress| {
+                is_empty = progress.is_empty;
+                true
+            };
+            library().find_clutter(root, 1, report).unwrap();
+            is_empty
+        };
+        let root = example(&[("Thumbs.db", b"1")], &["empty"]);
+        assert!(is_empty(root.path()));
+        fs::write(root.path().join("empty/Rose.pes"), "x").unwrap();
+        assert!(!is_empty(root.path()));
     }
 
     #[test]

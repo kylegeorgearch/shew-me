@@ -34,10 +34,12 @@ const GROUPS: {
   },
 ];
 
+const EMPTY_FOLDERS = 'empty folders';
+
 const NAMES: Record<string, string> = {
   '': 'Files without a type',
   'colour list': 'Colour lists without their design',
-  'empty folders': 'Empty folders',
+  [EMPTY_FOLDERS]: 'Empty folders',
   'mac notes': 'Hidden Mac files',
   'thumbs.db': 'Windows picture previews (Thumbs.db)',
   css: 'Parts of web pages (.css)',
@@ -130,7 +132,7 @@ export function CleanUp(props: CleanUpProps) {
           </button>
         </div>
         <div className="panel-row">
-          <span aria-live="polite">{describe(clutter)}</span>
+          <span aria-live="polite">{describe(clutter, folderName)}</span>
           {status === 'looking' ? (
             <button type="button" onClick={props.onStop}>
               Stop
@@ -201,6 +203,12 @@ export function CleanUp(props: CleanUpProps) {
               </li>
             ))}
           </ul>
+          {chosen.some((kind) => kind.kind === EMPTY_FOLDERS) && (
+            <p>
+              Some empty folders may have hidden files in them that the computer
+              made for itself. Those go too.
+            </p>
+          )}
           <p>You can get them back from the {BIN}.</p>
           {driveBytes !== null && bytes > driveBytes * BIN_SHARE && (
             <p>
@@ -218,6 +226,9 @@ export function CleanUp(props: CleanUpProps) {
               className="main"
               onClick={() => {
                 setAsking(false);
+                // Folders emptied by this are listed next, and shouldn't
+                // already be ticked.
+                setTicked(new Set());
                 onCleanUp(
                   chosen.map((kind) => kind.kind),
                   chosen.flatMap((kind) => Object.keys(kept[kind.kind] ?? {})),
@@ -243,14 +254,14 @@ interface KindProps {
 
 function Kind({ kind, isTicked, kept, onTick, onKeep }: KindProps) {
   const [files, setFiles] = useState<ClutterFile[]>();
-  const [shownCount, setShownCount] = useState(kind.count);
-  // Some may have gone since they were listed.
-  if (kind.count !== shownCount) {
-    setShownCount(kind.count);
+  const [shownKind, setShownKind] = useState(kind);
+  // Some may have gone, or been added, since they were listed.
+  if (kind !== shownKind) {
+    setShownKind(kind);
     setFiles(undefined);
   }
   const name = nameOf(kind.kind);
-  const isFolders = kind.kind === 'empty folders';
+  const isFolders = kind.kind === EMPTY_FOLDERS;
   return (
     <li>
       <div className="clutter-kind">
@@ -306,7 +317,7 @@ function Kind({ kind, isTicked, kept, onTick, onKeep }: KindProps) {
   );
 }
 
-function describe({ status, kinds, looked }: Clutter) {
+function describe({ status, kinds, looked }: Clutter, folderName: string) {
   const where = checked(looked.files, 'file', looked);
   if (status === 'looking') return `Looking… Checked ${where} so far.`;
   if (status === 'stopped') {
@@ -318,6 +329,7 @@ function describe({ status, kinds, looked }: Clutter) {
     count === 0
       ? `Nothing to clean up. Checked ${where}.`
       : `Found ${plural(count, 'item')}, using ${fileSize(bytes)}. Checked ${where}.`,
+    looked.isEmpty && `“${folderName}” itself has nothing useful in it.`,
     looked.programs > 0 &&
       `Left ${plural(looked.programs, 'folder')} alone because programs are installed there.`,
     unopened(looked),
