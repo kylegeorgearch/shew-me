@@ -30,6 +30,8 @@ interface TreeProps {
   onDropItems?: DropItems;
   /** Without this, nothing can be done to the folders. */
   onMenu?: OpenMenu;
+  /** Keeps track of which folders are opened up, so they can stay that way. */
+  expanded?: Set<string>;
 }
 
 export function FolderTree(props: TreeProps) {
@@ -61,6 +63,7 @@ export function FolderTree(props: TreeProps) {
               onOpen={onOpen}
               onDropItems={onDropItems}
               onMenu={props.onMenu}
+              expanded={props.expanded}
             />
           );
         })}
@@ -87,6 +90,7 @@ interface BranchProps {
   onOpen: (path: string, folder: Folder) => void;
   onDropItems: DropItems | undefined;
   onMenu: OpenMenu | undefined;
+  expanded: Set<string> | undefined;
   /** Where the tree starts. Nothing can be done to these. */
   places: Folder[];
 }
@@ -97,12 +101,23 @@ interface BranchProps {
  */
 const Branch = memo(function Branch(props: BranchProps) {
   const { folder, trail, isPicker, current, refreshes } = props;
-  const { onOpen, onDropItems, onMenu, places } = props;
+  const { onOpen, onDropItems, onMenu, places, expanded } = props;
   const isCurrent = current === folder.path;
   const isAbove = trail.slice(0, -1).some((item) => item.path === folder.path);
   const [isExpanded, setExpanded] = useState(
-    isAbove || (isPicker && isCurrent),
+    isAbove || (isPicker && isCurrent) || expanded?.has(folder.path) === true,
   );
+  useEffect(() => {
+    if (!expanded) return;
+    if (isExpanded) {
+      expanded.add(folder.path);
+      return;
+    }
+    // Opening it again shows everything inside closed.
+    for (const path of expanded) {
+      if (isWithin(path, [folder.path])) expanded.delete(path);
+    }
+  }, [expanded, isExpanded, folder.path]);
   const [wasAbove, setWasAbove] = useState(isAbove);
   const [children, setChildren] = useState<Folder[]>();
   const [problem, setProblem] = useState<string>();
@@ -212,7 +227,7 @@ const Branch = memo(function Branch(props: BranchProps) {
             className="more"
             aria-haspopup="menu"
             aria-label={`More for ${folder.name}`}
-            title="Delete this folder"
+            title="Rename or delete"
             // The menu key works on every folder, so only stop at one of these.
             tabIndex={isCurrent ? 0 : -1}
             onClick={(event) => {
@@ -240,6 +255,7 @@ const Branch = memo(function Branch(props: BranchProps) {
               onOpen={onOpen}
               onDropItems={onDropItems}
               onMenu={onMenu}
+              expanded={expanded}
               places={places}
             />
           ))}

@@ -8,7 +8,7 @@ import type { DropItems } from './dragging';
 import { FolderMenu, type Point } from './FolderMenu';
 import { FolderTree, type OpenMenu } from './FolderTree';
 import { parentPath, withoutExtension } from './format';
-import { arrange, choose, isWithin } from './items';
+import { arrange, choose, isWithin, pathAfter } from './items';
 import { PanelBar } from './PanelBar';
 import { Problem } from './Problem';
 import { ProgressBar } from './ProgressBar';
@@ -45,6 +45,8 @@ export function App() {
   } = view;
   const [selection, setSelection] = useState<Selection>(NOTHING_SELECTED);
   const [question, setQuestion] = useState<Question>();
+  /** Folders opened up in the tree. Nothing is drawn again when it changes. */
+  const [expanded] = useState(() => new Set<string>());
   const [menu, setMenu] = useState<{ folder: Folder; at: Point }>();
   const openMenu: OpenMenu = useCallback(
     (folder, at) => setMenu({ folder, at }),
@@ -61,6 +63,16 @@ export function App() {
         setPanel(undefined);
       }
       history.forget(deleted);
+    },
+    (moves) => {
+      const froms = moves.map((move) => move.from);
+      if (current !== undefined && isWithin(current, froms)) {
+        setPanel(undefined);
+      }
+      history.follow(moves);
+      const paths = [...expanded].map((path) => pathAfter(path, moves));
+      expanded.clear();
+      paths.forEach((path) => expanded.add(path));
     },
   );
   const { folders: places, isLooking } = usePlaces(
@@ -278,6 +290,7 @@ export function App() {
           onOpen={visit}
           onDropItems={dropItems}
           onMenu={openMenu}
+          expanded={expanded}
         />
         {menu && !files.isBusy && (
           <FolderMenu
@@ -285,6 +298,15 @@ export function App() {
             key={menu.folder.path}
             {...menu}
             choices={[
+              {
+                name: 'Rename…',
+                onChoose: () =>
+                  setQuestion({
+                    kind: 'rename',
+                    what: 'folder',
+                    ...menu.folder,
+                  }),
+              },
               {
                 name: 'Delete…',
                 onChoose: () => askToDeleteFolder(menu.folder),

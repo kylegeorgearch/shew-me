@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { parentPath } from './format';
-import { isWithin } from './items';
+import type { Move } from './api';
+import { isWithin, pathAfter } from './items';
 
 const LAST_FOLDER = 'lastFolder';
 
@@ -49,8 +50,17 @@ export function useHistory() {
     });
   }, []);
 
+  /** Stays in the same folders after any of them were moved or renamed. */
+  const follow = useCallback((moves: Move[]) => {
+    setVisits(({ paths, index }) => ({
+      paths: paths.map((path) => pathAfter(path, moves)),
+      index,
+    }));
+  }, []);
+
   return {
     forget,
+    follow,
     current: visits.paths[visits.index],
     canGoBack: visits.index > 0,
     canGoForward: visits.index < visits.paths.length - 1,
