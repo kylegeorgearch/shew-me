@@ -426,3 +426,48 @@ test('asks before closing while files are being moved', async () => {
   await act(async () => finish());
   expect(screen.queryByRole('dialog')).toBeNull();
 });
+
+test('messages go away after opening another folder, but undo still works', async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  await send(user, 'Move');
+  await vi.waitFor(() => expect(status()).toHaveTextContent('Moved 1 design'));
+  const tree = within(screen.getByRole('navigation', { name: 'Folders' }));
+  await user.click(tree.getByRole('button', { name: 'B' }));
+  expect(status()).toBeEmptyDOMElement();
+
+  await user.click(button('Undo'));
+  await vi.waitFor(() => expect(status()).toHaveTextContent('put back'));
+  await user.click(button('Back'));
+  expect(status()).toBeEmptyDOMElement();
+  expect(files).toEqual(new Set(START));
+});
+
+test('messages stay while something is still going on', async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(await screen.findByRole('option', { name: /1\.pes/ }));
+  await user.keyboard('{Control>}x{/Control}');
+  const tree = within(screen.getByRole('navigation', { name: 'Folders' }));
+  await user.click(tree.getByRole('button', { name: 'B' }));
+  expect(status()).toHaveTextContent('1 design ready to move');
+
+  let finish = () => {};
+  vi.mocked(api.transfer).mockImplementation(
+    (_kind, paths) =>
+      new Promise((resolve) => {
+        finish = () =>
+          resolve({
+            result: 'done',
+            ...transfer([{ from: paths[0]!, to: '/B/1.pes' }]),
+          });
+      }),
+  );
+  await vi.waitFor(() => expect(button('New folder')).toBeEnabled());
+  await user.keyboard('{Control>}v{/Control}');
+  expect(status()).toHaveTextContent('Moving…');
+  await user.click(tree.getByRole('button', { name: 'A' }));
+  expect(status()).toHaveTextContent('Moving…');
+  await act(async () => finish());
+  expect(status()).toHaveTextContent('Moved 1 design to “B”.');
+});

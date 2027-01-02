@@ -55,7 +55,7 @@ Some of the code only runs on Windows, so this is the first time it's tested. If
 npm run tauri build
 ```
 
-The first build takes several minutes. The installer is then in `target\release\bundle\nsis\`, with a name like `Shew Me_0.1.0_x64-setup.exe`.
+The first build takes several minutes. The installer is then in `target\release\bundle\nsis\`, with a name like `Shew Me_0.2.0_x64-setup.exe`.
 
 To try the app without installing it, run `target\release\shew-me.exe`.
 
