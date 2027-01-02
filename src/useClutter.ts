@@ -10,7 +10,7 @@ export interface Clutter extends Lookup {
 const NOTHING_FOUND: Clutter = {
   status: 'looking',
   kinds: [],
-  looked: { folders: 0, files: 0, unopened: 0, programs: 0 },
+  looked: { folders: 0, files: 0, unopened: 0, programs: 0, isEmpty: false },
   driveBytes: null,
 };
 
