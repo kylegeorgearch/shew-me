@@ -14,6 +14,7 @@ export const RELEASES: [Release, ...Release[]] = [
     version: '0.2.0',
     changes: [
       'Messages such as “Moved 3 designs” go away when you open another folder',
+      'Hover over a design to see which folder it’s in',
     ],
   },
   {

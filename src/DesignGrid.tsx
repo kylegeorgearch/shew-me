@@ -25,6 +25,7 @@ import {
   rowStarts,
   tileSize,
 } from './gridLayout';
+import { fileName, parentPath } from './format';
 import { choose, startsSet, type Item } from './items';
 import { SET_HEAD_WIDTH, SetHead } from './SetHead';
 import { tileSideFor } from './Picture';
@@ -272,7 +273,7 @@ export function DesignGrid(props: GridProps) {
               {...attributes}
               {...dragging}
               className={isCut ? 'tile cut' : 'tile'}
-              title={item.kind === 'file' ? item.file.name : item.design.name}
+              title={`${fileName(item.path)}\nIn ${parentPath(item.path)}`}
             >
               <Tile item={item} side={side} />
             </div>

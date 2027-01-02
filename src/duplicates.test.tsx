@@ -60,14 +60,16 @@ beforeEach(() => {
 
 const button = (name: string) => screen.getByRole('button', { name });
 const tiles = () =>
-  screen.queryAllByRole('option', { name: /pes/ }).map((tile) => tile.title);
+  screen
+    .queryAllByRole('option', { name: /pes/ })
+    .map((tile) => tile.title.split('\n')[0]);
 
 const setBox = (set: number) =>
   screen.getByRole('checkbox', { name: `Set ${set} 2 designs` });
 const selected = () =>
   screen
     .getAllByRole('option', { name: /pes/, selected: true })
-    .map((tile) => tile.title);
+    .map((tile) => tile.title.split('\n')[0]);
 
 /** What it was last asked to match. */
 const asked = () => vi.mocked(api.findDuplicates).mock.lastCall?.[1];
@@ -394,4 +396,12 @@ test('says how far apart the stitch counts in a set are', async () => {
   });
   await user.selectOptions(screen.getByLabelText('Match'), 'looks');
   await screen.findByText('52 stitches apart');
+});
+
+test('says where each design is when hovering over it', async () => {
+  await findDuplicates();
+  const titles = screen
+    .getAllByRole('option', { name: /rose/ })
+    .map((tile) => tile.title);
+  expect(titles).toEqual(['rose.pes\nIn /A', 'rose.pes\nIn /A/B']);
 });
