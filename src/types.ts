@@ -138,6 +138,16 @@ export type Failure = { path: string, message: string, };
 
 export type Folder = { name: string, path: string, };
 
+export type FolderCount = { designs: number, 
+/**
+ * Zip files, which could have designs in them. They aren't opened.
+ */
+archives: number, 
+/**
+ * Folders that couldn't be opened.
+ */
+unopened: number, };
+
 /**
  * How careful to be about removing something.
  */

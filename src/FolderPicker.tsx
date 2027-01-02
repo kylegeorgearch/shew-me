@@ -38,7 +38,8 @@ export function FolderPicker(props: PickerProps) {
       places={props.places}
       trail={trail}
       problem={({ path }) => {
-        if (isWithin(path, chosen)) return 'A folder can’t go inside itself.';
+        if (isWithin(path, chosen.paths))
+          return 'A folder can’t go inside itself.';
         return (
           kind === 'move' &&
           isHere(path) &&

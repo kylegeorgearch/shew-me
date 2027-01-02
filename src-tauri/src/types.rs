@@ -10,8 +10,8 @@ use std::path::Path;
 
 use shew_library::{
     CleanReport, ClutterFile, ClutterKind, ClutterProgress, ConversionUndone, DeleteReport,
-    DuplicatesProgress, Move, MoveReport, OnClash, Places, Progress, Query, RemoveFirst, Sameness,
-    ScanProgress, SetToZip, ZipReport, ZipsUndone,
+    DuplicatesProgress, FolderCount, Move, MoveReport, OnClash, Places, Progress, Query,
+    RemoveFirst, Sameness, ScanProgress, SetToZip, ZipReport, ZipsUndone,
 };
 use ts_rs::{Config, TS, TypeVisitor};
 
@@ -68,6 +68,7 @@ fn typescript() -> String {
         DuplicatesProgress,
         DuplicatesReport,
         ExtractRequest,
+        FolderCount,
         Move,
         MoveReport,
         MoveResult,

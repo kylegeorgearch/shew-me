@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActionBar } from './ActionBar';
-import type { TransferKind } from './api';
+import type { Folder, TransferKind } from './api';
 import { Contents } from './Contents';
 import { DetailsPane } from './DetailsPane';
 import { Dialogs, type Question } from './Dialogs';
 import type { DropItems } from './dragging';
-import { FolderTree } from './FolderTree';
+import { FolderMenu, type Point } from './FolderMenu';
+import { FolderTree, type OpenMenu } from './FolderTree';
 import { parentPath, withoutExtension } from './format';
-import { arrange, choose } from './items';
+import { arrange, choose, isWithin } from './items';
 import { PanelBar } from './PanelBar';
 import { Problem } from './Problem';
 import { ProgressBar } from './ProgressBar';
@@ -44,10 +45,24 @@ export function App() {
   } = view;
   const [selection, setSelection] = useState<Selection>(NOTHING_SELECTED);
   const [question, setQuestion] = useState<Question>();
-  const files = useFileActions((moved) => {
-    setSelection({ paths: new Set(moved), focus: moved[0], anchor: moved[0] });
-    refresh();
-  });
+  const [menu, setMenu] = useState<{ folder: Folder; at: Point }>();
+  const openMenu: OpenMenu = useCallback(
+    (folder, at) => setMenu({ folder, at }),
+    [],
+  );
+  const files = useFileActions(
+    (moved) => {
+      const first = moved[0];
+      setSelection({ paths: new Set(moved), focus: first, anchor: first });
+      refresh();
+    },
+    (deleted) => {
+      if (current !== undefined && isWithin(current, deleted)) {
+        setPanel(undefined);
+      }
+      history.forget(deleted);
+    },
+  );
   const { folders: places, isLooking } = usePlaces(
     current,
     problem !== undefined,
@@ -137,10 +152,21 @@ export function App() {
     setQuestion({
       kind: 'delete',
       chosen,
-      hasFolders: folders.length > 0,
+      folders: folders.map((item) => item.path),
+      designs: designs.length,
+      zips: zips.length,
       lastCopies: wholeSets.length,
     });
   };
+  const askToDeleteFolder = ({ path }: Folder) =>
+    setQuestion({
+      kind: 'delete',
+      chosen: { paths: [path], noun: 'folder' },
+      folders: [path],
+      designs: 0,
+      zips: 0,
+      lastCopies: 0,
+    });
   const askToZip = () => {
     const sets = (view.sets ?? []).map((set) => ({
       kept: set.filter((item) => !isSelected(item)).map((item) => item.path),
@@ -251,7 +277,22 @@ export function App() {
           refreshes={refreshes}
           onOpen={visit}
           onDropItems={dropItems}
+          onMenu={openMenu}
         />
+        {menu && !files.isBusy && (
+          <FolderMenu
+            // Starts again if it's opened somewhere else.
+            key={menu.folder.path}
+            {...menu}
+            choices={[
+              {
+                name: 'Delete…',
+                onChoose: () => askToDeleteFolder(menu.folder),
+              },
+            ]}
+            onClose={() => setMenu(undefined)}
+          />
+        )}
         <main className="contents">
           <ActionBar
             canTransfer={canTransfer}

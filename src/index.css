@@ -176,6 +176,44 @@ ol {
   white-space: nowrap;
 }
 
+/* Stays in sight however far the tree is scrolled sideways. */
+.more {
+  position: sticky;
+  right: 0;
+  flex: none;
+  padding: 0 8px;
+  background: var(--surface);
+  opacity: 0;
+}
+
+.branch:hover .more,
+.branch.current .more,
+.more:focus-visible {
+  opacity: 1;
+}
+
+.branch.current .more,
+.branch.current .more:hover {
+  background: var(--selected);
+}
+
+.menu {
+  position: fixed;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  min-width: 150px;
+  padding: 4px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 25%);
+}
+
+.menu button {
+  text-align: left;
+}
+
 /* Enough of a name to recognise it by. */
 .name-start {
   position: absolute;
