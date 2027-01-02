@@ -17,6 +17,7 @@ export type {
   ExtractRequest,
   Failure,
   Folder,
+  FolderCount,
   Move,
   MoveReport as Report,
   MoveResult as TransferResult,
@@ -146,6 +147,20 @@ export const api = {
     }),
   /** Opens a file in the program that normally opens it. */
   openFile: (path: string) => invoke<void>('open_file', { path }),
+  /**
+   * Counts the designs in folders, and every folder inside them. Resolves to
+   * null if it was stopped.
+   */
+  countDesigns: (
+    folders: string[],
+    onProgress: (count: types.FolderCount) => void,
+  ) =>
+    invoke<types.FolderCount | null>('count_designs', {
+      folders,
+      turn: nextVisit(),
+      onProgress: new Channel(onProgress),
+    }),
+  stopCounting: () => invoke<void>('stop_counting', { turn: nextVisit() }),
   /** Moves designs and folders to the bin. */
   delete: (paths: string[]) => invoke<types.DeleteReport>('delete', { paths }),
   /** Moves files made by unzipping or converting to the bin. */

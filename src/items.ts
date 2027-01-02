@@ -162,7 +162,7 @@ export function choose(items: Item[]): Chosen {
 }
 
 /** Whether a folder is one of these, or inside one, so they can't go there. */
-export function isWithin(folder: string, { paths }: Chosen) {
+export function isWithin(folder: string, paths: string[]) {
   return paths.some(
     (path) =>
       folder === path ||

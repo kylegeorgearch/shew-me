@@ -1,4 +1,6 @@
 import { useCallback, useState } from 'react';
+import { parentPath } from './format';
+import { isWithin } from './items';
 
 const LAST_FOLDER = 'lastFolder';
 
@@ -29,7 +31,26 @@ export function useHistory() {
     });
   }, []);
 
+  /** Goes to the nearest folder that's still there, if any of these had it. */
+  const forget = useCallback((removed: string[]) => {
+    const nearest = (path: string): string => {
+      const gone = removed.find((folder) => isWithin(path, [folder]));
+      return gone === undefined ? path : nearest(parentPath(gone));
+    };
+    setVisits((old) => {
+      const paths: string[] = [];
+      let { index } = old;
+      old.paths.map(nearest).forEach((path, position) => {
+        // Going back to the same folder would look like nothing happened.
+        if (path !== paths.at(-1)) paths.push(path);
+        if (position === old.index) index = paths.length - 1;
+      });
+      return { paths, index };
+    });
+  }, []);
+
   return {
+    forget,
     current: visits.paths[visits.index],
     canGoBack: visits.index > 0,
     canGoForward: visits.index < visits.paths.length - 1,

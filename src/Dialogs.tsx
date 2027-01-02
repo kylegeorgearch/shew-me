@@ -11,7 +11,7 @@ import { AboutDialog } from './AboutDialog';
 import { ClashDialog } from './ClashDialog';
 import { CloseDialog } from './CloseDialog';
 import { ConvertDialog } from './ConvertDialog';
-import { DeleteDialog } from './DeleteDialog';
+import { DeleteDialog, type Deleting } from './DeleteDialog';
 import { fileName } from './format';
 import type { Chosen } from './items';
 import { NameDialog } from './NameDialog';
@@ -39,13 +39,7 @@ export type Question =
   /** `chosen` is what's wanted from the zip file. None means everything. */
   | { kind: 'unzip'; zip: string; chosen: string[] }
   | { kind: 'zipSets'; sets: SetToZip[]; folder: Folder }
-  | {
-      kind: 'delete';
-      chosen: Chosen;
-      hasFolders: boolean;
-      /** Matching designs that wouldn't have a single copy left. */
-      lastCopies: number;
-    };
+  | ({ kind: 'delete' } & Deleting);
 
 interface DialogsProps {
   question: Question | undefined;
@@ -185,9 +179,7 @@ function Ask(props: DialogsProps & { question: Question }) {
     case 'delete':
       return (
         <DeleteDialog
-          chosen={question.chosen}
-          hasFolders={question.hasFolders}
-          lastCopies={question.lastCopies}
+          {...question}
           onDelete={() => {
             onClose();
             void files.deleteChosen(question.chosen);

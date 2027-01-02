@@ -48,7 +48,7 @@ export function useDropTarget(folder: Folder, onDrop?: DropItems) {
     onDrop !== undefined &&
     dragged !== undefined &&
     dragged.from !== folder.path &&
-    !isWithin(folder.path, dragged.chosen);
+    !isWithin(folder.path, dragged.chosen.paths);
   return {
     isOver,
     handlers: {

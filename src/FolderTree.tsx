@@ -1,7 +1,12 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { api, type Folder } from './api';
 import { useDropTarget, type DropItems } from './dragging';
+import type { Point } from './FolderMenu';
+import { isWithin } from './items';
 import { useEmptyFolders } from './useEmptyFolders';
+
+/** Shows what can be done with a folder. */
+export type OpenMenu = (folder: Folder, at: Point) => void;
 
 const NO_TRAIL: Folder[] = [];
 
@@ -23,6 +28,8 @@ interface TreeProps {
   onOpen: (path: string, folder: Folder) => void;
   /** Without this, nothing can be dropped on the folders. */
   onDropItems?: DropItems;
+  /** Without this, nothing can be done to the folders. */
+  onMenu?: OpenMenu;
 }
 
 export function FolderTree(props: TreeProps) {
@@ -45,6 +52,7 @@ export function FolderTree(props: TreeProps) {
             <Branch
               key={place.path}
               folder={place}
+              places={places}
               isEmpty={empty.has(place.path)}
               trail={placeTrail}
               isPicker={isPicker}
@@ -52,6 +60,7 @@ export function FolderTree(props: TreeProps) {
               refreshes={refreshes}
               onOpen={onOpen}
               onDropItems={onDropItems}
+              onMenu={props.onMenu}
             />
           );
         })}
@@ -77,6 +86,9 @@ interface BranchProps {
   refreshes: number;
   onOpen: (path: string, folder: Folder) => void;
   onDropItems: DropItems | undefined;
+  onMenu: OpenMenu | undefined;
+  /** Where the tree starts. Nothing can be done to these. */
+  places: Folder[];
 }
 
 /**
@@ -85,7 +97,7 @@ interface BranchProps {
  */
 const Branch = memo(function Branch(props: BranchProps) {
   const { folder, trail, isPicker, current, refreshes } = props;
-  const { onOpen, onDropItems } = props;
+  const { onOpen, onDropItems, onMenu, places } = props;
   const isCurrent = current === folder.path;
   const isAbove = trail.slice(0, -1).some((item) => item.path === folder.path);
   const [isExpanded, setExpanded] = useState(
@@ -104,6 +116,10 @@ const Branch = memo(function Branch(props: BranchProps) {
   const hasArrow =
     isExpanded && children ? children.length > 0 : !props.isEmpty;
   const { isOver, handlers } = useDropTarget(folder, onDropItems);
+  // Not for drives, or folders the computer needs, such as Documents.
+  const hasMenu =
+    onMenu !== undefined &&
+    !places.some((place) => isWithin(place.path, [folder.path]));
 
   // Just the start of the name. Showing all of a long one would leave the
   // folders above it out of sight.
@@ -152,6 +168,19 @@ const Branch = memo(function Branch(props: BranchProps) {
     <li>
       <div
         {...handlers}
+        onContextMenu={(event) => {
+          if (!hasMenu) return;
+          event.preventDefault();
+          // There's no pointer if it was opened with the keyboard.
+          const isPointer = event.clientX > 0 || event.clientY > 0;
+          const row = event.currentTarget.getBoundingClientRect();
+          onMenu(
+            folder,
+            isPointer
+              ? { x: event.clientX, y: event.clientY }
+              : { x: Math.max(row.left, 0) + 30, y: row.bottom },
+          );
+        }}
         className={['branch', isCurrent && 'current', isOver && 'drop-here']
           .filter(Boolean)
           .join(' ')}
@@ -177,6 +206,23 @@ const Branch = memo(function Branch(props: BranchProps) {
           {folder.name}
           <span ref={nameStart} className="name-start" aria-hidden="true" />
         </button>
+        {hasMenu && (
+          <button
+            type="button"
+            className="more"
+            aria-haspopup="menu"
+            aria-label={`More for ${folder.name}`}
+            title="Delete this folder"
+            // The menu key works on every folder, so only stop at one of these.
+            tabIndex={isCurrent ? 0 : -1}
+            onClick={(event) => {
+              const box = event.currentTarget.getBoundingClientRect();
+              onMenu(folder, { x: box.left, y: box.bottom });
+            }}
+          >
+            <span aria-hidden="true">⋯</span>
+          </button>
+        )}
       </div>
       {isExpanded && problem && <p className="tree-note">{problem}</p>}
       {isExpanded && !problem && children && children.length > 0 && (
@@ -193,6 +239,8 @@ const Branch = memo(function Branch(props: BranchProps) {
               refreshes={refreshes}
               onOpen={onOpen}
               onDropItems={onDropItems}
+              onMenu={onMenu}
+              places={places}
             />
           ))}
         </ul>

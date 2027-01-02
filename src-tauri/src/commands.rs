@@ -8,9 +8,9 @@ use std::sync::{Mutex, PoisonError};
 use serde::{Deserialize, Serialize};
 use shew_library::{
     Cache, CleanReport, ClutterFile, ClutterKind, ClutterProgress, Conversion, ConversionUndone,
-    DeleteReport, DuplicatesProgress, Extraction, FileStamp, Folder, Library, Move, MoveReport,
-    OnClash, Outcome, PlaceFinder, Places, Progress, Query, RemoveFirst, Sameness, ScanProgress,
-    SetToZip, Totals, ZipReport, ZippedSet, ZipsUndone,
+    DeleteReport, DuplicatesProgress, Extraction, FileStamp, Folder, FolderCount, Library, Move,
+    MoveReport, OnClash, Outcome, PlaceFinder, Places, Progress, Query, RemoveFirst, Sameness,
+    ScanProgress, SetToZip, Totals, ZipReport, ZippedSet, ZipsUndone,
 };
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State, WebviewWindow};
@@ -389,6 +389,23 @@ pub fn open_file(path: PathBuf) -> Result<(), String> {
             _ => "this computer has no program set up to open this kind of file".to_owned(),
         }
     })
+}
+
+/// Counts the designs in some folders, and every folder inside them. `None` means
+/// it was stopped by something with a later `turn`.
+#[tauri::command(async)]
+pub fn count_designs(
+    folders: Vec<PathBuf>,
+    turn: u64,
+    on_progress: Channel<FolderCount>,
+    library: State<Library>,
+) -> Option<FolderCount> {
+    library.count_designs(folders, turn, |count| on_progress.send(count).is_ok())
+}
+
+#[tauri::command(async)]
+pub fn stop_counting(turn: u64, library: State<Library>) {
+    library.stop_counting(turn);
 }
 
 /// Moves designs and folders to the Recycle Bin.

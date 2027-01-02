@@ -105,9 +105,13 @@ interface Job<R extends Report> {
 
 /**
  * Changes to files, and what to tell the user about them. `onChanged` is given
- * the new paths of any files that changed.
+ * the new paths of any files that changed, and `onDeleted` is given whatever
+ * went to the bin.
  */
-export function useFileActions(onChanged: (paths: string[]) => void) {
+export function useFileActions(
+  onChanged: (paths: string[]) => void,
+  onDeleted: (paths: string[]) => void,
+) {
   const [clipboard, setClipboard] = useState<Clipboard>();
   const [clash, setClash] = useState<Clash>();
   const [notice, showNotice] = useState<Notice>();
@@ -442,6 +446,7 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
       const { deleted, failed, cancelled } = result;
       const count = deleted.length;
       if (count > 0) setDone([...done, { kind: 'deleted', noun }]);
+      onDeleted(deleted);
       const success = `Moved ${plural(count, noun)} to the ${BIN}.`;
       finish({ moved: [], failed, cancelled }, count > 0 && success, 'deleted');
     });

@@ -3,6 +3,7 @@
 use std::collections::{HashSet, VecDeque};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, TryLockError};
 
 use crate::cache::today;
@@ -23,6 +24,8 @@ pub struct Library {
     pub(crate) task: Task,
     /// What the clean-up tool last found.
     pub(crate) clutter: Mutex<clutter::Found>,
+    /// The latest turn at counting designs. Any others stop.
+    pub(crate) counting: AtomicU64,
 }
 
 pub(crate) struct Shared {
@@ -58,6 +61,7 @@ impl Library {
             shared,
             task: Task::default(),
             clutter: Mutex::default(),
+            counting: AtomicU64::default(),
         }
     }
 

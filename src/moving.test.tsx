@@ -338,6 +338,11 @@ test('warns that deleting a folder deletes everything in it', async () => {
       failed: [],
       cancelled: false,
     }));
+  vi.mocked(api.countDesigns).mockResolvedValue({
+    designs: 3,
+    archives: 0,
+    unopened: 0,
+  });
   const warning = /Everything inside a folder will be deleted too/;
   const user = userEvent.setup();
   render(<App />);
@@ -351,6 +356,8 @@ test('warns that deleting a folder deletes everything in it', async () => {
   await user.keyboard('{/Control}{Delete}');
   expect(screen.getByRole('dialog', { name: 'Delete 2 items?' })).toBeVisible();
   expect(screen.getByText(warning)).toBeVisible();
+  // The one that was selected, and those in the folder.
+  expect(await screen.findByText('4 designs will be deleted.')).toBeVisible();
   await user.keyboard('{Enter}');
   expect(api.delete).toHaveBeenCalledExactlyOnceWith(['/A/C', '/A/1.pes']);
   await vi.waitFor(() =>
@@ -452,11 +459,11 @@ test('messages stay while something is still going on', async () => {
   await user.click(tree.getByRole('button', { name: 'B' }));
   expect(status()).toHaveTextContent('1 design ready to move');
 
-  let finish = () => {};
+  let arrive: (() => void) | undefined;
   vi.mocked(api.transfer).mockImplementation(
     (_kind, paths) =>
       new Promise((resolve) => {
-        finish = () =>
+        arrive = () =>
           resolve({
             result: 'done',
             ...transfer([{ from: paths[0]!, to: '/B/1.pes' }]),
@@ -468,6 +475,6 @@ test('messages stay while something is still going on', async () => {
   expect(status()).toHaveTextContent('Moving…');
   await user.click(tree.getByRole('button', { name: 'A' }));
   expect(status()).toHaveTextContent('Moving…');
-  await act(async () => finish());
+  await act(async () => arrive!());
   expect(status()).toHaveTextContent('Moved 1 design to “B”.');
 });

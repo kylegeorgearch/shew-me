@@ -8,6 +8,7 @@ mod cache;
 mod clutter;
 mod colour_lists;
 mod convert;
+mod count;
 mod drives;
 mod duplicates;
 mod examine;
@@ -31,6 +32,7 @@ pub use browse::{
 pub use cache::{Cache, RemoveFirst};
 pub use clutter::{CleanReport, ClutterFile, ClutterKind, ClutterProgress, Group};
 pub use convert::{Conversion, ConversionUndone, conversion_clashes};
+pub use count::FolderCount;
 pub use drives::{drive_size, find_elsewhere, is_unplugged};
 pub use duplicates::{Duplicates, DuplicatesProgress, Sameness, Totals};
 pub use examine::{Colour, Examined, Outcome, Summary, examine, picture};

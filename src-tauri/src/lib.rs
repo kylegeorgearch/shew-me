@@ -51,6 +51,8 @@ pub fn run() {
         })
         .register_asynchronous_uri_scheme_protocol(previews::SCHEME, previews::respond)
         .invoke_handler(tauri::generate_handler![
+            commands::count_designs,
+            commands::stop_counting,
             commands::create_folder,
             commands::delete,
             commands::find_elsewhere,
