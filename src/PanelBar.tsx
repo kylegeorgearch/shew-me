@@ -9,6 +9,7 @@ interface PanelBarProps {
   view: View;
   isBusy: boolean;
   onSelect: (paths: string[]) => void;
+  onClose: () => void;
   /** Asks about zipping the selected duplicates. Missing if it can't now. */
   onZip: (() => void) | undefined;
   onCleanUp: (kinds: string[], keep: string[]) => void;
@@ -21,7 +22,7 @@ export function PanelBar(props: PanelBarProps) {
   const shared = {
     folderName,
     onStop: () => void api.stopSearch(),
-    onClose: () => setPanel(undefined),
+    onClose: props.onClose,
   };
   if (panel?.kind === 'search') {
     return (

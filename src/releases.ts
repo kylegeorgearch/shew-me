@@ -11,6 +11,12 @@ interface Release {
 /** What's in each version, newest first, in words anyone can follow. */
 export const RELEASES: [Release, ...Release[]] = [
   {
+    version: '0.2.0',
+    changes: [
+      'Messages such as “Moved 3 designs” go away when you open another folder',
+    ],
+  },
+  {
     version: '0.1.0',
     changes: [
       'See folders of designs as pictures, with their size, colours and number of stitches',

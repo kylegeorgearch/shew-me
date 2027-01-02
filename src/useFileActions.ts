@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import {
   api,
   type ClutterKind,
@@ -72,6 +72,12 @@ interface Zipped {
   newFolder: string | null;
 }
 
+interface Notice {
+  text: string;
+  /** Still matters after going to another folder, as it isn't over yet. */
+  lasts: boolean;
+}
+
 type Done = Changed | Deleted | Made | Converted | Zipped;
 
 type Clashing = Extract<TransferResult, { result: 'clash' }>;
@@ -104,13 +110,22 @@ interface Job<R extends Report> {
 export function useFileActions(onChanged: (paths: string[]) => void) {
   const [clipboard, setClipboard] = useState<Clipboard>();
   const [clash, setClash] = useState<Clash>();
-  const [notice, setNotice] = useState<string>();
+  const [notice, showNotice] = useState<Notice>();
   const [isBusy, setBusy] = useState(false);
   /** Only while files are being changed. */
   const [progress, setProgress] = useState<Progress>();
   const [isCancelling, setCancelling] = useState(false);
   /** Everything that can be undone, latest last. */
   const [done, setDone] = useState<Done[]>([]);
+
+  const setNotice = (text: string | undefined) =>
+    showNotice(text === undefined ? undefined : { text, lasts: false });
+  const setLastingNotice = (text: string) => showNotice({ text, lasts: true });
+  /** Clears anything that's only about where the user was. */
+  const leave = useCallback(
+    () => showNotice((old) => (old?.lasts ? old : undefined)),
+    [],
+  );
 
   /** One thing at a time, so that undo always makes sense. */
   const run = async (action: () => Promise<void>) => {
@@ -172,7 +187,7 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
   ): Promise<void> =>
     run(async () => {
       setClash(undefined);
-      setNotice(job.starting);
+      setLastingNotice(job.starting);
       let result: Clashing | (R & { result: 'done' });
       try {
         result = await follow(job.start(onClash));
@@ -333,7 +348,7 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
         return;
       }
       if (last.kind === 'made') {
-        setNotice('Undoing…');
+        setLastingNotice('Undoing…');
         const { deleted, failed, cancelled } = await follow(
           api.undoNew(last.moves),
         );
@@ -351,7 +366,7 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
         return;
       }
       if (last.kind === 'converted') {
-        setNotice('Undoing…');
+        setLastingNotice('Undoing…');
         const { moves: made, originals, newFolders } = last;
         const { putBack, removed } = await follow(
           api.undoConversion(made, originals, newFolders),
@@ -387,7 +402,7 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
         return;
       }
       if (last.kind === 'zipped') {
-        setNotice('Undoing…');
+        setLastingNotice('Undoing…');
         const { putBack, failed, cancelled, left } = await follow(
           api.undoZipExtras(last.sets, last.newFolder),
         );
@@ -402,7 +417,7 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
         return;
       }
       const isCopy = last.kind === 'copied';
-      setNotice('Undoing…');
+      setLastingNotice('Undoing…');
       const report = await follow(
         isCopy ? api.undoCopy(last.moves) : api.undoMove(last.moves),
       );
@@ -422,7 +437,7 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
 
   const deleteChosen = ({ paths, noun }: Chosen) =>
     run(async () => {
-      setNotice('Deleting…');
+      setLastingNotice('Deleting…');
       const result = await follow(api.delete(paths));
       const { deleted, failed, cancelled } = result;
       const count = deleted.length;
@@ -434,7 +449,7 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
   /** Zips up designs that match, one zip file for each set. */
   const zipSets = (sets: SetToZip[], folder: Folder) =>
     run(async () => {
-      setNotice('Zipping…');
+      setLastingNotice('Zipping…');
       const { zipped, newFolder, failed, cancelled } = await follow(
         api.zipExtras(folder.path, sets),
       );
@@ -453,7 +468,7 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
     onLeft: (left: ClutterKind[]) => void,
   ) =>
     run(async () => {
-      setNotice('Cleaning up…');
+      setLastingNotice('Cleaning up…');
       const result = await follow(api.cleanUp(kinds, keep));
       const { count, bytes, failed, cancelled, left } = result;
       if (count > 0) setDone([...done, { kind: 'deleted', noun: 'item' }]);
@@ -492,7 +507,8 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
   return {
     clipboard,
     clash,
-    notice,
+    notice: notice?.text,
+    leave,
     isBusy,
     progress,
     isCancelling,
@@ -506,7 +522,7 @@ export function useFileActions(onChanged: (paths: string[]) => void) {
     pickUp: (kind: TransferKind, chosen: Chosen, from: string | undefined) => {
       setClipboard({ kind, chosen, from });
       const count = plural(chosen.paths.length, chosen.noun);
-      setNotice(
+      setLastingNotice(
         `${count} ready to ${kind}. Open a folder and press ${PASTE_KEYS}.`,
       );
     },

@@ -21,7 +21,7 @@ import { usePlaces } from './usePlaces';
 import { useShortcuts } from './useShortcuts';
 import { useSettings } from './useSettings';
 import { useThumbnailLimit } from './useThumbnailLimit';
-import { useView } from './useView';
+import { useView, type Panel } from './useView';
 
 export function App() {
   const history = useHistory();
@@ -55,17 +55,23 @@ export function App() {
     refresh,
   );
 
+  const { leave, transfer } = files;
+
   const here = trail.at(-1);
   // These two stay the same functions, so the whole folder tree isn't drawn
   // every time.
   const visit = useCallback(
     (path: string) => {
+      leave();
       setPanel(undefined);
       visitFolder(path);
     },
-    [setPanel, visitFolder],
+    [leave, setPanel, visitFolder],
   );
-  const { transfer } = files;
+  const switchPanel = (next: Panel | undefined) => {
+    leave();
+    setPanel(next);
+  };
   const latestTransfer = useRef(transfer);
   useEffect(() => {
     latestTransfer.current = transfer;
@@ -176,13 +182,16 @@ export function App() {
 
   const openSearch = () => {
     if (here && panel?.kind !== 'search') {
-      setPanel({ kind: 'search', query: { words: '' } });
+      switchPanel({ kind: 'search', query: { words: '' } });
     }
   };
   // Going back from a search is a return to the folder it started from.
-  const goBack = () => (panel ? setPanel(undefined) : history.back());
+  const goBack = () => {
+    switchPanel(undefined);
+    if (!panel) history.back();
+  };
   const goForward = () => {
-    setPanel(undefined);
+    switchPanel(undefined);
     history.forward();
   };
 
@@ -225,11 +234,11 @@ export function App() {
           onRefresh={refresh}
           onSearch={openSearch}
           onFindDuplicates={() =>
-            setPanel({ kind: 'duplicates', query: FIRST_QUERY })
+            switchPanel({ kind: 'duplicates', query: FIRST_QUERY })
           }
           onCleanUp={() => {
             setSelection(NOTHING_SELECTED);
-            setPanel({ kind: 'cleanUp', look: 1 });
+            switchPanel({ kind: 'cleanUp', look: 1 });
           }}
           onSettings={() => setQuestion({ kind: 'settings' })}
           onAbout={() => setQuestion({ kind: 'about' })}
@@ -283,6 +292,7 @@ export function App() {
               view={view}
               isBusy={files.isBusy}
               onSelect={select}
+              onClose={() => switchPanel(undefined)}
               onZip={canTransfer ? askToZip : undefined}
               onCleanUp={(kinds, keep) =>
                 void files.cleanUp(kinds, keep, view.setKinds)
