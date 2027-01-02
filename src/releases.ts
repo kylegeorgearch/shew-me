@@ -16,7 +16,7 @@ export const RELEASES: [Release, ...Release[]] = [
       'Messages such as “Moved 3 designs” go away when you open another folder',
       'Hover over a design to see which folder it’s in',
       'Scroll the list of folders sideways to read long names',
-      'Delete folders from the list on the left, after seeing how many designs are in them',
+      'Rename and delete folders from the list on the left. It says how many designs would be deleted',
       'Clean up finds more empty folders, including those left empty by cleaning up',
     ],
   },

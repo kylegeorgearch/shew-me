@@ -106,11 +106,12 @@ interface Job<R extends Report> {
 /**
  * Changes to files, and what to tell the user about them. `onChanged` is given
  * the new paths of any files that changed, and `onDeleted` is given whatever
- * went to the bin.
+ * went to the bin. `onMoved` is given anything that isn't where it was.
  */
 export function useFileActions(
   onChanged: (paths: string[]) => void,
   onDeleted: (paths: string[]) => void,
+  onMoved: (moves: Move[]) => void,
 ) {
   const [clipboard, setClipboard] = useState<Clipboard>();
   const [clash, setClash] = useState<Clash>();
@@ -238,8 +239,10 @@ export function useFileActions(
         api.transfer(kind, chosen.paths, folder.path, onClash),
       toUndo: ({ moved }) => [{ kind: past, moves: moved, noun: chosen.noun }],
       // Copied items can be pasted again. Moved ones have gone.
-      onFinish: () => {
-        if (!isCopy) setClipboard(undefined);
+      onFinish: ({ moved }) => {
+        if (isCopy) return;
+        setClipboard(undefined);
+        onMoved(moved);
       },
       success: (_count, { moved }) => {
         // Counts a colour list that was chosen as well as its design.
@@ -425,6 +428,7 @@ export function useFileActions(
       const report = await follow(
         isCopy ? api.undoCopy(last.moves) : api.undoMove(last.moves),
       );
+      if (!isCopy) onMoved(report.moved);
       // Keep any that failed or were cancelled, so they can be tried again.
       const undone = new Set(report.moved.map((item) => item.from));
       const moves = last.moves.filter((item) => !undone.has(item.to));
@@ -506,6 +510,7 @@ export function useFileActions(
     setNotice(
       `Renamed “${fileName(renamed.from)}” to “${fileName(renamed.to)}”.`,
     );
+    onMoved([renamed]);
     onChanged([renamed.to]);
   };
 

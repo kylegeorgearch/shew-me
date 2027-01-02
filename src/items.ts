@@ -1,4 +1,11 @@
-import type { DesignFile, Folder, OtherFile, Outcome, Summary } from './api';
+import type {
+  DesignFile,
+  Folder,
+  Move,
+  OtherFile,
+  Outcome,
+  Summary,
+} from './api';
 import { findFault, type Fault } from './broken';
 
 export type Item =
@@ -169,4 +176,10 @@ export function isWithin(folder: string, paths: string[]) {
       folder.startsWith(`${path}/`) ||
       folder.startsWith(`${path}\\`),
   );
+}
+
+/** Where something is now, if it or a folder it's in was moved or renamed. */
+export function pathAfter(path: string, moves: Move[]) {
+  const move = moves.find(({ from }) => isWithin(path, [from]));
+  return move ? move.to + path.slice(move.from.length) : path;
 }

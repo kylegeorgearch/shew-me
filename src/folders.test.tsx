@@ -51,6 +51,14 @@ beforeEach(() => {
     });
 });
 
+/** Renames a folder on the pretend disk. */
+const move = (from: string, to: string) => {
+  folders = folders.map((item) =>
+    `${item}/`.startsWith(`${from}/`) ? to + item.slice(from.length) : item,
+  );
+  return { from, to };
+};
+
 const tree = () => within(screen.getByRole('navigation', { name: 'Folders' }));
 const dialog = () => within(screen.getByRole('dialog'));
 const current = () =>
@@ -110,7 +118,7 @@ test('deletes a folder from the tree, and leaves it if it was open', async () =>
 test('says when there are no designs, and can be cancelled', async () => {
   const user = await start();
   await user.click(tree().getByRole('button', { name: 'More for Ivy' }));
-  await user.keyboard('{Enter}');
+  await user.keyboard('{ArrowDown}{Enter}');
   expect(
     await dialog().findByText('No designs will be deleted.'),
   ).toBeVisible();
@@ -136,4 +144,48 @@ test('the menu closes, and is missing where nothing can be done', async () => {
   await user.click(screen.getByRole('main'));
   expect(screen.queryByRole('menu')).toBeNull();
   expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+test('renames a folder above the open one, stays there, and undoes it', async () => {
+  vi.mocked(api.rename).mockImplementation(async (path, name) =>
+    move(path, `${parentOf(path)}/${name}`),
+  );
+  vi.mocked(api.undoMove).mockImplementation(async ([last]) => ({
+    moved: [move(last!.to, last!.from)],
+    failed: [],
+    cancelled: false,
+  }));
+  const user = await start();
+  await user.click(await screen.findByRole('button', { name: 'Expand Red' }));
+  expect(await tree().findByRole('button', { name: 'Small' })).toBeVisible();
+  // So there's somewhere to go back to.
+  await user.click(tree().getByRole('button', { name: 'Small' }));
+  await vi.waitFor(() => expect(current()).toBe('Small'));
+
+  await user.click(tree().getByRole('button', { name: 'More for Roses' }));
+  await user.click(screen.getByRole('menuitem', { name: 'Rename…' }));
+  const input = screen.getByLabelText('Name');
+  expect(input).toHaveValue('Roses');
+  await user.clear(input);
+  await user.type(input, 'Flowers{Enter}');
+  expect(api.rename).toHaveBeenCalledWith('/A/Roses', 'Flowers');
+  expect(await tree().findByRole('button', { name: 'Flowers' })).toBeVisible();
+  await vi.waitFor(() => expect(current()).toBe('Small'));
+  expect(tree().queryByRole('button', { name: 'Roses' })).toBeNull();
+  expect(api.openFolder).toHaveBeenLastCalledWith(
+    '/A/Flowers/Red/Small',
+    expect.anything(),
+    expect.anything(),
+  );
+
+  await user.click(screen.getByRole('button', { name: 'Back' }));
+  await vi.waitFor(() => expect(current()).toBe('Red'));
+  expect(screen.queryByText(/can’t be found/)).toBeNull();
+  // Still open, though nothing inside it is being looked at.
+  expect(tree().getByRole('button', { name: 'Small' })).toBeVisible();
+
+  await user.click(screen.getByRole('button', { name: 'Undo' }));
+  expect(await tree().findByRole('button', { name: 'Roses' })).toBeVisible();
+  await vi.waitFor(() => expect(current()).toBe('Red'));
+  expect(await tree().findByRole('button', { name: 'Small' })).toBeVisible();
 });
