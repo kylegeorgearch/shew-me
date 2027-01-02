@@ -105,11 +105,16 @@ const Branch = memo(function Branch(props: BranchProps) {
     isExpanded && children ? children.length > 0 : !props.isEmpty;
   const { isOver, handlers } = useDropTarget(folder, onDropItems);
 
-  const row = useRef<HTMLDivElement>(null);
+  // Just the start of the name. Showing all of a long one would leave the
+  // folders above it out of sight.
+  const nameStart = useRef<HTMLSpanElement>(null);
   const isStart = useRef(isPicker && isCurrent);
   useEffect(() => {
-    if (isStart.current) row.current!.scrollIntoView({ block: 'center' });
-  }, []);
+    if (!isCurrent) return;
+    const block = isStart.current ? 'center' : 'nearest';
+    isStart.current = false;
+    nameStart.current!.scrollIntoView({ block, inline: 'nearest' });
+  }, [isCurrent]);
 
   // Hold something over a closed folder to reach the ones inside.
   useEffect(() => {
@@ -147,7 +152,6 @@ const Branch = memo(function Branch(props: BranchProps) {
     <li>
       <div
         {...handlers}
-        ref={row}
         className={['branch', isCurrent && 'current', isOver && 'drop-here']
           .filter(Boolean)
           .join(' ')}
@@ -171,6 +175,7 @@ const Branch = memo(function Branch(props: BranchProps) {
           onClick={() => onOpen(folder.path, folder)}
         >
           {folder.name}
+          <span ref={nameStart} className="name-start" aria-hidden="true" />
         </button>
       </div>
       {isExpanded && problem && <p className="tree-note">{problem}</p>}
